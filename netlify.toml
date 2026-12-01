@@ -11,6 +11,40 @@
   node_bundler = "nft"
   
 # Redirect rules (optional)
+# ---- kaspchem.com: Kaspchem's own domain, served by THIS site (no second site, same functions, same Identity) ----
+# These rules match ONLY requests whose host is kaspchem.com or www.kaspchem.com; matzpenkalkali.com is not affected by them.
+# They come first so that www always moves to the bare domain, and the bare domain's home page is the Kaspchem landing page.
+# Every other Kaspchem path (/kaspchem/..., /api/kaspchem/..., /admin/kaspchem/..., /.netlify/identity) works on this domain as it is.
+[[redirects]]
+  from = "https://www.kaspchem.com/*"
+  to = "https://kaspchem.com/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/"
+  to = "/kaspchem/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/kaspchem"
+  to = "https://kaspchem.com/"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/kaspchem/"
+  to = "https://kaspchem.com/"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/index.html"
+  to = "https://kaspchem.com/"
+  status = 301
+  force = true
+
 [[redirects]]
   from = "/admin"
   to = "/admin/index.html"
