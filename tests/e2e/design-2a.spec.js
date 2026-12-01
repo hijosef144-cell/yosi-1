@@ -51,7 +51,8 @@ test('headline: it passes through sentence 2 while typing', async ({ page }) => 
       .observe(document, { subtree: true, childList: true, characterData: true });
   });
   await page.goto('/kaspchem');
-  await expect(page.locator('#h')).toHaveClass(/tw-done/, { timeout: 15000 });
+  // the loop has no end of its own (owner decision 8): wait until line 2 was typed in full and the loop came back to line 1
+  await page.waitForFunction((a) => { const s = window.__seen || [], i = s.indexOf(a[1]); return window.__hidden || (i > -1 && s.lastIndexOf(a[0]) > i); }, [S1, S2], { timeout: 20000 });
   const r = await page.evaluate(() => ({ seen: window.__seen, hidden: window.__hidden }));
   if (r.hidden) { test.info().annotations.push({ type: 'note', description: 'tab reported hidden: animation skipped by design' }); return; }
   expect(r.seen).toContain(S2);
