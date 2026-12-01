@@ -21,7 +21,7 @@ const call = async (method, url, body, headers) => {
 };
 const adm = (m, u, b) => call(m, A + u, b, ADMIN);
 const pub = () => call('GET', '/api/kaspchem/impact');
-const lead = (phone, name) => ({ topic: 'household', answers: { bills: 'old', subs: 'no', homeins: 'yes', mobile: 'no' }, name: name || 'נבדק פיקטיבי', phone, email: '', consentContact: true, consentMarketing: false });
+const lead = (phone, name) => ({ topic: 'household', answers: { bills: 'old', subs: 'no', homeins: 'yes', mobile: 'no' }, name: name || 'נבדק פיקטיבי', phone, email: 'family@example.test', consentContact: true, consentMarketing: false });
 const nextPhone = () => '05299' + String(10000 + ++phoneSeq);
 async function request(phone, status) {
   const r = await call('POST', '/api/kaspchem/lead', lead(phone || nextPhone())); assert.equal(r.status, 200, 'lead created');

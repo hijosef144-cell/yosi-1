@@ -316,7 +316,7 @@ test('no help button or contact form on the result; the server still refuses a r
   expect(Object.keys(answers).length).toBeGreaterThanOrEqual(8);
   const name = 'בודק מהיר ' + ti.project.name + ' ' + Math.floor(Math.random() * 1e9);
   const phone = '05' + (2 + (ti.project.name.length % 6)) + String(Math.floor(1e6 + Math.random() * 9e6));
-  const send = (over) => request.post('/api/kaspchem/lead', { data: Object.assign({ topic: 'quick', answers, name, phone, email: '', website: '', consentContact: true, consentMarketing: false }, over) });
+  const send = (over) => request.post('/api/kaspchem/lead', { data: Object.assign({ topic: 'quick', answers, name, phone, email: 'family@example.test', website: '', consentContact: true, consentMarketing: false }, over) });
   const noConsent = await send({ consentContact: false });                               // no consent
   expect(noConsent.status()).toBe(400); expect((await noConsent.json()).error).toBe('consent_required');
   const badMail = await send({ email: 'not-an-email' });

@@ -465,3 +465,19 @@ details.dp-low[open] > summary.dp-tier-h::after { content: '−'; }
 .dp-fail .cta-row { margin-top: 1.2rem; }
 .dp-fail .btn.link { color: var(--teal-d); }
 @media (forced-colors: active) { .dp-tile { border: 2px solid CanvasText; } .dp-ph-cur { outline: 2px solid Highlight; } }
+
+/* the way on from a result (only while the lead gate is open): act yourself, or ask for a professional */
+.paths { margin-top: 1.6rem; }
+.paths h2 { font-size: 1.3rem; margin: 0 0 .8rem; }
+.paths-grid { display: grid; gap: .8rem; }
+.path { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16); border-radius: 18px; padding: 1rem 1.1rem; }
+.path b { display: block; font-size: 1.1rem; margin-bottom: .3rem; }
+.path p { margin: 0; line-height: 1.55; }
+.path-pro { border-color: rgba(212,175,95,.55); }
+.path-pro .btn { width: 100%; margin-top: .9rem; }
+.lead-sub { margin: 0; color: #3e5f63; }
+.hint { margin: .3rem 0 0; font-size: .9rem; line-height: 1.5; color: #4d6b6f; }
+@media (min-width: 640px) { .paths-grid { grid-template-columns: 1fr 1fr; } }
+.pro-prices { list-style: none; margin: .7rem 0 0; padding: 0; display: grid; gap: .35rem; }
+.pro-prices li { display: flex; justify-content: space-between; gap: .8rem; padding: .45rem .7rem; border-radius: 10px; background: rgba(255,255,255,.08); }
+.pro-prices b { white-space: nowrap; color: var(--gold, #d4af5f); }

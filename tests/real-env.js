@@ -25,7 +25,7 @@ if (/^(www\.)?matzpenkalkali\.com$/.test(host) || host === 'main--matzpenkalkali
 
 const sql = neon(URL_DB);
 const post = (p, b, h) => fetch(BASE + p, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, h || {}), body: JSON.stringify(b) }).then(async (r) => ({ s: r.status, j: await r.json() }));
-const lead = (phone, over) => post('/api/kaspchem/lead', Object.assign({ topic: 'mortgage', answers: { has: 'yes', when: 'old', reviewed: 'no', know: 'yes' }, name: 'בדיקה אוטומטית', phone, consentContact: true, consentMarketing: false }, over || {}));
+const lead = (phone, over) => post('/api/kaspchem/lead', Object.assign({ topic: 'mortgage', answers: { has: 'yes', when: 'old', reviewed: 'no', know: 'yes' }, name: 'בדיקה אוטומטית', phone, email: 'family@example.test', consentContact: true, consentMarketing: false }, over || {}));
 const log = (m) => console.log('✔', m);
 
 let gateBefore; // undefined = row absent

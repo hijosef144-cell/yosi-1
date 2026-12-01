@@ -10,7 +10,7 @@ const call = async (method, url, body, headers) => {
   const r = await fetch(base + url, { method, headers: Object.assign({ 'content-type': 'application/json' }, headers || {}), body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json() };
 };
-const lead = (over) => Object.assign({ topic: 'mortgage', answers: { has: 'yes', when: 'old', reviewed: 'no', know: 'yes' }, name: 'ישראל ישראלי', phone: '0501234567', email: '', consentContact: true, consentMarketing: false }, over || {});
+const lead = (over) => Object.assign({ topic: 'mortgage', answers: { has: 'yes', when: 'old', reviewed: 'no', know: 'yes' }, name: 'ישראל ישראלי', phone: '0501234567', email: 'israel@example.test', consentContact: true }, over || {});
 const A = '/api/kaspchem/admin';
 
 test.before(async () => {
@@ -56,7 +56,7 @@ test('export: returns the applicant\'s own data only, and logs the export withou
   const r = await call('GET', `${A}/applicants/${dina}/export`, null, ADMIN);
   assert.equal(r.status, 200);
   assert.equal(r.body.applicant.name, 'דינה לוי');
-  assert.equal(r.body.requests.length, 1); assert.equal(r.body.consents.length, 2);
+  assert.equal(r.body.requests.length, 1); assert.equal(r.body.consents.length, 1);
   assert.ok(!JSON.stringify(r.body).includes('ישראל ישראלי') && !JSON.stringify(r.body).includes('0501234567'), 'another applicant must not appear');
   const a = (await srv.pg.query("SELECT detail FROM audit_log WHERE action = 'applicant.export' ORDER BY id DESC LIMIT 1")).rows[0];
   assert.ok(a && !JSON.stringify(a.detail).includes('דינה'));
