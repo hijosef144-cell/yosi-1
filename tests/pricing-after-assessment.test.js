@@ -35,14 +35,12 @@ test('an empty price is approved only with the explicit after-assessment flag; t
   assert.deepEqual(audit.detail, { public: true, afterAssessment: true }, 'the journal records that it was approved as "after assessment"');
 });
 
-test('a disabled service is not offered: its approved public price leaves the public configuration', async () => {
-  const sv = await call('POST', A + '/services', { name: 'שירות שיושבת', topic: 'tax-refunds', description: 'x' }, ADMIN); const sid = sv.body.id;
-  const pr = await call('POST', A + '/pricing', { label: 'מחיר שירות שיושבת', service_id: sid, price: '250.5' }, ADMIN);
+test('an approved price keeps its agorot; the offer is removed from the public with "unpublish" on the price (the "active" mark of a service stays internal)', async () => {
+  const sv = await call('POST', A + '/services', { name: 'שירות עם אגורות', topic: 'tax-refunds', description: 'x' }, ADMIN); const sid = sv.body.id;
+  const pr = await call('POST', A + '/pricing', { label: 'מחיר עם אגורות', service_id: sid, price: '250.5' }, ADMIN);
   assert.equal((await call('POST', A + '/pricing/' + pr.body.id + '/approve', { public: true }, ADMIN)).status, 200);
   const has = async () => (await call('GET', '/api/kaspchem/config')).body.prices.filter((p) => p.id === pr.body.id);
   const row = await has(); assert.equal(row.length, 1); assert.strictEqual(Number(row[0].price), 250.5, 'agorot are kept, not rounded');
-  await srv.pg.query('UPDATE services SET active = false WHERE id = $1', [sid]);
-  assert.equal((await has()).length, 0, 'service disabled -> not offered');
-  await srv.pg.query('UPDATE services SET active = true WHERE id = $1', [sid]);
-  assert.equal((await has()).length, 1, 'service enabled again -> offered again');
+  assert.equal((await call('POST', A + '/pricing/' + pr.body.id + '/unpublish', {}, ADMIN)).status, 200);
+  assert.equal((await has()).length, 0, 'unpublished -> no longer offered');
 });
