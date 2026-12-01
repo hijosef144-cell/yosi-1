@@ -254,14 +254,14 @@
   // Owner decision of 3.11: the professional option appears ONLY when a service is defined, a provider fits and the price is approved. Here that is: the lead gate is
   // open AND this topic has at least one price that an administrator approved AND made public (the config returns only those; no internal price, cost or commission).
   function leadOpen() { return settings.legal_approved === true; }
-  function topicPrices() { return prices.filter(function (p) { return p && p.topic === topic.id && p.price != null; }); }
+  function topicPrices() { return prices.filter(function (p) { return p && p.topic === topic.id; }); }   // approved AND public rows only (the config returns nothing else)
   function referralReady() { return leadOpen() && topicPrices().length > 0; }
   function shekel(n) { var v = Number(n); return isFinite(v) ? v.toLocaleString('he-IL', { maximumFractionDigits: 0 }) + ' ₪' : ''; }
   function pathsHtml() {
-    var list = topicPrices().map(function (p) { return '<li><span>' + esc(p.label) + '</span><b>' + esc(shekel(p.price)) + '</b></li>'; }).join('');
+    var list = topicPrices().map(function (p) { return '<li><span>' + esc(p.label) + '</span><b>' + (p.price != null ? esc(shekel(p.price)) : 'המחיר נקבע לאחר בדיקה') + '</b></li>'; }).join('');
     return '<section class="paths" aria-labelledby="paths-h"><h2 id="paths-h">איך ממשיכים מכאן?</h2><div class="paths-grid">' +
       '<div class="path"><b>לפעול בעצמכם</b><p>בכל נושא שלמעלה מופיעים הצעד הבא וקישור לאתר הרשמי, כדי שתוכלו להתחיל כבר עכשיו.</p></div>' +
-      '<div class="path path-pro"><b>שירות מקצועי במחיר מיוחד למשפחות כספכם</b><p>מעדיפים שבעל מקצוע יטפל בזה? אלה השירותים שאפשר לקבל בתחום, במחיר שסוכם:</p><ul class="pro-prices">' + list + '</ul>' +
+      '<div class="path path-pro"><b>שירות מקצועי דרך כספכם</b><p>מעדיפים שבעל מקצוע יטפל בזה? אלה השירותים שאפשר לקבל בתחום, והמחיר שסוכם:</p><ul class="pro-prices">' + list + '</ul>' +
       '<button type="button" class="btn" id="cta" aria-expanded="false">אני רוצה שיחזרו אליי</button><p class="reassure">השארת פרטים אינה מחייבת. נחזור אליכם כדי לבדוק יחד אם השירות מתאים לכם.</p></div>' +
       '</div></section>';
   }

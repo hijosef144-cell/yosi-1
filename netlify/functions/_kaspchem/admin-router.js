@@ -241,9 +241,12 @@ on('PATCH', '/pricing/(\\d+)', async (c, id) => {
 });
 on('POST', '/pricing/(\\d+)/approve', async (c, id) => {
   const makePublic = c.body.public === true;
-  const rows = await db.query('UPDATE pricing SET approved = true, approved_by = $1, approved_at = now(), public = $2 WHERE id = $3 AND price IS NOT NULL RETURNING id', [c.me.email, makePublic, idOf(id)]);
+  // 1.12 (owner): a service whose price is set only after an assessment may be approved WITHOUT a number, but only when the administrator says so explicitly
+  // (after_assessment: true). The public site then says "the price is set after an assessment"; it never shows or invents a number.
+  const afterAssessment = c.body.after_assessment === true;
+  const rows = await db.query('UPDATE pricing SET approved = true, approved_by = $1, approved_at = now(), public = $2 WHERE id = $3 AND (price IS NOT NULL OR $4::boolean) RETURNING id', [c.me.email, makePublic, idOf(id), afterAssessment]);
   if (!rows.length) throw new HttpError(400, 'price_required');
-  await audit(c.me.email, 'pricing.approve', 'pricing', id, { public: makePublic });
+  await audit(c.me.email, 'pricing.approve', 'pricing', id, { public: makePublic, afterAssessment });
   return { ok: true };
 });
 on('POST', '/pricing/(\\d+)/unpublish', async (c, id) => {

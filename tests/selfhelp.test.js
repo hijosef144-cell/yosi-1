@@ -80,7 +80,7 @@ test('the professional option and the form exist only behind the lead gate AND a
   const wiz = read('kaspchem/assets/wizard.js');
   assert.ok(wiz.includes('function leadOpen() { return settings.legal_approved === true; }'));
   assert.ok(wiz.includes('function referralReady() { return leadOpen() && topicPrices().length > 0; }'));
-  assert.ok(wiz.includes("return prices.filter(function (p) { return p && p.topic === topic.id && p.price != null; });"), 'only prices of this topic (the config returns approved AND public prices only)');
+  assert.ok(wiz.includes("return prices.filter(function (p) { return p && p.topic === topic.id; });"), "only prices of this topic (the config returns approved AND public rows only)");
   assert.equal(wiz.split('leadOpen()').length - 1, 2, 'the gate is tested in one place (referralReady), besides its definition');
   assert.equal(wiz.split('pathsHtml()').length - 1, 2, 'the block is rendered in one place only, besides its definition');
   assert.ok(!wiz.includes('c-mkt') && !/consentMarketing/.test(wiz), 'no marketing consent box and nothing sent for marketing');
