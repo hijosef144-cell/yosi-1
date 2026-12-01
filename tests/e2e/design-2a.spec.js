@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 
 // Stage 2a: typed headline (sentence 3 stays off), the single short caveat on results, ring + coin jar around the question.
 // Runs at 360 / 390 / 768 / 1440 (all projects). No data is sent anywhere; nothing here needs the database.
-const S1 = 'אתם משלמים יותר מדי...', S2 = 'המשכנתא? הביטוח?הבנק?';
+const S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!'; // owner decision 8 of 10.11, word for word
 const pick = async (page, label) => {
   const prev = await page.locator('.q h1').first().textContent();
   await page.getByRole('radio', { name: label, exact: true }).first().click();
@@ -14,7 +14,7 @@ const nothingSticksOut = async (page) => expect(await page.evaluate(() => { cons
 const frac = (page) => page.locator('.kp-ring:visible').first().getAttribute('data-frac').then(Number);
 const coins = (page) => page.locator('.kp-jar:visible').first().getAttribute('data-coins').then(Number);
 
-test('headline: types sentence 1, 2, then rests on sentence 1; sentence 3 is not shown; the page does not move', async ({ page }) => {
+test('headline: loops through line 1 and line 2 until the visitor acts, then rests on line 1; sentence 3 is not shown; the page does not move', async ({ page }) => {
   await page.goto('/kaspchem');
   const h1 = page.locator('#h');
   await expect(h1.locator('.sr')).toHaveText(S1 + ' ' + S2);                          // screen readers get both enabled sentences, once
@@ -22,7 +22,11 @@ test('headline: types sentence 1, 2, then rests on sentence 1; sentence 3 is not
   await expect(h1.locator('.tw-cur')).toHaveText('_');
   await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(400); // fonts settled: the reserved height is final
   const h0 = (await h1.boundingBox()).height;
-  await expect(h1).toHaveClass(/tw-done/, { timeout: 12000 });
+  await expect(h1.locator('.tw-t')).toHaveText(S2, { timeout: 12000 });               // line 2 is typed...
+  await expect(h1.locator('.tw-t')).toHaveText(S1, { timeout: 12000 });               // ...and the loop comes back to line 1 (no end of its own)
+  await expect(h1).not.toHaveClass(/tw-done/);
+  await page.keyboard.press('Shift');                                                   // any action of the visitor stops it
+  await expect(h1).toHaveClass(/tw-done/);
   await expect(h1.locator('.tw-t')).toHaveText(S1);                                     // rests on the same text the no-JS page shows
   expect(Math.abs((await h1.boundingBox()).height - h0)).toBeLessThanOrEqual(1);       // height reserved: no layout shift while typing
   const look = await page.evaluate(() => { // no other stylesheet rule may restyle the headline (a state class once collided with the existing .done box), and the cursor must stay on the text line

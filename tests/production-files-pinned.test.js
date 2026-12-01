@@ -12,11 +12,13 @@ const norm = (b) => b.toString('utf8').split('\r\n').join('\n');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
 const read = (f) => norm(fs.readFileSync(path.join(ROOT, f)));
 
+// 1.12 (owner's launch brief, local branch launch-1-0): netlify.toml gains the kaspchem.com host rules (only that host); kaspchem-lead.js requires the e-mail and records
+// only the consent for handling the request (owner decisions 1-2 of 10.11). Both pins were updated in the same commits as those changes.
 const IDENTICAL = {
-  'kaspchem/assets/engine.js': '98c7330dac2d24c2', 'netlify.toml': 'aa15a4ded5fea38d',
+  'kaspchem/assets/engine.js': '98c7330dac2d24c2', 'netlify.toml': '2deaaf696c41011c',
   'netlify/functions/_kaspchem/admin-entry.js': '6fcac9a291a5ba53', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '847d6dcd0e23412d',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
   'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': 'd5784b3bb3596db4', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
-  'netlify/functions/kaspchem-admin.mjs': '7da5363373286015', 'netlify/functions/kaspchem-config.js': 'aaacf32b448772cc', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': '2bdaab845876fbde', 'netlify/functions/send-results.js': 'b254c4664be5303d',
+  'netlify/functions/kaspchem-admin.mjs': '7da5363373286015', 'netlify/functions/kaspchem-config.js': 'aaacf32b448772cc', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'e40c540e94d06f56', 'netlify/functions/send-results.js': 'b254c4664be5303d',
 };
 
 test('authentication, the allow-list, the public configuration, the lead and impact functions, the questionnaires, the alerts and the Netlify settings are exactly as they went live', () => {
