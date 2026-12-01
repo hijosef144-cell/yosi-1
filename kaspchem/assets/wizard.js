@@ -256,7 +256,7 @@
   function leadOpen() { return settings.legal_approved === true; }
   function topicPrices() { return prices.filter(function (p) { return p && p.topic === topic.id; }); }   // approved AND public rows only (the config returns nothing else)
   function referralReady() { return leadOpen() && topicPrices().length > 0; }
-  function shekel(n) { var v = Number(n); return isFinite(v) ? v.toLocaleString('he-IL', { maximumFractionDigits: 0 }) + ' ₪' : ''; }
+  function shekel(n) { var v = Number(n); return isFinite(v) ? v.toLocaleString('he-IL', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ₪' : ''; }   // an approved 250.50 is shown as 250.50, never rounded
   function pathsHtml() {
     var list = topicPrices().map(function (p) { return '<li><span>' + esc(p.label) + '</span><b>' + (p.price != null ? esc(shekel(p.price)) : 'המחיר נקבע לאחר בדיקה') + '</b></li>'; }).join('');
     return '<section class="paths" aria-labelledby="paths-h"><h2 id="paths-h">איך ממשיכים מכאן?</h2><div class="paths-grid">' +
