@@ -19,7 +19,7 @@ test('admin: a signed-in user who is not on the allow-list is refused', async ({
 
 test('admin: submit a lead publicly, handle it, edit a questionnaire and publish', async ({ page, request }, ti) => {
   // create a request through the public API
-  const lead = await request.post('/api/kaspchem/lead', { data: { topic: 'household', answers: { bills: 'old', subs: 'no', homeins: 'yes', mobile: 'no' }, name: 'נבדק ' + ti.project.name, phone: ti.project.name.includes('desktop') ? '0521110001' : '0521110002', consentContact: true, consentMarketing: true } });
+  const lead = await request.post('/api/kaspchem/lead', { data: { topic: 'household', answers: { bills: 'old', subs: 'no', homeins: 'yes', mobile: 'no' }, name: 'נבדק ' + ti.project.name, phone: ti.project.name.includes('desktop') ? '0521110001' : '0521110002', email: 'family@example.test', consentContact: true, consentMarketing: true } });
   expect((await lead.json()).ok).toBe(true);
 
   await page.goto(AS_ADMIN);

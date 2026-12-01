@@ -258,7 +258,7 @@ stage('proof-concurrency', { kind: 'write', independent: true, maxRequests: 400,
 const exact = (t) => ({ test: (x) => x === t });
 const priceGuard = require(PRICE_GUARD);
 const PRICE_INSERT = 'INSERT INTO pricing (service_id, professional_id, label, price, cost, commission, notes) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id';
-const PRICE_APPROVE = 'UPDATE pricing SET approved = true, approved_by = $1, approved_at = now(), public = $2 WHERE id = $3 AND price IS NOT NULL RETURNING id';
+const PRICE_APPROVE = 'UPDATE pricing SET approved = true, approved_by = $1, approved_at = now(), public = $2 WHERE id = $3 AND (price IS NOT NULL OR $4::boolean) RETURNING id';   // 1.12: the approve statement now carries the explicit after-assessment flag as $4
 const PRICE_PATCH = 'UPDATE pricing SET service_id=$1, professional_id=$2, label=$3, price=$4, cost=$5, commission=$6, notes=$7, approved=false, approved_by=NULL, approved_at=NULL, public=false WHERE id=$8 AND NOT ' + priceGuard.ACTIVE_LINK + ' RETURNING id';
 const OLD_AUDIT = 'INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ($1,$2,$3,$4,$5::jsonb)';
 const HOLD_PRICE = "SELECT pg_sleep(4) FROM (SELECT 1 FROM pricing WHERE label LIKE 'g2-%' FOR UPDATE) x";

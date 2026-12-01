@@ -53,8 +53,8 @@ test('the server accepts valid multi-select answers in a lead and rejects invali
   await page.getByRole('checkbox', { name: 'עבדתי בכמה מקומות עבודה' }).click();
   await page.locator('#mgo').click();
   await expect(page.locator('#result h1')).toContainText('נושא אחד', { timeout: 8000 });
-  const r = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'lost-funds', answers: { sit: ['jobs', 'old'] }, name: 'נבדק מרובה', phone: '0531230777', consentContact: true } });
+  const r = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'lost-funds', answers: { sit: ['jobs', 'old'] }, name: 'נבדק מרובה', phone: '0531230777', email: 'family@example.test', consentContact: true } });
   expect((await r.json()).ok).toBe(true);
-  const bad = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'lost-funds', answers: { sit: ['none', 'jobs'] }, name: 'נבדק מרובה', phone: '0531230778', consentContact: true } });
+  const bad = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'lost-funds', answers: { sit: ['none', 'jobs'] }, name: 'נבדק מרובה', phone: '0531230778', email: 'family@example.test', consentContact: true } });
   expect((await bad.json()).error).toBe('bad_answers');
 });

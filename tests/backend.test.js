@@ -11,7 +11,7 @@ const call = async (method, url, body, headers) => {
 };
 const goodLead = (over) => Object.assign({
   topic: 'mortgage', answers: { has: 'yes', when: 'old', reviewed: 'no', know: 'yes' },
-  name: 'ישראל ישראלי', phone: '050-123 4567', email: '', consentContact: true, consentMarketing: false
+  name: 'ישראל ישראלי', phone: '050-123 4567', email: 'family@example.test', consentContact: true
 }, over || {});
 
 test.before(async () => { srv = await start(0); base = 'http://localhost:' + srv.server.address().port; });
@@ -26,22 +26,24 @@ test('public config serves the 10 published topics plus the quick check (kind "r
   assert.ok(r.body.topics.every((t) => t.questions.length >= 3));
 });
 
-test('lead: valid submission stores applicant, request, two consents; server recomputes outcome', async () => {
+test('lead: valid submission stores applicant, request, ONE consent (handling the request; no marketing consent since 10.11); server recomputes outcome', async () => {
   const r = await call('POST', '/api/kaspchem/lead', goodLead({ outcome: 'none', claimedOutcome: 'none' }));
   assert.equal(r.status, 200);
   const [row] = (await srv.pg.query('SELECT outcome, findings, consent_marketing FROM treatment_requests WHERE id = $1', [r.body.ref])).rows;
   assert.equal(row.outcome, 'found');
   assert.deepEqual(row.findings, ['mg-refi']);
   const consents = (await srv.pg.query('SELECT kind, granted, text_version FROM consents WHERE request_id = $1 ORDER BY kind', [r.body.ref])).rows;
-  assert.equal(consents.length, 2);
-  assert.equal(consents[0].kind, 'contact'); assert.equal(consents[0].granted, true);
-  assert.equal(consents[1].granted, false);
+  assert.equal(consents.length, 1);
+  assert.equal(consents[0].kind, 'contact'); assert.equal(consents[0].granted, true); assert.equal(consents[0].text_version, 'consent-2026-12-v2');
+  assert.equal(row.consent_marketing, false, 'no marketing consent is recorded, whatever the browser sends');
   const [a] = (await srv.pg.query('SELECT phone FROM applicants')).rows;
   assert.equal(a.phone, '0501234567');
 });
 
 test('lead: rejects missing consent, bad phone, bad answers, bad topic; honeypot is silent', async () => {
   assert.equal((await call('POST', '/api/kaspchem/lead', goodLead({ consentContact: false }))).body.error, 'consent_required');
+  assert.equal((await call('POST', '/api/kaspchem/lead', goodLead({ email: '' }))).body.error, 'bad_email', 'e-mail is required (owner decision 1 of 10.11)');
+  assert.equal((await call('POST', '/api/kaspchem/lead', goodLead({ email: 'not-an-email' }))).body.error, 'bad_email');
   assert.equal((await call('POST', '/api/kaspchem/lead', goodLead({ phone: '123' }))).body.error, 'bad_phone');
   assert.equal((await call('POST', '/api/kaspchem/lead', goodLead({ answers: { has: 'yes', when: 'old' } }))).body.error, 'bad_answers');
   assert.equal((await call('POST', '/api/kaspchem/lead', goodLead({ answers: { has: 'bogus' } }))).body.error, 'bad_answers');

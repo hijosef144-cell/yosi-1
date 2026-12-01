@@ -7,7 +7,7 @@ const db = require('./_kaspchem/db');
 const { opsAlert } = require('./_kaspchem/ops-alert');
 const engine = require('../../kaspchem/assets/engine.js');
 
-const CONSENT_VERSION = 'consent-2026-10-v1'; // bump whenever the on-screen consent wording changes
+const CONSENT_VERSION = 'consent-2026-12-v2'; // bump whenever the on-screen consent wording changes (v2: one consent for handling the request, no marketing box; e-mail required)
 const MAX_PER_HOUR = () => Number(process.env.KASPCHEM_RATE_MAX) || 5;
 
 const ipHash = (ip) => crypto.createHash('sha256').update((process.env.KASPCHEM_HASH_SALT || 'dev-salt') + '|' + ip).digest('hex').slice(0, 32);
@@ -41,7 +41,7 @@ exports.handler = async (event) => {
     const email = cleanEmail(b.email);
     if (!name) throw new HttpError(400, 'bad_name', 'נא להזין שם');
     if (!phone) throw new HttpError(400, 'bad_phone', 'נא להזין מספר טלפון תקין');
-    if (email === null) throw new HttpError(400, 'bad_email', 'כתובת הדוא״ל אינה תקינה');
+    if (!email) throw new HttpError(400, 'bad_email', 'נא להזין כתובת דוא״ל תקינה'); // required since the owner's decision of 10.11 (decision 1)
     if (b.consentContact !== true) throw new HttpError(400, 'consent_required', 'נדרש אישור לחזרה אליכם בנושא הבדיקה');
 
     // The outcome is recomputed here from the stored rules; whatever the browser claims is ignored.
@@ -86,12 +86,10 @@ exports.handler = async (event) => {
        c AS (
          INSERT INTO consents (applicant_id, request_id, kind, granted, text_version, ip_hash)
          SELECT applicant_id, id, 'contact', true, $11, $12 FROM r
-         UNION ALL
-         SELECT applicant_id, id, 'marketing', $10::boolean, $11, $12 FROM r
          RETURNING 1)
        SELECT id FROM r`,
       [name, phone, email, topic.id, topic.questionnaireId, deep ? deep.versionLabel : topic.versionLabel, JSON.stringify(answers), outcome,
-        JSON.stringify(findingIds), b.consentMarketing === true, CONSENT_VERSION, hash]);
+        JSON.stringify(findingIds), false, CONSENT_VERSION, hash]); // no marketing consent is asked or recorded (decision 2); the column stays false
 
     // Every successfully received lead alerts everyone in KASPCHEM_NOTIFY_EMAILS. Only a request number and the field of the check: no name, phone, e-mail or answers.
     await opsAlert('התקבלה פנייה חדשה', 'התקבלה פנייה חדשה בתחום "' + topic.name + '" (מספר פנייה ' + rows[0].id + '). הפרטים זמינים בדשבורד בלבד.');

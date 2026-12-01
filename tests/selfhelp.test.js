@@ -54,7 +54,7 @@ test('no text on the public pages promises help, a call back or personal advice 
   const all = strings(topics, [], 'topics').concat(strings(routes, [], 'routes'));
   all.forEach(([p, s]) => assert.doesNotMatch(s, BAD, p + ': ' + s.slice(0, 80)));
   ['kaspchem/index.html', 'kaspchem/check.html', 'kaspchem/assets/wizard.js', 'kaspchem/assets/deep.js', 'kaspchem/assets/landing.js', 'kaspchem/assets/headline.js'].forEach((f) => {
-    assert.doesNotMatch(read(f), BAD, f);
+    assert.doesNotMatch(f.endsWith('wizard.js') ? withoutGatedReferral(read(f)) : read(f), BAD, f);
   });
 });
 
@@ -66,8 +66,28 @@ test('no finding asserts an entitlement or promises a result', () => {
   fields.forEach(([p, s]) => assert.doesNotMatch(s, BAD, p + ': ' + s));
 });
 
+// Since 1.12 (owner's launch brief) the result screen may offer a professional service, but ONLY behind two conditions: the lead gate is open
+// (public.legal_approved, after the legal approval) and the topic has a price that an administrator approved AND made public (owner decision of 3.11).
+// The rest of the result code still carries no help button, form or call-back wording.
+function withoutGatedReferral(src) {
+  const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); assert.ok(a > 0 && b > a, 'gated block not found: ' + from); return s.slice(0, a) + s.slice(b); };
+  const SLOT = "if (referralReady() && res.outcome === 'found') html += '<div id=\"lead-slot\"></div>';";
+  const WIRE = "var cta = document.getElementById('cta'); if (cta) cta.addEventListener('click', openForm);";   // acts only when the gated block put a #cta on the screen
+  assert.ok(src.includes(SLOT), 'the form slot is guarded'); assert.ok(src.includes(WIRE));
+  return cut(cut(src.replace(SLOT, '').replace(WIRE, ''),'/* ---- the way on from a result', '/* ---- the quick check'), '/* ---------- the request form', '  function countUp');
+}
+test('the professional option and the form exist only behind the lead gate AND an approved public price for the topic', () => {
+  const wiz = read('kaspchem/assets/wizard.js');
+  assert.ok(wiz.includes('function leadOpen() { return settings.legal_approved === true; }'));
+  assert.ok(wiz.includes('function referralReady() { return leadOpen() && topicPrices().length > 0; }'));
+  assert.ok(wiz.includes("return prices.filter(function (p) { return p && p.topic === topic.id; });"), "only prices of this topic (the config returns approved AND public rows only)");
+  assert.equal(wiz.split('leadOpen()').length - 1, 2, 'the gate is tested in one place (referralReady), besides its definition');
+  assert.equal(wiz.split('pathsHtml()').length - 1, 2, 'the block is rendered in one place only, besides its definition');
+  assert.ok(!wiz.includes('c-mkt') && !/consentMarketing/.test(wiz), 'no marketing consent box and nothing sent for marketing');
+});
+
 test('the result screens and the landing page have no help button, contact form or call-back wording', () => {
-  const wiz = read('kaspchem/assets/wizard.js') + read('kaspchem/assets/deep.js');
+  const wiz = withoutGatedReferral(read('kaspchem/assets/wizard.js')) + read('kaspchem/assets/deep.js');
   ['id="cta"', 'lead-slot', '/api/kaspchem/lead', 'openForm', 'c-contact', 'f-phone'].forEach((s) => assert.ok(!wiz.includes(s), 'still in the result code: ' + s));
   const home = read('kaspchem/index.html');
   assert.ok(!home.includes('נחזור'), 'landing page promises a call back');

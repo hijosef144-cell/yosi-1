@@ -1,5 +1,7 @@
 /*
- * Home headline, typed one sentence after another. The h1 keeps plain text for no-JS, search engines and screen readers (one stable
+ * Home headline: the owner's two lines (decision 8 of 10.11, word for word), typed one after the other IN A LOOP until the visitor does anything
+ * (pointer, key, touch, wheel) or leaves the tab; then it rests on line 1. With reduced motion both lines are simply shown.
+ * Originally: typed one sentence after another. The h1 keeps plain text for no-JS, search engines and screen readers (one stable
  * sr-only copy of every enabled sentence); the typed layer is aria-hidden. Sentence 3 needs a real number and stays OFF unless the impact
  * counter (impact.js) reports a measured integer n >= 1 through KaspHeadline.impact(n) / setThird(n). Nothing in this file contains a count.
  * Since the counter became two plain totals there is no honest "currently saving" number, so impact.js always reports null and sentence 3 stays off;
@@ -13,7 +15,7 @@
   'use strict';
   var h = document.getElementById('h');
   if (!h) return;
-  var S1 = 'אתם משלמים יותר מדי...', S2 = 'המשכנתא? הביטוח?הבנק?';
+  var S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var third = null, started = false, finished = false, timer = null, vis, txt, meas;
   var minPassed = false, capPassed = false, settled = false;
@@ -68,8 +70,7 @@
     if (reduce || started) return;
     started = true;
     var seq = sentences();
-    seq = third ? seq : [S1, S2, S1]; // without sentence 3 the page rests on sentence 1 (the same text the no-JS page shows)
-    var rest = seq[seq.length - 1], si = 0, ci = 0, typing = true, chars = [];
+    var rest = S1, si = 0, ci = 0, typing = true, chars = []; // when it stops, the page rests on line 1 (the same text the no-JS page shows)
     function stop() { ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (e) { window.removeEventListener(e, onUser, true); }); document.removeEventListener('visibilitychange', onHide); }
     function onUser() { stop(); finish(rest); }
     function onHide() { if (document.hidden) { stop(); finish(rest); } }
@@ -81,13 +82,12 @@
         if (ci === 0) chars = Array.from(seq[si]);
         ci++; txt.textContent = chars.slice(0, ci).join('');
         if (ci >= chars.length) {
-          if (si === seq.length - 1) { stop(); finish(rest); return; }
-          typing = false; timer = setTimeout(tick, 1100); return;
+          typing = false; timer = setTimeout(tick, 1400); return; // the line stays long enough to read, then the loop goes on
         }
         timer = setTimeout(tick, 38);
       } else {
         ci--; txt.textContent = chars.slice(0, Math.max(ci, 0)).join('');
-        if (ci <= 0) { typing = true; si++; ci = 0; timer = setTimeout(tick, 220); return; }
+        if (ci <= 0) { typing = true; si = (si + 1) % seq.length; ci = 0; timer = setTimeout(tick, 160); return; } // straight into the next line, no pause between cycles
         timer = setTimeout(tick, 14);
       }
     }

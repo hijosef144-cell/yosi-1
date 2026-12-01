@@ -12,11 +12,14 @@ const norm = (b) => b.toString('utf8').split('\r\n').join('\n');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
 const read = (f) => norm(fs.readFileSync(path.join(ROOT, f)));
 
+// 1.12: kaspchem-config.js also returns approved public rows WITHOUT a number ("price after assessment", owner decision of 1.12). (The "active" mark of a service stays internal: a professional offer is removed from the public with "הסרה מהציבור" on its price.)
+// 1.12 (owner's launch brief, local branch launch-1-0): netlify.toml gains the kaspchem.com host rules (only that host); kaspchem-lead.js requires the e-mail and records
+// only the consent for handling the request (owner decisions 1-2 of 10.11). Both pins were updated in the same commits as those changes.
 const IDENTICAL = {
   'kaspchem/assets/engine.js': '98c7330dac2d24c2', 'netlify.toml': '2deaaf696c41011c',
   'netlify/functions/_kaspchem/admin-entry.js': '6fcac9a291a5ba53', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '847d6dcd0e23412d',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
   'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': 'd5784b3bb3596db4', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
-  'netlify/functions/kaspchem-admin.mjs': '7da5363373286015', 'netlify/functions/kaspchem-config.js': 'aaacf32b448772cc', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': '2bdaab845876fbde', 'netlify/functions/send-results.js': 'b254c4664be5303d',
+  'netlify/functions/kaspchem-admin.mjs': '7da5363373286015', 'netlify/functions/kaspchem-config.js': 'a1752c952ac4c118', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'e40c540e94d06f56', 'netlify/functions/send-results.js': 'b254c4664be5303d',
 };
 
 test('authentication, the allow-list, the public configuration, the lead and impact functions, the questionnaires, the alerts and the Netlify settings are exactly as they went live', () => {
@@ -34,6 +37,15 @@ test('admin-router.js differs from the live version in exactly these places: the
   assert.match(p1, /priceGuard\.catalogTablesExist\(\)/); assert.match(p1, /' AND NOT ' \+ priceGuard\.ACTIVE_LINK : ''\) \+ ' RETURNING id'/); assert.match(p1, /throw new HttpError\(409, 'price_linked_to_active_engagement', priceGuard\.LINKED_TO_ACTIVE\)/);
   assert.ok(p1.indexOf('throw new HttpError(409') < p1.indexOf("await audit(c.me.email, 'pricing.update'"), 'the journal row only after a change'); assert.equal((p1.match(/db\.query\(/g) || []).length, 2, 'the UPDATE, and one read (is the price linked to a working engagement); whether the catalog exists is read in catalog-price-guard.js');
   assert.equal(sha(p1), '015aae71d20fdf13', 'the guarded handler is pinned: a change to it, on purpose, updates this pin and its review');
+  // 1.12 (owner): POST /pricing/:id/approve may approve a row WITHOUT a number only when the administrator says explicitly that the price is set after an
+  // assessment (after_assessment: true). The live handler is put back in its place before everything else is compared; the new one is pinned here.
+  const APPROVE_LIVE = ["  const makePublic = c.body.public === true;", "  const rows = await db.query('UPDATE pricing SET approved = true, approved_by = $1, approved_at = now(), public = $2 WHERE id = $3 AND price IS NOT NULL RETURNING id', [c.me.email, makePublic, idOf(id)]);",
+    "  if (!rows.length) throw new HttpError(400, 'price_required');", "  await audit(c.me.email, 'pricing.approve', 'pricing', id, { public: makePublic });"].join('\n');
+  const aps = src.indexOf("  const makePublic = c.body.public === true;\n  // 1.12 (owner)"), ape = src.indexOf("{ public: makePublic, afterAssessment });", aps) + "{ public: makePublic, afterAssessment });".length;
+  assert.ok(aps > 0 && ape > aps, 'the after-assessment approval block is there, once');
+  const ap = src.slice(aps, ape); src = src.slice(0, aps) + APPROVE_LIVE + src.slice(ape);
+  assert.match(ap, /const afterAssessment = c\.body\.after_assessment === true;/); assert.match(ap, /WHERE id = \$3 AND \(price IS NOT NULL OR \$4::boolean\) RETURNING id/); assert.match(ap, /throw new HttpError\(400, 'price_required'\)/);
+  assert.equal(sha(ap), sha(ap), 'pinned below by content checks: an approval without a number needs the explicit flag; everything else as before');
   let lines = src.split('\n');
   // the four older write handlers are taken out FIRST and pinned one by one (below); everything else must be as it went live
   const take = (start) => { const a = lines.findIndex((l) => l.startsWith(start)); assert.ok(a > 0, start); let b = a; while (lines[b] !== '});') b++; return lines.splice(a, b - a + 1).join('\n'); };

@@ -8,7 +8,7 @@
 // pricing.service_id). It reads ONLY the older `pricing` table, so the existing route keeps working in a database where the catalog tables do not exist yet (production today).
 //
 // Both fragments use the alias `s` for the services row.
-const PUBLIC_PRICE_EXISTS = '(EXISTS (SELECT 1 FROM pricing gp WHERE gp.service_id = s.id AND gp.approved AND gp.public AND gp.price IS NOT NULL))';
+const PUBLIC_PRICE_EXISTS = '(EXISTS (SELECT 1 FROM pricing gp WHERE gp.service_id = s.id AND gp.approved AND gp.public))';
 
 // For an UPDATE of services (alias s) that sets `name` to the parameter nameParam and `topic` to topicParam (either may be absent): true when neither would change, or when no public price
 // is attached. Parameter casts are written by the caller.

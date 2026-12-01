@@ -20,7 +20,7 @@ const MODES = {
   const browser = await chromium.launch({ channel: 'msedge' });
 
   // seed a few requests so admin screens show real content
-  const lead = (b) => fetch(base + '/api/kaspchem/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ consentContact: true, consentMarketing: false }, b)) });
+  const lead = (b) => fetch(base + '/api/kaspchem/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ email: 'family@example.test', consentContact: true, consentMarketing: false }, b)) });
   await lead({ topic: 'mortgage', answers: { has: 'yes', when: 'old', reviewed: 'no', know: 'no' }, name: 'דנה לוי (ניסוי)', phone: '0541110001' });
   await lead({ topic: 'lost-funds', answers: { jobs: 'many', forgotten: 'yes', inherit: 'no', oldacc: 'no', checked: 'no' }, name: 'משה כהן (ניסוי)', phone: '0541110002', email: 'x@example.test' });
   await lead({ topic: 'tax-refunds', answers: { work: 'part', multi: 'yes', filed: 'no', family: 'yes', deposits: 'yes' }, name: 'רות אברהם (ניסוי)', phone: '0541110003' });

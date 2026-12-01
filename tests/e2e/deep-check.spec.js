@@ -160,12 +160,12 @@ test.describe('deep check on the published ten', () => {
     await expect(page.locator('#result')).toContainText('תוצאות ראשוניות בלבד');
     await nothingSticksOut(page); await noHScroll(page);
     // the backend is unchanged: the request the form used to send is posted directly. Refusals first (they store nothing), then success.
-    const badPhone = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'deep', answers: run.answers, name: 'בדיקת עומק', phone: '12345', email: '', website: '', consentContact: true, consentMarketing: false } });
+    const badPhone = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'deep', answers: run.answers, name: 'בדיקת עומק', phone: '12345', email: 'family@example.test', website: '', consentContact: true, consentMarketing: false } });
     expect(badPhone.status()).toBe(400); expect((await badPhone.json()).error).toBe('bad_phone');
-    const noConsent = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'deep', answers: run.answers, name: 'בדיקת עומק', phone: phone(), email: '', website: '', consentContact: false, consentMarketing: false } });
+    const noConsent = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'deep', answers: run.answers, name: 'בדיקת עומק', phone: phone(), email: 'family@example.test', website: '', consentContact: false, consentMarketing: false } });
     expect(noConsent.status()).toBe(400); expect((await noConsent.json()).error).toBe('consent_required');
     expect((await adminGet('/requests?topic=deep')).requests.length).toBe(0);
-    const sent = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'deep', answers: run.answers, name: 'בדיקת עומק', phone: phone(), email: '', website: '', consentContact: true, consentMarketing: false } });
+    const sent = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'deep', answers: run.answers, name: 'בדיקת עומק', phone: phone(), email: 'family@example.test', website: '', consentContact: true, consentMarketing: false } });
     expect(sent.status()).toBe(200); expect((await sent.json()).ok).toBe(true);
     const list = (await adminGet('/requests?topic=deep')).requests;
     expect(list.length).toBe(1); expect(list[0].topic).toBe('deep');
@@ -497,7 +497,7 @@ test.describe('deep check on the V6 draft', () => {
     const policy = (q) => (q.id === 'profile.family' ? ['pna'] : firstPick(q));
     const run = await drive(page, cfg, policy);
     await noHelpOffer(page);                                                                // the result has nothing to press; the request is posted directly
-    const sent = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'deep', answers: run.answers, name: 'בדיקת טיוטה', phone: phone(), email: '', website: '', consentContact: true, consentMarketing: false } });
+    const sent = await request.post(base + '/api/kaspchem/lead', { data: { topic: 'deep', answers: run.answers, name: 'בדיקת טיוטה', phone: phone(), email: 'family@example.test', website: '', consentContact: true, consentMarketing: false } });
     expect(sent.status()).toBe(200); expect((await sent.json()).ok).toBe(true);
     const res = E.evaluateDeep(cfg, run.answers);
     const list = (await adminGet('/requests?topic=deep')).requests; const mine = list[0];
@@ -556,7 +556,7 @@ test.describe('deep check switched off (the default)', () => {
     expect(await page.evaluate(() => [].map.call(document.scripts, (s) => s.src).filter((s) => /deep\.js/.test(s)))).toEqual([]); // the check's code is not even loaded
     await nothingSticksOut(page); await noHScroll(page);
     // the lead endpoint refuses it too
-    const r = await fetch(base + '/api/kaspchem/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: 'deep', answers: {}, name: 'אין כזה', phone: phone(), consentContact: true }) });
+    const r = await fetch(base + '/api/kaspchem/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: 'deep', answers: {}, name: 'אין כזה', phone: phone(), email: 'family@example.test', consentContact: true }) });
     expect((await r.json()).error).toBe('bad_topic');
     expect((await adminGet('/requests?topic=deep')).requests.length).toBe(0);
     // a stale link to a saved answer of a closed check does nothing
@@ -617,7 +617,7 @@ test.describe('deep check switched on but not runnable (a required part is not s
       await page.goto(base + '/kaspchem/check/deep');
       await expect(page.locator('h1')).toHaveText('הבדיקה המעמיקה תיפתח בקרוב');
       expect(await page.evaluate(() => [].map.call(document.scripts, (s) => s.src).filter((s) => /deep\.js/.test(s)))).toEqual([]);
-      const r = await fetch(base + '/api/kaspchem/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: 'deep', answers: {}, name: 'אין כזה', phone: phone(), consentContact: true }) });
+      const r = await fetch(base + '/api/kaspchem/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: 'deep', answers: {}, name: 'אין כזה', phone: phone(), email: 'family@example.test', consentContact: true }) });
       expect((await r.json()).error).toBe('bad_topic');
       expect((await adminGet('/requests?topic=deep')).requests.length).toBe(0);
     } finally { realMode(false); await setFlag(false); }

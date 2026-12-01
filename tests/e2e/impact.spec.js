@@ -18,7 +18,7 @@ const seed = async (request, state) => { const r = await request.post('/__test/i
 const OFF = {};                                                                  // no starting row, no cutoff, switch absent (= off)
 const fake = (over) => Object.assign({ baseline: { kind: 'located_funds', amount: '3000.50', family_count: 7 }, cutoff: '2026-01-01', flag: true }, over || {});
 async function lead(request, phone, name) {
-  const r = await request.post('/api/kaspchem/lead', { data: { topic: 'household', answers: { bills: 'old', subs: 'no', homeins: 'yes', mobile: 'no' }, name: name || 'נבדק פיקטיבי', phone, consentContact: true } });
+  const r = await request.post('/api/kaspchem/lead', { data: { topic: 'household', answers: { bills: 'old', subs: 'no', homeins: 'yes', mobile: 'no' }, name: name || 'נבדק פיקטיבי', phone, email: 'family@example.test', consentContact: true } });
   const j = await r.json(); expect(j.ok).toBe(true); return j.ref;
 }
 const adm = async (request, method, url, data) => { const r = await request[method](A + url, { headers: ADM, data }); expect(r.ok(), method + ' ' + url).toBe(true); return r.json(); };

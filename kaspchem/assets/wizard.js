@@ -4,7 +4,7 @@
   var app = document.getElementById('app');
   var main = document.getElementById('main');
   var topicId = (location.pathname.match(/\/kaspchem\/check\/([a-z-]+)/) || [])[1];
-  var settings = {}, busy = false, topics = [], topic = null, answers = {}, order = [], enc = '', goingBack = false;
+  var settings = {}, prices = [], busy = false, topics = [], topic = null, answers = {}, order = [], enc = '', goingBack = false;
   var dcfg = null, D = null; // the deep check (kind "deep") only: its composed config, and its screens (assets/deep.js, loaded on demand). Both stay null for every other check.
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var STORE = 'kaspchem:' + topicId;
@@ -44,7 +44,7 @@
         .then(function (r) { return { topics: r[0].topics.concat((r[1].topics || []).filter(function (t) { return t.kind !== 'deep'; })) }; }); // API down: the deep check is never shown (its switch is unknown)
     }))
     .then(function (c) {
-      topics = c.topics; settings = c.settings || {};
+      topics = c.topics; settings = c.settings || {}; prices = c.prices || [];
       topic = topics.filter(function (t) { return t.id === topicId; })[0];
       if (!topic && topicId === 'deep') { // switched off (or unknown): a friendly page, nothing about the check itself is loaded or computed
         document.title = 'בדיקה מעמיקה – בקרוב – כספכם';
@@ -230,7 +230,8 @@
             : '<span>' + esc(f.why) + '</span>' + findingExtras(f);
           return '<li class="find" style="animation-delay:' + (reduce ? 0 : 500 + i * 220) + 'ms"><i class="mk" aria-hidden="true"></i><div><b>' + esc(f.title) + '</b>' + body + '</div></li>';
         }).join('') + '</ul>' +
-        '<div class="cta-row"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a></div>';
+        (referralReady() ? pathsHtml() + '<div class="cta-row"><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>'
+          : '<div class="cta-row"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a></div>');
     } else if (res.outcome === 'insufficient') {
       html += '<div class="head"><h1 id="rt">' + esc(m.insufficient) + '</h1><p class="sub">' + esc(m.insufficientBody) + '</p>' + PRELIM + '</div>' +
         '<div class="cta-row" style="margin-top:1.6rem"><button type="button" class="btn ghost" id="fix" style="color:#fff">לחזור ולתקן תשובות</button><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>';
@@ -238,12 +239,31 @@
       html += '<div class="head"><h1 id="rt">' + esc(m.none) + '</h1><p class="sub">' + esc(m.noneBody) + '</p>' + PRELIM + '</div>' +
         '<div class="cta-row" style="margin-top:1.6rem"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a><button type="button" class="btn link" id="fix">לחזור ולתקן תשובות</button></div>';
     }
+    if (referralReady() && res.outcome === 'found') html += '<div id="lead-slot"></div>';
     box.innerHTML = html;
     if (res.outcome === 'found' && n > 0) box.classList.add('found');
     if (res.outcome === 'found' && !reduce && n > 0 && document.getElementById('num')) countUp(document.getElementById('num'), n);
     document.getElementById('rt').setAttribute('tabindex', '-1'); document.getElementById('rt').focus({ preventScroll: true });
     if (routerTwoTier) wireRouter();
+    var cta = document.getElementById('cta'); if (cta) cta.addEventListener('click', openForm);
     var fix = document.getElementById('fix'); if (fix) fix.addEventListener('click', function () { var last = order.pop(); delete answers[last]; save(); goingBack = true; step(); });
+  }
+
+  /* ---- the way on from a result: act yourself, or ask for a professional. Shown ONLY while the lead gate is open (public.legal_approved = true, set by an
+     administrator after the legal texts are approved). While it is closed the result screen is exactly the self-help screen of version 1.0. ---- */
+  // Owner decision of 3.11: the professional option appears ONLY when a service is defined, a provider fits and the price is approved. Here that is: the lead gate is
+  // open AND this topic has at least one price that an administrator approved AND made public (the config returns only those; no internal price, cost or commission).
+  function leadOpen() { return settings.legal_approved === true; }
+  function topicPrices() { return prices.filter(function (p) { return p && p.topic === topic.id; }); }   // approved AND public rows only (the config returns nothing else)
+  function referralReady() { return leadOpen() && topicPrices().length > 0; }
+  function shekel(n) { var v = Number(n); return isFinite(v) ? v.toLocaleString('he-IL', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ₪' : ''; }   // an approved 250.50 is shown as 250.50, never rounded
+  function pathsHtml() {
+    var list = topicPrices().map(function (p) { return '<li><span>' + esc(p.label) + '</span><b>' + (p.price != null ? esc(shekel(p.price)) : 'המחיר נקבע לאחר בדיקה') + '</b></li>'; }).join('');
+    return '<section class="paths" aria-labelledby="paths-h"><h2 id="paths-h">איך ממשיכים מכאן?</h2><div class="paths-grid">' +
+      '<div class="path"><b>לפעול בעצמכם</b><p>בכל נושא שלמעלה מופיעים הצעד הבא וקישור לאתר הרשמי, כדי שתוכלו להתחיל כבר עכשיו.</p></div>' +
+      '<div class="path path-pro"><b>שירות מקצועי דרך כספכם</b><p>מעדיפים שבעל מקצוע יטפל בזה? אלה השירותים שאפשר לקבל בתחום, והמחיר שסוכם:</p><ul class="pro-prices">' + list + '</ul>' +
+      '<button type="button" class="btn" id="cta" aria-expanded="false">אני רוצה שיחזרו אליי</button><p class="reassure">השארת פרטים אינה מחייבת. נחזור אליכם כדי לבדוק יחד אם השירות מתאים לכם.</p></div>' +
+      '</div></section>';
   }
 
   /* ---- the quick check (kind "router"): a personal heading + ONE sentence, then one card per recommended topic that links to that topic's own check ---- */
@@ -317,6 +337,73 @@
     (f.officialMore || []).forEach(function (o) { h += linkHtml(o, false); });
     if (f.refer) h += '<details class="fx fxd"><summary>להמשך טיפול ועלויות</summary>' + esc(f.refer) + '</details>';
     return h;
+  }
+
+  /* ---------- the request form (opens inside the result screen; only while the lead gate is open) ----------
+     Owner decisions of 10.11 (binding spec, decisions 1, 2 and 4): name, phone and e-mail are required; one consent, for handling the request (no marketing box,
+     nothing is sent for marketing); the family's details go to a provider only after the family agrees to that referral. The summary e-mail (decision 3)
+     is not built yet, so the form does not promise one. */
+  function openForm() {
+    var slot = document.getElementById('lead-slot'); if (!slot) return;
+    if (slot.firstChild) { var i = slot.querySelector('input'); if (i) i.focus(); return; }
+    slot.innerHTML =
+      '<form class="lead" id="lead" novalidate aria-labelledby="lt"><h2 id="lt">נחזור אליכם בנושא הבדיקה</h2>' +
+      '<p class="lead-sub">השאירו שם, טלפון ודוא״ל. נשתמש בהם רק לטיפול בבקשה שלכם.</p>' +
+      '<div class="field"><label for="f-name">שם מלא</label><input id="f-name" name="name" type="text" autocomplete="name" required aria-describedby="e-name"><p class="err" id="e-name"></p></div>' +
+      '<div class="field"><label for="f-phone">טלפון</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" required aria-describedby="e-phone"><p class="err" id="e-phone"></p></div>' +
+      '<div class="field"><label for="f-email">דוא״ל</label><input id="f-email" name="email" type="email" autocomplete="email" dir="ltr" style="text-align:right" required aria-describedby="h-email e-email">' +
+      '<p class="hint" id="h-email">נשתמש בכתובת האימייל רק לתקשורת הנוגעת לטיפול בבקשתכם ולנותן השירות שיטפל בה, ככל שתאשרו הפניה אליו. לא נשלח הודעות פרסומת או דיוור שיווקי.</p><p class="err" id="e-email"></p></div>' +
+      '<div class="hp" aria-hidden="true"><label>אל תמלאו שדה זה<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
+      '<label class="check"><input type="checkbox" id="c-contact" aria-describedby="e-consent"><span>אני מאשר/ת שכספכם יחזרו אליי בנושא הבדיקה וישמרו את הפרטים שלי לצורך הטיפול בבקשה, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>. הפרטים שלי יועברו לנותן שירות רק אחרי שאאשר זאת.</span></label>' +
+      '<p class="err" id="e-consent"></p>' +
+      '<div id="form-err" role="alert"></div>' +
+      '<button class="btn" type="submit" id="send">שליחה</button></form>';
+    var cta = document.getElementById('cta'); if (cta) cta.setAttribute('aria-expanded', 'true');
+    document.getElementById('lead').addEventListener('submit', submitLead);
+    [['f-name', 'e-name'], ['f-phone', 'e-phone'], ['f-email', 'e-email'], ['c-contact', 'e-consent']].forEach(function (p) {
+      var el = document.getElementById(p[0]);
+      el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', function () { setErr(p[1], '', el); });
+    });
+    document.getElementById('f-name').focus();
+    slot.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  }
+  function setErr(id, msg, input) { document.getElementById(id).textContent = msg || ''; if (input) input.setAttribute('aria-invalid', msg ? 'true' : 'false'); }
+  function submitLead(ev) {
+    ev.preventDefault();
+    var f = ev.target, name = f.name.value.trim(), phone = f.phone.value.trim(), email = f.email.value.trim();
+    var ok = true, first = null;
+    function bad(id, msg, input) { setErr(id, msg, input); if (msg) { ok = false; if (!first) first = input; } }
+    bad('e-name', name.length < 2 ? 'נא להזין שם' : '', f.name);
+    bad('e-phone', !/^(\+?972|0)[\s-]?[2-9][\d\s-]{6,10}$/.test(phone) ? 'נא להזין מספר טלפון תקין, למשל 050-1234567' : '', f.phone);
+    bad('e-email', !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'נא להזין כתובת דוא״ל תקינה' : '', f.email);
+    var cc = document.getElementById('c-contact');
+    bad('e-consent', !cc.checked ? 'כדי שנוכל לחזור אליכם, יש לאשר את תיבת הסימון' : '', cc);
+    if (!ok) { first.focus(); return; }
+    var btn = document.getElementById('send'); btn.disabled = true; btn.textContent = 'שולחים…';
+    document.getElementById('form-err').innerHTML = '';
+    fetch('/api/kaspchem/lead', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic: topic.id, answers: answers, name: name, phone: phone, email: email, website: f.website.value, consentContact: true })
+    }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (o) {
+        if (o.j.ok) return thanks();
+        throw new Error(o.j.message || 'לא הצלחנו לקלוט את הפנייה. נסו שוב.');
+      })
+      .catch(function (e) {
+        btn.disabled = false; btn.textContent = 'שליחה';
+        var msg = (e && e.message && /[֐-׿]/.test(e.message)) ? e.message : 'לא הצלחנו לקלוט את הפנייה. בדקו את החיבור ונסו שוב.';
+        document.getElementById('form-err').innerHTML = '<div class="formerr">' + esc(msg) + '</div>';
+      });
+  }
+  function thanks() {
+    try { sessionStorage.removeItem(STORE); } catch (e) {}
+    var others = topics.filter(function (t) { return t.id !== topic.id && t.kind !== 'router' && t.kind !== 'deep'; });
+    var slot = document.getElementById('lead-slot');
+    slot.innerHTML = '<div class="lead done" id="done" tabindex="-1"><div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>' +
+      '<h2>הפנייה התקבלה, תודה</h2><p>נחזור אליכם בנושא <strong>' + esc(topic.name) + '</strong>. בינתיים אפשר להמשיך לבדוק תחומים נוספים:</p>' +
+      '<div class="more">' + others.map(function (t) { return '<a href="/kaspchem/check/' + t.id + '">' + KaspIcon(t.icon, 26) + '<span>' + esc(t.name) + '</span></a>'; }).join('') + '</div></div>';
+    var d = document.getElementById('done'); d.focus({ preventScroll: true }); d.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    var cta = document.getElementById('cta'); if (cta) cta.hidden = true;
   }
 
   function countUp(el, n) {

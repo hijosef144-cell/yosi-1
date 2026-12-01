@@ -6,10 +6,10 @@ test.beforeEach(({}, ti) => { test.skip(!process.env.ALL_WIDTHS && !/desktop|mob
 test('admin: export an applicant\'s data, correct their details, and a referral fee is refused', async ({ page, request }, ti) => {
   const w = ['mobile-360', 'mobile-390', 'tablet-768', 'desktop-1440'].indexOf(ti.project.name); // own phone numbers per width
   const phone = '053666' + w + '001';
-  const lead = await request.post('/api/kaspchem/lead', { data: { topic: 'household', answers: { bills: 'old', subs: 'no', homeins: 'yes', mobile: 'no' }, name: 'בדיקת תיקון ' + ti.project.name, phone, consentContact: true } });
+  const lead = await request.post('/api/kaspchem/lead', { data: { topic: 'household', answers: { bills: 'old', subs: 'no', homeins: 'yes', mobile: 'no' }, name: 'בדיקת תיקון ' + ti.project.name, phone, email: 'family@example.test', consentContact: true } });
   expect((await lead.json()).ok).toBe(true);
   const otherPhone = '053666' + w + '003'; // a second, different applicant
-  expect((await (await request.post('/api/kaspchem/lead', { data: { topic: 'household', answers: { bills: 'old', subs: 'no', homeins: 'yes', mobile: 'no' }, name: 'פונה אחר ' + ti.project.name, phone: otherPhone, consentContact: true } })).json()).ok).toBe(true);
+  expect((await (await request.post('/api/kaspchem/lead', { data: { topic: 'household', answers: { bills: 'old', subs: 'no', homeins: 'yes', mobile: 'no' }, name: 'פונה אחר ' + ti.project.name, phone: otherPhone, email: 'family@example.test', consentContact: true } })).json()).ok).toBe(true);
 
   await page.goto(AS_ADMIN);
   await page.getByRole('button', { name: 'בקשות טיפול' }).click();
