@@ -19,6 +19,21 @@ for (const type of TYPES) {
   });
 }
 
+// kaspchem.com serves the Kaspchem landing page as its home page: the same links must work there too (Codex review of PR #10).
+for (const type of TYPES) {
+  test(`a ${type} link on the Kaspchem landing page (the home page of kaspchem.com) goes to the dashboard sign-in with the token kept`, async ({ page }) => {
+    const hash = '#' + type + '_token=FAKEFAKEFAKE0123456789';
+    await page.goto('/kaspchem/index.html' + hash, { waitUntil: 'domcontentloaded' });
+    await page.waitForURL('**/admin/kaspchem/**', { timeout: 10000 });
+    expect(new URL(page.url()).pathname).toBe('/admin/kaspchem/');
+    const left = new URL(page.url()).hash; expect(left === hash || (type === 'invite' && left === '')).toBe(true);
+  });
+}
+test('the Kaspchem landing page without a token stays where it is', async ({ page }) => {
+  await page.goto('/kaspchem/index.html#main'); await page.waitForTimeout(800);
+  expect(new URL(page.url()).pathname).toBe('/kaspchem/index.html');
+});
+
 test('a fake invite link on the dashboard page shows a form and does not crash; a fake reset link falls back to the sign-in form', async ({ page }) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/admin/kaspchem/#invite_token=FAKEFAKEFAKE0123456789');
