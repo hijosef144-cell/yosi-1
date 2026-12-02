@@ -49,8 +49,10 @@ on('GET', '/requests', async (c) => {
   if (q.q) { p.push('%' + String(q.q).slice(0, 60) + '%'); where.push('(a.name ILIKE $' + p.length + ' OR a.phone LIKE $' + p.length + ')'); }
   const rows = await db.query(
     `SELECT r.id, r.topic, ${closure.SHOWN_STATUS('r')} AS status, r.assignee, r.outcome, r.created_at, r.consent_marketing, a.id AS applicant_id, a.name, a.phone, a.email,
-            (SELECT count(*)::int FROM treatment_requests x WHERE x.applicant_id = a.id) AS applicant_requests
-     FROM treatment_requests r JOIN applicants a ON a.id = r.applicant_id
+            (SELECT count(*)::int FROM treatment_requests x WHERE x.applicant_id = a.id) AS applicant_requests,
+            sv.name AS service_name, pf.name AS provider_name,
+            EXISTS (SELECT 1 FROM audit_log al WHERE al.action = 'request.handoff' AND al.entity = 'request' AND al.entity_id = r.id::text) AS handed_off
+     FROM treatment_requests r JOIN applicants a ON a.id = r.applicant_id LEFT JOIN services sv ON sv.id = r.service_id LEFT JOIN professionals pf ON pf.id = r.professional_id
      ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.created_at DESC LIMIT 300`, p);
   await audit(c.me.email, 'request.list', 'request', '', { rows: rows.length, filtered: where.length > 0 }); // the list shows names and phones
   return { requests: rows };

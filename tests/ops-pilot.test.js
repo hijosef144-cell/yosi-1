@@ -157,3 +157,15 @@ test('"cancelled" and "not relevant" are told apart everywhere even though both 
   const exp = (await adm('GET', '/applicants/' + aid + '/export')).body; const row = exp.requests.find((x) => x.id === a);
   assert.deepEqual([row.status, row.shown_status], ['closed', 'cancelled'], 'the export says which kind of closing it was'); assert.ok(exp.notes.some((x) => x.body === 'סגירה (בוטל): ביטלו בטלפון'), 'and holds the reason');
 });
+
+test('the requests list says which service and provider a request is assigned to and whether it was handed over', async () => {
+  const sv = (await adm('POST', '/services', { name: 'שירות לרשימה', topic: 'mortgage', description: 'x' })).body.id, pr = (await adm('POST', '/professionals', { name: 'נותן לרשימה', contact: 'x', topics: ['mortgage'] })).body.id;
+  const id = await newRequest(), other = await newRequest();
+  let list = (await adm('GET', '/requests')).body.requests; let a = list.find((x) => x.id === id);
+  assert.deepEqual([a.service_name, a.provider_name, a.handed_off], [null, null, false], 'not assigned yet');
+  await adm('PATCH', '/requests/' + id, { service_id: sv, professional_id: pr });
+  list = (await adm('GET', '/requests')).body.requests; a = list.find((x) => x.id === id);
+  assert.deepEqual([a.service_name, a.provider_name, a.handed_off], ['שירות לרשימה', 'נותן לרשימה', false]); assert.deepEqual([list.find((x) => x.id === other).service_name, list.find((x) => x.id === other).provider_name], [null, null]);
+  await srv.pg.query("INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ('yosi@example.test', 'request.handoff', 'request', $1, '{}')", [String(id)]);
+  list = (await adm('GET', '/requests')).body.requests; assert.equal(list.find((x) => x.id === id).handed_off, true); assert.equal(list.find((x) => x.id === other).handed_off, false);
+});
