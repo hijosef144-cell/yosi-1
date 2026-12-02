@@ -483,3 +483,21 @@ details.dp-low[open] > summary.dp-tier-h::after { content: '−'; }
 .pro-prices { list-style: none; margin: .7rem 0 0; padding: 0; display: grid; gap: .35rem; }
 .pro-prices li { display: flex; justify-content: space-between; gap: .8rem; padding: .45rem .7rem; border-radius: 10px; background: rgba(255,255,255,.08); }
 .pro-prices b { white-space: nowrap; color: var(--gold, #d4af5f); }
+
+/* ---- 3.12 automatic referral: the family chooses one service, confirms the transfer to that provider, is told what happened ---- */
+.svc-list { border: 0; margin: .8rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.svc { display: flex; align-items: center; gap: .75rem; padding: .7rem .8rem; border-radius: 12px; background: rgba(255,255,255,.08); border: 2px solid transparent; cursor: pointer; }
+.svc:hover { background: rgba(255,255,255,.13); }
+.svc:has(input:checked) { border-color: var(--gold, #e3b04b); background: rgba(255,255,255,.16); }
+.svc:has(input:focus-visible) { outline: 3px solid var(--gold-l, #f4d27f); outline-offset: 2px; }
+.svc input { flex: none; width: 1.4rem; height: 1.4rem; accent-color: var(--gold, #e3b04b); }
+.svc-t { flex: 1; display: grid; gap: .1rem; line-height: 1.35; }
+.svc-t small { color: #b8d3cf; font-size: .86rem; }
+.svc-p { flex: none; white-space: nowrap; font-weight: 700; color: var(--gold, #e3b04b); }
+.path-pro .btn[disabled] { opacity: .55; cursor: not-allowed; }
+.sel-sum { margin: .8rem 0 .2rem; padding: .7rem .9rem; border-radius: 12px; background: var(--mist); border: 1px solid var(--line); line-height: 1.5; }
+.sel-sum span { color: #3e5f63; }
+.abroad { margin: .7rem 0 0; font-size: .9rem; line-height: 1.5; color: #4d6b6f; }
+.refno { margin: .2rem 0 .6rem; font-size: 1.05rem; }
+.testmode { margin: .6rem 0 0; padding: .55rem .8rem; border-radius: 10px; background: #fff6dc; border: 1px solid var(--gold, #e3b04b); font-size: .92rem; }
+.nowrap { white-space: nowrap; }

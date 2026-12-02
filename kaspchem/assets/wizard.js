@@ -4,7 +4,7 @@
   var app = document.getElementById('app');
   var main = document.getElementById('main');
   var topicId = (location.pathname.match(/\/kaspchem\/check\/([a-z-]+)/) || [])[1];
-  var settings = {}, prices = [], busy = false, topics = [], topic = null, answers = {}, order = [], enc = '', goingBack = false;
+  var settings = {}, prices = [], busy = false, topics = [], topic = null, answers = {}, order = [], enc = '', goingBack = false, selected = null;
   var dcfg = null, D = null; // the deep check (kind "deep") only: its composed config, and its screens (assets/deep.js, loaded on demand). Both stay null for every other check.
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var STORE = 'kaspchem:' + topicId;
@@ -246,6 +246,7 @@
     document.getElementById('rt').setAttribute('tabindex', '-1'); document.getElementById('rt').focus({ preventScroll: true });
     if (routerTwoTier) wireRouter();
     var cta = document.getElementById('cta'); if (cta) cta.addEventListener('click', openForm);
+    wireChooser(box);
     var fix = document.getElementById('fix'); if (fix) fix.addEventListener('click', function () { var last = order.pop(); delete answers[last]; save(); goingBack = true; step(); });
   }
 
@@ -257,7 +258,34 @@
   function topicPrices() { return prices.filter(function (p) { return p && p.topic === topic.id; }); }   // approved AND public rows only (the config returns nothing else)
   function referralReady() { return leadOpen() && topicPrices().length > 0; }
   function shekel(n) { var v = Number(n); return isFinite(v) ? v.toLocaleString('he-IL', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ₪' : ''; }   // an approved 250.50 is shown as 250.50, never rounded
+  /* ---- 3.12: the automatic route. When every offered service of this topic carries its provider and the automatic referral is open (private.referral_email_enabled), the family CHOOSES one service,
+     confirms in the form that its details go to THAT provider, and the request is e-mailed to the provider with no administrator in between. Otherwise the card is exactly the one that was approved before. ---- */
+  function referralMode() { var tp = topicPrices(); return tp.length > 0 && tp.every(function (p) { return p.referral === true && p.service_id && p.provider; }); }
+  function pathsChooseHtml() {
+    var opts = topicPrices().map(function (p) { return '<label class="svc"><input type="radio" name="svc" value="' + esc(p.id) + '"><span class="svc-t"><b>' + esc(p.label) + '</b><small>נותן השירות: ' + esc(p.provider) + '</small></span><span class="svc-p">' + (p.price != null ? esc(shekel(p.price)) : '') + '</span></label>'; }).join('');
+    return '<section class="paths" aria-labelledby="paths-h"><h2 id="paths-h">איך ממשיכים מכאן?</h2><div class="paths-grid">' +
+      '<div class="path"><b>לפעול בעצמכם</b><p>בכל נושא שלמעלה מופיעים הצעד הבא וקישור לאתר הרשמי, כדי שתוכלו להתחיל כבר עכשיו.</p></div>' +
+      '<div class="path path-pro"><b>שירות מקצועי דרך כספכם</b><p>מעדיפים שבעל מקצוע עצמאי יטפל בזה? בחרו את השירות שמתאים לכם. נותן השירות הוא איש מקצוע עצמאי, והמחיר הסופי נקבע מולו ומשולם לו ישירות.</p>' +
+      '<fieldset class="svc-list"><legend class="sr">בחירת שירות</legend>' + opts + '</fieldset>' +
+      '<button type="button" class="btn" id="cta" aria-expanded="false" disabled>המשך לפרטים</button><p class="reassure">הבחירה אינה מחייבת. בשלב הבא תראו אילו פרטים יועברו ולמי, והם יישלחו רק אחרי שתאשרו.</p></div>' +
+      '</div></section>';
+  }
+  /* CONSENT-TRANSFER-BEGIN (the wording is pinned by tests/referral-consent-pin.test.js: a change here needs a new version in referral.js and the lawyer's approval) */
+  function transferText(p) { return 'אני מבקש/ת ומאשר/ת שכספכם יעבירו באופן אוטומטי, בדוא״ל, אל <b>' + esc(p.provider) + '</b> (נותן שירות עצמאי) את הפרטים שלי: שם, טלפון, דוא״ל, השירות שבחרתי (<b>' + esc(p.label) + '</b>) והנושאים שעלו בבדיקה (כותרות הממצאים בלבד), כדי שייצור איתי קשר בנושא השירות הזה בלבד. לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי. המחיר הסופי נקבע מול נותן השירות ומשולם לו ישירות. אפשר לבקש תיקון או מחיקה בכל עת, ונודיע על כך לנותן השירות, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.'; }
+  var ABROAD = 'בשליחת הטופס אתם מסכימים לכך שהמידע יישמר ויעובד גם מחוץ לישראל, באירופה ובארצות הברית, כמפורט ב<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.';
+  /* CONSENT-TRANSFER-END */
+  function wireChooser(box) {   // the chooser's own wiring: choosing a service enables the next step and names the provider in the consent
+    var go = document.getElementById('cta'); if (!go || !referralMode()) return;
+    [].forEach.call(box.querySelectorAll('input[name=svc]'), function (r) { r.addEventListener('change', function () { selected = topicPrices().filter(function (p) { return String(p.id) === r.value; })[0] || null; go.disabled = !selected; renderSelection(); }); });
+  }
+  function transferBlock() { return '<label class="check"><input type="checkbox" id="c-transfer" aria-describedby="e-transfer"><span id="tr-text">' + (selected ? transferText(selected) : '') + '</span></label><p class="err" id="e-transfer"></p><p class="abroad">' + ABROAD + '</p>'; }
+  function selectionSummary() { return selected ? '<b>השירות שבחרתם:</b> ' + esc(selected.label) + (selected.price != null ? ' · <span class="nowrap">' + esc(shekel(selected.price)) + '</span>' : '') + '<br><span>נותן השירות: ' + esc(selected.provider) + '</span>' : ''; }
+  function renderSelection() {   // a changed choice: the summary and the consent name the new provider, and the consent must be given again
+    var sum = document.getElementById('sel-sum'), tr = document.getElementById('tr-text'), ct = document.getElementById('c-transfer');
+    if (sum) sum.innerHTML = selectionSummary(); if (tr && selected) tr.innerHTML = transferText(selected); if (ct) { ct.checked = false; setErr('e-transfer', '', ct); }
+  }
   function pathsHtml() {
+    if (referralMode()) return pathsChooseHtml();
     var list = topicPrices().map(function (p) { return '<li><span>' + esc(p.label) + '</span><b>' + (p.price != null ? esc(shekel(p.price)) : 'המחיר נקבע לאחר בדיקה') + '</b></li>'; }).join('');
     return '<section class="paths" aria-labelledby="paths-h"><h2 id="paths-h">איך ממשיכים מכאן?</h2><div class="paths-grid">' +
       '<div class="path"><b>לפעול בעצמכם</b><p>בכל נושא שלמעלה מופיעים הצעד הבא וקישור לאתר הרשמי, כדי שתוכלו להתחיל כבר עכשיו.</p></div>' +
@@ -344,24 +372,25 @@
      nothing is sent for marketing); the family's details go to a provider only after the family agrees to that referral. The summary e-mail (decision 3)
      is not built yet, so the form does not promise one. */
   function openForm() {
+    if (referralMode() && !selected) return;   // the chooser: a service must be chosen first
     var slot = document.getElementById('lead-slot'); if (!slot) return;
     if (slot.firstChild) { var i = slot.querySelector('input'); if (i) i.focus(); return; }
     slot.innerHTML =
       '<form class="lead" id="lead" novalidate aria-labelledby="lt"><h2 id="lt">נחזור אליכם בנושא הבדיקה</h2>' +
-      '<p class="lead-sub">השאירו שם, טלפון ודוא״ל. נשתמש בהם רק לטיפול בבקשה שלכם.</p>' +
+      '<p class="lead-sub">השאירו שם, טלפון ודוא״ל. נשתמש בהם רק לטיפול בבקשה שלכם.</p>' + (referralMode() ? '<div class="sel-sum" id="sel-sum">' + selectionSummary() + '</div>' : '') +
       '<div class="field"><label for="f-name">שם מלא</label><input id="f-name" name="name" type="text" autocomplete="name" required aria-describedby="e-name"><p class="err" id="e-name"></p></div>' +
       '<div class="field"><label for="f-phone">טלפון</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" required aria-describedby="e-phone"><p class="err" id="e-phone"></p></div>' +
       '<div class="field"><label for="f-email">דוא״ל</label><input id="f-email" name="email" type="email" autocomplete="email" dir="ltr" style="text-align:right" required aria-describedby="h-email e-email">' +
       '<p class="hint" id="h-email">נשתמש בכתובת האימייל רק לתקשורת הנוגעת לטיפול בבקשתכם ולנותן השירות שיטפל בה, ככל שתאשרו הפניה אליו. לא נשלח הודעות פרסומת או דיוור שיווקי.</p><p class="err" id="e-email"></p></div>' +
       '<div class="hp" aria-hidden="true"><label>אל תמלאו שדה זה<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
       '<label class="check"><input type="checkbox" id="c-contact" aria-describedby="e-consent"><span>אני מאשר/ת שכספכם יחזרו אליי בנושא הבדיקה וישמרו את הפרטים שלי לצורך הטיפול בבקשה, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>. הפרטים שלי יועברו לנותן שירות רק אחרי שאאשר זאת.</span></label>' +
-      '<p class="err" id="e-consent"></p>' +
+      '<p class="err" id="e-consent"></p>' + (referralMode() ? transferBlock() : '') +
       '<div id="form-err" role="alert"></div>' +
       '<button class="btn" type="submit" id="send">שליחה</button></form>';
     var cta = document.getElementById('cta'); if (cta) cta.setAttribute('aria-expanded', 'true');
     document.getElementById('lead').addEventListener('submit', submitLead);
-    [['f-name', 'e-name'], ['f-phone', 'e-phone'], ['f-email', 'e-email'], ['c-contact', 'e-consent']].forEach(function (p) {
-      var el = document.getElementById(p[0]);
+    [['f-name', 'e-name'], ['f-phone', 'e-phone'], ['f-email', 'e-email'], ['c-contact', 'e-consent'], ['c-transfer', 'e-transfer']].forEach(function (p) {
+      var el = document.getElementById(p[0]); if (!el) return;
       el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', function () { setErr(p[1], '', el); });
     });
     document.getElementById('f-name').focus();
@@ -378,15 +407,16 @@
     bad('e-email', !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'נא להזין כתובת דוא״ל תקינה' : '', f.email);
     var cc = document.getElementById('c-contact');
     bad('e-consent', !cc.checked ? 'כדי שנוכל לחזור אליכם, יש לאשר את תיבת הסימון' : '', cc);
+    if (referralMode()) { var ct = document.getElementById('c-transfer'); bad('e-transfer', !selected ? 'יש לבחור שירות' : (!ct.checked ? 'כדי שנעביר את הפרטים לנותן השירות, יש לאשר את תיבת ההסכמה' : ''), ct || f.name); }
     if (!ok) { first.focus(); return; }
     var btn = document.getElementById('send'); btn.disabled = true; btn.textContent = 'שולחים…';
     document.getElementById('form-err').innerHTML = '';
     fetch('/api/kaspchem/lead', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic: topic.id, answers: answers, name: name, phone: phone, email: email, website: f.website.value, consentContact: true })
+      body: JSON.stringify({ topic: topic.id, answers: answers, name: name, phone: phone, email: email, website: f.website.value, consentContact: true, pricingId: referralMode() && selected ? selected.id : undefined, consentTransfer: referralMode() ? true : undefined })
     }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (o) {
-        if (o.j.ok) return thanks();
+        if (o.j.ok) return thanks(o.j);
         throw new Error(o.j.message || 'לא הצלחנו לקלוט את הפנייה. נסו שוב.');
       })
       .catch(function (e) {
@@ -395,17 +425,27 @@
         document.getElementById('form-err').innerHTML = '<div class="formerr">' + esc(msg) + '</div>';
       });
   }
-  function thanks() {
+  function thanks(res) {
     try { sessionStorage.removeItem(STORE); } catch (e) {}
     var others = topics.filter(function (t) { return t.id !== topic.id && t.kind !== 'router' && t.kind !== 'deep'; });
     var slot = document.getElementById('lead-slot');
     slot.innerHTML = '<div class="lead done" id="done" tabindex="-1"><div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>' +
-      '<h2>הפנייה התקבלה, תודה</h2><p>נחזור אליכם בנושא <strong>' + esc(topic.name) + '</strong>. בינתיים אפשר להמשיך לבדוק תחומים נוספים:</p>' +
+      '<h2>הפנייה התקבלה, תודה</h2>' + doneText(res) + '<p>בינתיים אפשר להמשיך לבדוק תחומים נוספים:</p>' +
       '<div class="more">' + others.map(function (t) { return '<a href="/kaspchem/check/' + t.id + '">' + KaspIcon(t.icon, 26) + '<span>' + esc(t.name) + '</span></a>'; }).join('') + '</div></div>';
     var d = document.getElementById('done'); d.focus({ preventScroll: true }); d.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
     var cta = document.getElementById('cta'); if (cta) cta.hidden = true;
   }
 
+  // What the family is told after sending: the request number, and, for the automatic route, the truth about the transfer (sent, or saved and not yet passed on). A test mailbox is said to be one.
+  function doneText(res) {
+    var rf = res && res.referral, num = res && res.ref ? '<p class="refno">מספר פנייה: <strong dir="ltr">' + esc(res.ref) + '</strong></p>' : '';
+    if (!rf) return num + '<p>נחזור אליכם בנושא <strong>' + esc(topic.name) + '</strong>.</p>';
+    var line = (rf.status === 'sent' || rf.status === 'sunk')
+      ? '<p>פרטיכם והשירות שבחרתם (<strong>' + esc(rf.service) + '</strong>) נשלחו אל <strong>' + esc(rf.provider) + '</strong>, והוא יפנה אליכם.</p>'
+      : '<p>הפנייה שמורה אצלנו, אך ההעברה אל <strong>' + esc(rf.provider) + '</strong> טרם הושלמה. נטפל בכך בהקדם. פרטיכם לא הועברו לאף גורם אחר.</p>';
+    if (rf.mail_mode === 'sink') line += '<p class="testmode">מצב הדגמה: ההודעה נשמרה בתיבת בדיקות בלבד ולא נשלחה לנותן שירות אמיתי.</p>';
+    return num + line;
+  }
   function countUp(el, n) {
     var t0 = performance.now(), dur = 700;
     (function f(t) { var k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);

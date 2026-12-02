@@ -121,3 +121,5 @@
 .ia-prevbox .imp-money .imp-num { font-size: clamp(1.9rem, 7vw, 2.5rem); overflow-wrap: normal; }
 .ia-prevbox .imp-cap { font-size: 1rem; }
 .ia-prevbox .imp-upd { margin: .9rem 0 0; }
+/* automatic referral to providers (3.12): state pills */
+.pill.ref-sent, .pill.ref-sunk { background: #d6efdc; } .pill.ref-failed { background: #f6d6d1; } .pill.ref-held { background: #ffe9b8; } .pill.ref-pending, .pill.ref-sending { background: #e1eeec; }
