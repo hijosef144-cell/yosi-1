@@ -80,3 +80,59 @@ test('a database from before the catalog (no catalog tables) keeps the older rul
   assert.deepEqual((await config()).prices.map((p) => Number(p.id)), [1]);
   await pg.close();
 });
+
+// 3.12 (owner, review of PR 13): the catalog tables EXIST but the application role may not read one of them (a grant lost or taken back). That must HIDE the prices, never fall back to the older rule "approved AND public"
+// (which would show a price with no active engagement, no available provider and no open switch). Only a database that has none of the catalog tables keeps the older rule (the test just above).
+const READ_ALL = ['provider_services', 'service_settings', 'provider_profiles'];
+
+test('the catalog tables exist but the application role may not read one of them: no price is shown, never the older rule; the grant back and the price is shown again', async () => {
+  const w = await world({ guard003: true }); await ready(w);
+  // the finding as reported: price 7 is approved and public, the engagement is only "pending". The offer rule hides it; the older rule would show it.
+  for (const t of READ_ALL) {
+    await w.owner('REVOKE SELECT ON ' + t + ' FROM kaspchem_app');
+    assert.deepEqual(await ids(w), [], t + ': SELECT taken away, price approved and public but no active engagement: hidden (not the older rule)');
+    assert.deepEqual((await config()).prices, [], t + ': the public configuration carries no price');
+    await w.owner('GRANT SELECT ON ' + t + ' TO kaspchem_app');
+  }
+  assert.deepEqual(await ids(w), [], 'every grant back: still hidden, because the engagement is not active');
+  await w.pg.close();
+});
+
+test('a price that WOULD be shown (active engagement, clearance, switch) is hidden while the role cannot read a catalog table, and shown again when the grant is back; the staff list agrees', async () => {
+  const w = await world({ guard003: true }); await ready(w); await activate(w);
+  assert.deepEqual(await ids(w), [7], 'everything in place: shown');
+  for (const t of READ_ALL) {
+    await w.owner('REVOKE SELECT ON ' + t + ' FROM kaspchem_app');
+    assert.deepEqual(await ids(w), [], t + ': cannot be read: hidden (fail closed)');
+    assert.deepEqual((await config()).prices, [], t + ': the public configuration carries no price');
+    const r = await w.call('GET', '/pricing', YOSI); assert.equal(r.status, 200, 'the staff list still works');
+    assert.equal(r.body.pricing.find((x) => Number(x.id) === 7).shown_to_public, false, t + ': and does not claim that the price is shown');
+    await w.owner('GRANT SELECT ON ' + t + ' TO kaspchem_app');
+    assert.deepEqual(await ids(w), [7], t + ': grant back: shown again');
+  }
+  await w.pg.close();
+});
+
+test('a catalog that is only partly there (one of its tables missing) hides the prices too; the older rule is only for a database with none of them', async () => {
+  const w = await world({ guard003: true }); await ready(w); await activate(w);
+  for (const t of READ_ALL) {
+    await w.owner('ALTER TABLE ' + t + ' RENAME TO ' + t + '_gone');
+    assert.deepEqual(await ids(w), [], t + ' missing, the others there: hidden');
+    await w.owner('ALTER TABLE ' + t + '_gone RENAME TO ' + t);
+  }
+  assert.deepEqual(await ids(w), [7], 'all there again: shown');
+  await w.pg.close();
+});
+
+test('the offer rule never asks the "tables exist and readable" helper of the older pricing route (it answers false for a table that exists but cannot be read): the state it uses tells the three cases apart', async () => {
+  const fs = require('fs'), path = require('path'); const R = path.join(__dirname, '..', 'netlify', 'functions', '_kaspchem');
+  const src = fs.readFileSync(path.join(R, 'catalog-engagement-check.js'), 'utf8');
+  assert.ok(!/catalogTablesExist/.test(src.replace(/^\s*\/\/.*$/gm, '')), 'catalog-engagement-check.js does not use catalogTablesExist');
+  assert.ok(/state === 'usable'/.test(src) && /state === 'absent'/.test(src), 'only an explicit "absent" gets the older rule; anything that is not "usable" gets no price');
+  const w = await world({ guard003: true }); const guard = require('../netlify/functions/_kaspchem/catalog-price-guard');
+  assert.equal(await guard.catalogState(), 'usable', 'tables there and readable');
+  await w.owner('REVOKE SELECT ON provider_services FROM kaspchem_app');
+  assert.equal(await guard.catalogState(), 'blocked', 'tables there, one unreadable');
+  assert.equal(await guard.catalogTablesExist(), false, 'the helper of the older route says "false" here, which is exactly why the offer rule must not use it');
+  await w.pg.close();
+});
