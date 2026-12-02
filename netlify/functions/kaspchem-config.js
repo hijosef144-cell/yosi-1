@@ -2,8 +2,9 @@
 const { json, fail, logError } = require('./_kaspchem/http');
 const content = require('./_kaspchem/content');
 const db = require('./_kaspchem/db');
+const offers = require('./_kaspchem/catalog-engagement-check');   // which approved, public prices a family may see (an active, authorized provider is required)
 
-// Public, read-only. Returns only published questionnaires, public settings, and prices that are BOTH approved and public.
+// Public, read-only. Returns only published questionnaires, public settings, and prices that are approved, public AND backed by an active, authorized provider (owner decision of 2.12; see catalog-engagement-check.js).
 exports.handler = async (event) => {
   if (event.httpMethod !== 'GET') return fail(405, 'method_not_allowed');
   if ((event.queryStringParameters || {}).health === '1') { // for the uptime monitor: no data in the answer
@@ -16,7 +17,7 @@ exports.handler = async (event) => {
     if (db.configured()) {
       try {
         (await db.query("SELECT key, value FROM settings WHERE key LIKE 'public.%'")).forEach((r) => { settings[r.key.slice(7)] = r.value; });
-        prices = await db.query("SELECT p.id, p.label, p.price, s.topic FROM pricing p LEFT JOIN services s ON s.id = p.service_id WHERE p.approved AND p.public");
+        prices = await offers.publicPrices();   // if this fails the answer carries no prices (the catch below)
       } catch (e) { logError('config', e); }
     }
     // The deep check is served only when switched on (public.deep_enabled === true). Off: the route is not in the answer at all, and neither is the flag.

@@ -48,7 +48,9 @@ test('services: create (starts switched off, duplicate names are a question), up
 });
 
 test('OWNER DECISION, catalog route: the name or topic of a service tied to a public price cannot change (409, nothing written, nothing audited); description and the active flag stay free; unpublish unlocks it; the old route gives the same answer on the same database', async () => {
-  const w = await world(); await w.open(); await w.owner('UPDATE pricing SET public = true WHERE id = 7');   // price 7 belongs to service 11 and is now shown on the public site
+  const w = await world(); await w.open(); await w.owner('UPDATE pricing SET public = true WHERE id = 7');   // price 7 belongs to service 11 and is now public
+  // it is SHOWN on the public site only while an active, authorized provider backs it (2.12; tests/offer-needs-active-provider.test.js): signed, collaboration active, fixed price 7 linked, the service carries a recorded clearance, the switch is open
+  await w.owner("UPDATE provider_services SET agreement_state = 'signed', contact_state = 'active', pricing_model = 'fixed', activation = 'active' WHERE professional_id = 21 AND service_id = 11"); await w.setSetting('private.catalog_activation_enabled', true);
   assert.deepEqual((await w.publicPrices()).map((p) => p.topic), ['מיסים'], 'the public site groups price 7 under the topic of service 11');
   const before = await w.fingerprint(), pub = JSON.stringify(await w.publicPrices());
   const upd = (changes, expected) => PATCH_SERVICE(w, 11, changes, expected);

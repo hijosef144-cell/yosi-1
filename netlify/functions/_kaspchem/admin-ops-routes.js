@@ -116,4 +116,4 @@ function register(on, deps) {
   });
 }
 
-module.exports = { register, readiness, TRANSFER_CONSENT_VERSION };
+module.exports = { register, readiness, TRANSFER_CONSENT_VERSION, shownPriceIds: engagement.shownPriceIds, agreementSummary: engagement.agreementSummary };

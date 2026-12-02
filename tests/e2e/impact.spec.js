@@ -9,7 +9,7 @@ const ADM = { 'x-test-user': 'yosi@example.test|admin', 'x-kaspchem': '1' };
 const A = '/api/kaspchem/admin';
 const AS_ADMIN = '/admin/kaspchem/?test=' + encodeURIComponent('yosi@example.test|admin');
 const WIDTHS = ['mobile-360', 'mobile-390', 'tablet-768', 'desktop-1440'];
-const S1 = 'אתם משלמים יותר מדי...', S2 = 'המשכנתא? הביטוח?הבנק?';
+const S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!';   // the headline since the launch (owner decision 8 of 10.11)
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 const nothingSticksOut = async (page) => expect(await page.evaluate(() => { const vw = document.documentElement.clientWidth; return [].filter.call(document.querySelectorAll('body *'), (e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 0.5 || r.left < -0.5) && !e.closest('#tabs'); }).map((e) => e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className)); })).toEqual([]);
 // random per call: Playwright restarts the worker after a failed test, so a counter would repeat numbers (applicants are unique by phone)
@@ -120,6 +120,7 @@ test('headline: sentence 3 stays OFF even with the counter on (there is no hones
   await page.route('**/api/kaspchem/impact', async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue(); });
   await page.goto('/kaspchem', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#h .tw-t')).not.toHaveText('', { timeout: 1800 });                // typing starts long before the 2.5 s answer (cap: 700 ms)
+  await page.keyboard.press('Shift');                                                            // the headline loops until the person interacts; any key stops it on sentence 1
   await expect(page.locator('#h')).toHaveClass(/tw-done/, { timeout: 20000 });
   await expect(page.locator('#h .tw-t')).toHaveText(S1);                                        // rests on sentence 1, as without data
   await expect(page.locator('#impact')).toBeVisible({ timeout: 6000 });                          // the counter itself still appears once the answer arrives

@@ -49,8 +49,10 @@ on('GET', '/requests', async (c) => {
   if (q.q) { p.push('%' + String(q.q).slice(0, 60) + '%'); where.push('(a.name ILIKE $' + p.length + ' OR a.phone LIKE $' + p.length + ')'); }
   const rows = await db.query(
     `SELECT r.id, r.topic, ${closure.SHOWN_STATUS('r')} AS status, r.assignee, r.outcome, r.created_at, r.consent_marketing, a.id AS applicant_id, a.name, a.phone, a.email,
-            (SELECT count(*)::int FROM treatment_requests x WHERE x.applicant_id = a.id) AS applicant_requests
-     FROM treatment_requests r JOIN applicants a ON a.id = r.applicant_id
+            (SELECT count(*)::int FROM treatment_requests x WHERE x.applicant_id = a.id) AS applicant_requests,
+            sv.name AS service_name, pf.name AS provider_name,
+            EXISTS (SELECT 1 FROM audit_log al WHERE al.action = 'request.handoff' AND al.entity = 'request' AND al.entity_id = r.id::text) AS handed_off
+     FROM treatment_requests r JOIN applicants a ON a.id = r.applicant_id LEFT JOIN services sv ON sv.id = r.service_id LEFT JOIN professionals pf ON pf.id = r.professional_id
      ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.created_at DESC LIMIT 300`, p);
   await audit(c.me.email, 'request.list', 'request', '', { rows: rows.length, filtered: where.length > 0 }); // the list shows names and phones
   return { requests: rows };
@@ -189,7 +191,7 @@ on('PATCH', '/services/(\\d+)', async (c, id) => {
 });
 
 // Professionals -------------------------------------------------------------------------------------------------
-on('GET', '/professionals', async () => ({ professionals: await db.query('SELECT * FROM professionals ORDER BY name') }));
+on('GET', '/professionals', async () => { const rows = await db.query('SELECT * FROM professionals ORDER BY name'); const sum = await ops.agreementSummary(); return { professionals: rows.map((r) => Object.assign({}, r, { agreements: sum.get(Number(r.id)) || null })) }; });   // agreements: the per-service agreement states of the provider list, when there is one
 function proFields(b) {
   if (!AGREEMENTS.includes(b.agreement_status || 'none')) throw new HttpError(400, 'bad_agreement');
   const topics = Array.isArray(b.topics) ? b.topics.map((t) => String(t).slice(0, 40)).slice(0, 12) : [];
@@ -209,7 +211,7 @@ on('PATCH', '/professionals/(\\d+)', async (c, id) => {
 });
 
 // Pricing: values are typed in by an admin only. Editing a row resets its approval; public requires approval. ----------
-on('GET', '/pricing', async () => ({ pricing: await db.query('SELECT * FROM pricing ORDER BY id DESC') }));
+on('GET', '/pricing', async () => { const rows = await db.query('SELECT * FROM pricing ORDER BY id DESC'); const shown = await ops.shownPriceIds(); return { pricing: rows.map((r) => Object.assign({}, r, { shown_to_public: r.public === true && shown.has(Number(r.id)) })) }; });   // shown_to_public: the price is public AND an active, authorized provider backs it
 function priceFields(b) {
   const price = num(b.price), cost = num(b.cost), commission = num(b.commission);
   if (price === undefined || cost === undefined || commission === undefined) throw new HttpError(400, 'bad_number');

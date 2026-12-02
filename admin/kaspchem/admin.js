@@ -145,8 +145,8 @@
       var qs = Object.keys(rq).filter(function (k) { return rq[k]; }).map(function (k) { return k + '=' + encodeURIComponent(rq[k]); }).join('&');
       api('GET', '/requests' + (qs ? '?' + qs : '')).then(function (r) {
         document.getElementById('rlist').innerHTML = r.requests.length ?
-          '<table class="tbl req"><thead><tr><th>#</th><th>שם</th><th>טלפון</th><th>תחום</th><th>תוצאה</th><th>סטטוס</th><th>אחראי</th><th>תאריך</th></tr></thead><tbody>' + r.requests.map(function (x) {
-            return '<tr class="click" tabindex="0" data-id="' + x.id + '"><td>' + x.id + '</td><td>' + esc(x.name) + (x.applicant_requests > 1 ? ' <span class="pill">' + x.applicant_requests + ' בקשות</span>' : '') + '</td><td dir="ltr">' + esc(x.phone) + '</td><td>' + esc(topicNames[x.topic] || x.topic) + '</td><td>' + ({ found: 'זוהה נושא', insufficient: 'חסר מידע', none: 'לא זוהה' }[x.outcome]) + '</td><td><span class="pill ' + x.status + '">' + STATUS[x.status] + '</span></td><td>' + esc(x.assignee || '') + '</td><td>' + fdate(x.created_at) + '</td></tr>';
+          '<table class="tbl req"><thead><tr><th>#</th><th>שם</th><th>טלפון</th><th>תחום</th><th>תוצאה</th><th>סטטוס</th><th>שיוך</th><th>אחראי</th><th>תאריך</th></tr></thead><tbody>' + r.requests.map(function (x) {
+            return '<tr class="click" tabindex="0" data-id="' + x.id + '"><td>' + x.id + '</td><td>' + esc(x.name) + (x.applicant_requests > 1 ? ' <span class="pill">' + x.applicant_requests + ' בקשות</span>' : '') + '</td><td dir="ltr">' + esc(x.phone) + '</td><td>' + esc(topicNames[x.topic] || x.topic) + '</td><td>' + ({ found: 'זוהה נושא', insufficient: 'חסר מידע', none: 'לא זוהה' }[x.outcome]) + '</td><td><span class="pill ' + x.status + '">' + STATUS[x.status] + '</span></td><td>' + (x.service_name || x.provider_name ? esc(x.service_name || '') + (x.provider_name ? '<br><small>' + esc(x.provider_name) + (x.handed_off ? ' · הועבר' : '') + '</small>' : '') : '<small>לא שויך</small>') + '</td><td>' + esc(x.assignee || '') + '</td><td>' + fdate(x.created_at) + '</td></tr>';
           }).join('') + '</tbody></table>' : '<p class="panel">אין בקשות שמתאימות לסינון.</p>';
         [].forEach.call(document.querySelectorAll('tr.click'), function (tr) { tr.onclick = function () { detail(tr.dataset.id, load); }; tr.onkeydown = function (e) { if (e.key === 'Enter') detail(tr.dataset.id, load); }; });
       }).catch(fail);
@@ -270,11 +270,20 @@
     }).catch(fail);
   }
 
+  // the agreement of a provider: from the provider list (per service) when it exists, else the older single status
+  function agreementCell(p) {
+    var a = p.agreements; if (!a) return AGR[p.agreement_status];
+    if (a.total === 1) return a.signed ? 'חתום (שירות אחד)' : a.draft ? 'בטיוטה (שירות אחד)' : 'עדיין לא נדון (שירות אחד)';
+    if (a.signed === a.total) return 'חתום בכל ' + a.total + ' השירותים';
+    if (a.signed > 0) return 'חתום ב־' + a.signed + ' מתוך ' + a.total + ' שירותים' + (a.draft ? ', ' + a.draft + ' בטיוטה' : '');
+    if (a.draft > 0) return 'בטיוטה ב־' + a.draft + ' מתוך ' + a.total + ' שירותים';
+    return 'עדיין לא נדון';
+  }
   function pros() {
     api('GET', '/professionals').then(function (r) {
       view.innerHTML = H('בעלי מקצוע') + '<p class="warn">הניתוב לבעלי מקצוע ידני בשלב זה. הפניה אוטומטית תופעל רק לאחר הסדרת הסכמים והרשאות.</p>' +
         '<form class="panel row" id="pf"><div><label for="pn">שם</label><input id="pn" type="text" required></div><div><label for="pc">יצירת קשר</label><input id="pc" type="text"></div><div><label for="pt">תחומי התמחות</label><select id="pt" multiple size="4">' + topicOpts('') + '</select></div><div><label for="pa">סטטוס הסכם</label><select id="pa">' + Object.keys(AGR).map(function (k) { return '<option value="' + k + '">' + AGR[k] + '</option>'; }).join('') + '</select></div><div><button class="btn">הוספה</button></div></form>' +
-        '<div class="scroll"><table class="tbl"><thead><tr><th>שם</th><th>קשר</th><th>תחומים</th><th>הסכם</th></tr></thead><tbody>' + r.professionals.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.contact || '') + '</td><td>' + (p.topics || []).map(function (t) { return esc(topicNames[t] || t); }).join(', ') + '</td><td>' + AGR[p.agreement_status] + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        '<div class="scroll"><table class="tbl"><thead><tr><th>שם</th><th>קשר</th><th>תחומים</th><th>הסכם</th></tr></thead><tbody>' + r.professionals.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.contact || '') + '</td><td>' + (p.topics || []).map(function (t) { return esc(topicNames[t] || t); }).join(', ') + '</td><td>' + agreementCell(p) + '</td></tr>'; }).join('') + '</tbody></table></div>';
       document.getElementById('pf').onsubmit = function (e) { e.preventDefault(); api('POST', '/professionals', { name: pn.value, contact: pc.value, topics: [].map.call(pt.selectedOptions, function (o) { return o.value; }), agreement_status: pa.value }).then(function () { toast('נוסף'); pros(); }).catch(fail); };
     }).catch(fail);
   }
@@ -290,10 +299,10 @@
   function pricing() {
     Promise.all([api('GET', '/pricing'), api('GET', '/services')]).then(function (a) {
       var rows = a[0].pricing, sv = a[1].services;
-      view.innerHTML = H('תמחור') + '<p class="warn">כל המחירים מוזנים ידנית על ידך. אין ערכי ברירת מחדל. מחיר מוצג לציבור רק אם אושר וסומן כציבורי, ועריכתו מבטלת את האישור.</p><p class="warn">עמלה על הפניה חסומה כברירת מחדל בכל התחומים. אפשר להזין עמלה רק לשירות שהתחום שלו הופעל בהגדרות (<code>private.compensation_topics</code>), ורק אחרי אישור משפטי בכתב לאותו תחום.</p>' +
+      view.innerHTML = H('תמחור') + '<p class="warn">כל המחירים מוזנים ידנית על ידך. אין ערכי ברירת מחדל. מחיר מוצג לציבור רק אם אושר, סומן כציבורי, ויש ספק פעיל ומורשה לשירות (התקשרות פעילה שקשורה לשורה הזו), ועריכתו מבטלת את האישור.</p><p class="warn">עמלה על הפניה חסומה כברירת מחדל בכל התחומים. אפשר להזין עמלה רק לשירות שהתחום שלו הופעל בהגדרות (<code>private.compensation_topics</code>), ורק אחרי אישור משפטי בכתב לאותו תחום.</p>' +
         '<form class="panel row" id="xf"><div><label for="xl">תיאור</label><input id="xl" type="text" required></div><div><label for="xs">שירות</label><select id="xs"><option value="">—</option>' + sv.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + '</option>'; }).join('') + '</select></div><div><label for="xp">מחיר ללקוח ₪</label><input id="xp" type="number" min="0" step="0.01"></div><div><label for="xc">עלות ₪</label><input id="xc" type="number" min="0" step="0.01"></div><div><label for="xm">עמלה ₪</label><input id="xm" type="number" min="0" step="0.01"></div><div><button class="btn">הוספה</button></div></form>' +
         '<div class="scroll"><table class="tbl"><thead><tr><th>תיאור</th><th>מחיר</th><th>עלות</th><th>עמלה</th><th>סטטוס</th><th></th></tr></thead><tbody>' + rows.map(function (p) {
-          return '<tr><td>' + esc(p.label) + '</td><td>' + money(p.price) + '</td><td>' + money(p.cost) + '</td><td>' + money(p.commission) + '</td><td>' + (p.price == null ? '<small>מחיר לאחר בדיקה</small><br>' : '') + (p.public ? 'ציבורי' : p.approved ? 'מאושר, פנימי' : 'ממתין לאישור') + '</td><td>' +
+          return '<tr><td>' + esc(p.label) + '</td><td>' + money(p.price) + '</td><td>' + money(p.cost) + '</td><td>' + money(p.commission) + '</td><td>' + (p.price == null ? '<small>מחיר לאחר בדיקה</small><br>' : '') + (p.public ? 'ציבורי<br><small>' + (p.shown_to_public ? 'מוצג למשפחות כששער הפניות פתוח' : 'לא יוצג למשפחות: אין ספק פעיל ומורשה לשירות') + '</small>' : p.approved ? 'מאושר, פנימי' : 'ממתין לאישור') + '</td><td>' +
             (!p.approved ? '<button class="btn mini sec" data-ap="' + p.id + '" data-pub="0" data-aa="' + (p.price == null ? 1 : 0) + '">' + (p.price == null ? 'אישור: מחיר לאחר בדיקה' : 'אישור פנימי') + '</button> <button class="btn mini" data-ap="' + p.id + '" data-pub="1" data-aa="' + (p.price == null ? 1 : 0) + '">' + (p.price == null ? 'אישור ופרסום: מחיר לאחר בדיקה' : 'אישור ופרסום') + '</button>' : (p.public ? '<button class="btn mini sec" data-un="' + p.id + '">הסרה מהציבור</button>' : '<button class="btn mini" data-ap="' + p.id + '" data-pub="1" data-aa="' + (p.price == null ? 1 : 0) + '">פרסום</button>')) + '</td></tr>';
         }).join('') + '</tbody></table></div>';
       document.getElementById('xf').onsubmit = function (e) { e.preventDefault(); api('POST', '/pricing', { label: xl.value, service_id: xs.value, price: xp.value, cost: xc.value, commission: xm.value }).then(function () { toast('נוסף. ממתין לאישור'); pricing(); }).catch(fail); };

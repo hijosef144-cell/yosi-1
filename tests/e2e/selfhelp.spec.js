@@ -29,6 +29,8 @@ for (const t of topics) {
   test(t.id + ': every finding shows its next step and its official link, and nothing offers personal help', async ({ page }) => {
     test.setTimeout(120000);
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    // this test is about the SELF-HELP screen: other specs on the same local server publish prices and open the request gate, so the page's own configuration request is answered here without prices
+    await page.route('**/api/kaspchem/config', async (route) => { const res = await route.fetch(); const j = await res.json(); j.prices = []; await route.fulfill({ response: res, json: j }); });
     const seen = new Set();
     for (const p of coverPaths(t)) {
       await page.goto('/kaspchem/check/' + t.id);

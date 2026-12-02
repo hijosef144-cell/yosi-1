@@ -21,7 +21,7 @@ test('admin: export an applicant\'s data, correct their details, and a referral 
   const [dl] = await Promise.all([page.waitForEvent('download'), drawer.locator('#aexp').click()]);
   expect(dl.suggestedFilename()).toMatch(/^applicant-\d+\.json$/);
   const body = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
-  expect(body.applicant.phone).toBe(phone); expect(body.consents.length).toBe(2);
+  expect(body.applicant.phone).toBe(phone); expect(body.consents.length).toBe(1);   // one consent (handling the request): the marketing consent was dropped (owner decision of 10.11)
 
   // correction form: hidden until asked, refuses a bad phone with a readable message, saves a good one
   await expect(drawer.locator('#afix')).toBeHidden();
