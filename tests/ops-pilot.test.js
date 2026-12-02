@@ -102,14 +102,29 @@ test('hand-off: ready only with an ACTIVE engagement, the second switch open, a 
   assert.equal(h.ready, false); assert.deepEqual(h.missing.map((x) => x.code), ['no_service', 'no_provider']);
   await adm('PATCH', '/requests/' + id, { service_id: sid, professional_id: pid });
   h = (await adm('GET', '/requests/' + id + '/handoff')).body; assert.deepEqual(h.missing.map((x) => x.code), ['activation_closed', 'engagement_not_active'], 'the catalog tables exist, but nothing is active and the switch is closed');
-  const refused = await adm('POST', '/requests/' + id + '/handoff', { consent_confirmed: true }); assert.deepEqual([refused.status, refused.body.error], [409, 'handoff_not_ready']);
+  const refused = await adm('POST', '/requests/' + id + '/handoff', { consent_confirmed: true, professional_id: pid, service_id: sid }); assert.deepEqual([refused.status, refused.body.error], [409, 'handoff_not_ready']);
   // a signed, active, fixed-price engagement and the second switch open (what the owner does, after approval, in production)
   const price = (await srv.pg.query("INSERT INTO pricing (service_id, professional_id, label, price, approved, approved_by, approved_at, public) VALUES ($1,$2,'בדיקה',500,true,'yosi@example.test',now(),true) RETURNING id", [sid, pid])).rows[0].id;
   await srv.pg.query("INSERT INTO provider_services (professional_id, service_id, activation, contact_state, agreement_state, pricing_model, pricing_id) VALUES ($1,$2,'active','active','signed','fixed',$3)", [pid, sid, price]);
   await srv.pg.query("INSERT INTO settings (key, value, updated_by) VALUES ('private.catalog_activation_enabled', 'true', 'test')");
   h = (await adm('GET', '/requests/' + id + '/handoff')).body; assert.deepEqual([h.ready, h.missing, h.provider, h.service], [true, [], 'יועץ דוגמה', 'בדיקת משכנתא מלאה']);
   const noConfirm = await adm('POST', '/requests/' + id + '/handoff', {}); assert.deepEqual([noConfirm.status, noConfirm.body.error], [400, 'consent_not_confirmed']);
-  const done = await adm('POST', '/requests/' + id + '/handoff', { consent_confirmed: true });
+  assert.deepEqual([h.professional_id, h.service_id], [pid, sid], 'the readiness answer names the provider and the service that the confirmation is for');
+  const noTarget = await adm('POST', '/requests/' + id + '/handoff', { consent_confirmed: true }); assert.deepEqual([noTarget.status, noTarget.body.error], [400, 'confirm_target_required'], 'a confirmation without the shown provider and service is refused');
+  // the assignment changed after the preview (another administrator): the old confirmation does not carry over to the new provider
+  const pid2 = (await adm('POST', '/professionals', { name: 'יועץ אחר', contact: 'x', topics: ['mortgage'] })).body.id;
+  await adm('PATCH', '/requests/' + id, { professional_id: pid2 });
+  const stale = await adm('POST', '/requests/' + id + '/handoff', { consent_confirmed: true, professional_id: pid, service_id: sid }); assert.deepEqual([stale.status, stale.body.error], [409, 'assignment_changed']);
+  await adm('PATCH', '/requests/' + id, { professional_id: pid });
+  // a provider-level pause, an archive or zero capacity stops new hand-offs even though the engagement is active
+  const codes = async () => (await adm('GET', '/requests/' + id + '/handoff')).body.missing.map((x) => x.code);
+  await srv.pg.query('INSERT INTO provider_profiles (professional_id) VALUES ($1)', [pid]); assert.deepEqual(await codes(), [], 'a profile with no pause is fine');
+  await srv.pg.query("UPDATE provider_profiles SET paused_until = now() + interval '3 days' WHERE professional_id = $1", [pid]); assert.deepEqual(await codes(), ['provider_unavailable'], 'paused');
+  await srv.pg.query("UPDATE provider_profiles SET paused_until = now() - interval '1 day' WHERE professional_id = $1", [pid]); assert.deepEqual(await codes(), [], 'the pause ended');
+  await srv.pg.query('UPDATE provider_profiles SET archived_at = now() WHERE professional_id = $1', [pid]); assert.deepEqual(await codes(), ['provider_unavailable'], 'archived');
+  await srv.pg.query('UPDATE provider_profiles SET archived_at = NULL, capacity_open = 0 WHERE professional_id = $1', [pid]); assert.deepEqual(await codes(), ['provider_unavailable'], 'no open capacity');
+  await srv.pg.query('UPDATE provider_profiles SET capacity_open = NULL WHERE professional_id = $1', [pid]); assert.deepEqual(await codes(), []);
+  const done = await adm('POST', '/requests/' + id + '/handoff', { consent_confirmed: true, professional_id: pid, service_id: sid });
   assert.equal(done.status, 200, JSON.stringify(done.body));
   for (const part of ['יועץ דוגמה', 'בדיקת משכנתא מלאה', 'שרה לוי', '0529998877', 'sara@example.test', 'המשפחה אישרה במפורש', 'מספר זהות']) assert.ok(done.body.message.includes(part), 'the message has: ' + part);
   assert.ok(!/has|when|reviewed|know/.test(done.body.message.replace(/sara@example\.test/, '')), 'no raw answers in the message');

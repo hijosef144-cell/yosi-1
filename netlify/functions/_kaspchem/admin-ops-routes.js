@@ -40,16 +40,18 @@ async function readiness(rid) {
   if (!r.service_id) missing.push('no_service');
   if (!r.professional_id) missing.push('no_provider');
   if (r.service_id && r.professional_id) {
-    const { switchOpen, engaged } = await engagement.engagementReady(r.professional_id, r.service_id);   // the catalog is asked in one place (catalog-engagement-check.js); no answer means no
+    const { switchOpen, engaged, available } = await engagement.engagementReady(r.professional_id, r.service_id);   // the catalog is asked in one place (catalog-engagement-check.js); no answer means no
     if (!switchOpen) missing.push('activation_closed');
     if (!engaged) missing.push('engagement_not_active');
+    else if (!available) missing.push('provider_unavailable');   // paused, archived or no open capacity at the provider level
   }
   return { r, missing };
 }
 
 const REASONS = {
   request_not_open: 'הבקשה כבר סגורה או הועברה לסטטוס סופי', no_contact_consent: 'אין הסכמה לחזרה בנושא הבדיקה', no_service: 'לא נבחר שירות', no_provider: 'לא נבחר נותן שירות',
-  activation_closed: 'הפעלת נותני שירות סגורה (מתג נפרד, באישור הבעלים)', engagement_not_active: 'נותן השירות אינו מופעל לשירות הזה בקטלוג'
+  activation_closed: 'הפעלת נותני שירות סגורה (מתג נפרד, באישור הבעלים)', engagement_not_active: 'נותן השירות אינו מופעל לשירות הזה בקטלוג',
+  provider_unavailable: 'נותן השירות מושהה, בארכיון או ללא קיבולת פנויה'
 };
 
 function register(on, deps) {
@@ -83,7 +85,7 @@ function register(on, deps) {
   // Is this request ready to be handed to its provider, and if not, what is missing? (reads only; the answer carries no contact details)
   on('GET', '/requests/(\\d+)/handoff', async (c, id) => {
     const { r, missing } = await readiness(idOf(id));
-    return { ready: missing.length === 0, missing: missing.map((k) => ({ code: k, text: REASONS[k] })), service: r.service_name || null, provider: r.professional_name || null };
+    return { ready: missing.length === 0, missing: missing.map((k) => ({ code: k, text: REASONS[k] })), service: r.service_name || null, provider: r.professional_name || null, service_id: r.service_id || null, professional_id: r.professional_id || null };
   });
 
   // The hand-off itself. A person confirms that the family explicitly agreed to pass its contact details to THIS provider (consent_confirmed: true); the answer is a message to copy and send
@@ -92,6 +94,9 @@ function register(on, deps) {
     const rid = idOf(id);
     if (c.body.consent_confirmed !== true) throw new HttpError(400, 'consent_not_confirmed', 'יש לאשר שהמשפחה הסכימה במפורש להעברת פרטיה לנותן השירות');
     const { r, missing } = await readiness(rid);
+    // the confirmation belongs to the provider and the service that were shown: if the assignment changed since (another administrator), nothing is recorded and the person confirms again
+    if (!Number.isInteger(Number(c.body.professional_id)) || !Number.isInteger(Number(c.body.service_id))) throw new HttpError(400, 'confirm_target_required', 'יש לאשר מול נותן השירות והשירות שהוצגו');
+    if (Number(c.body.professional_id) !== Number(r.professional_id) || Number(c.body.service_id) !== Number(r.service_id)) throw new HttpError(409, 'assignment_changed', 'השיוך השתנה מאז שהוצג. בדקו שוב ואשרו מחדש');
     if (missing.length) throw new HttpError(409, 'handoff_not_ready', missing.map((k) => REASONS[k]).join('; '));
     const titles = await findingTitles(r);
     const message = [

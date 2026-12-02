@@ -174,7 +174,7 @@
         area.innerHTML = '<p>העברה אל <b>' + esc(h.provider) + '</b> עבור השירות <b>' + esc(h.service) + '</b>.</p><label class="chk"><input type="checkbox" id="hoc"> אישרתי עם המשפחה שהיא מסכימה במפורש להעברת פרטי הקשר שלה אל נותן השירות הזה</label><p><button class="btn" id="hogo">יצירת ההודעה ורישום ההעברה</button></p>';
         area.querySelector('#hogo').onclick = function () {
           if (!area.querySelector('#hoc').checked) { toast('יש לאשר את הסכמת המשפחה'); return; }
-          api('POST', '/requests/' + id + '/handoff', { consent_confirmed: true }).then(function (o) { pendingHandoff = { id: id, message: o.message }; dr.remove(); detail(id); }).catch(fail);
+          api('POST', '/requests/' + id + '/handoff', { consent_confirmed: true, professional_id: h.professional_id, service_id: h.service_id }).then(function (o) { pendingHandoff = { id: id, message: o.message }; dr.remove(); detail(id); }).catch(fail);
         };
       }).catch(fail);
     };
