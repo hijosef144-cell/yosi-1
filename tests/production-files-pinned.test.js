@@ -15,12 +15,14 @@ const read = (f) => norm(fs.readFileSync(path.join(ROOT, f)));
 // 1.12: kaspchem-config.js also returns approved public rows WITHOUT a number ("price after assessment", owner decision of 1.12). (The "active" mark of a service stays internal: a professional offer is removed from the public with "הסרה מהציבור" on its price.)
 // 1.12 (owner's launch brief, local branch launch-1-0): netlify.toml gains the kaspchem.com host rules (only that host); kaspchem-lead.js requires the e-mail and records
 // only the consent for handling the request (owner decisions 1-2 of 10.11). Both pins were updated in the same commits as those changes.
+// 2.12 (owner, offer rule): kaspchem-config.js no longer runs its own price query: it asks catalog-engagement-check.js, which shows a public price only while an active, authorized provider backs it; the pricing list
+// of the admin router also says which public prices are shown (shown_to_public). Both pins updated in the same commit as that change; tests/offer-needs-active-provider.test.js proves the behavior.
 // 2.12 (owner): netlify.toml also serves kaspchem.com/robots.txt and kaspchem.com/sitemap.xml from the Kaspchem folder (rules that match only that host); pin updated in the same commit.
 const IDENTICAL = {
   'kaspchem/assets/engine.js': '98c7330dac2d24c2', 'netlify.toml': 'e9cc53f90e93b25a',
   'netlify/functions/_kaspchem/admin-entry.js': '6fcac9a291a5ba53', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '847d6dcd0e23412d',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
   'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': 'd5784b3bb3596db4', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
-  'netlify/functions/kaspchem-admin.mjs': '7da5363373286015', 'netlify/functions/kaspchem-config.js': 'a1752c952ac4c118', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'e40c540e94d06f56', 'netlify/functions/send-results.js': 'b254c4664be5303d',
+  'netlify/functions/kaspchem-admin.mjs': '7da5363373286015', 'netlify/functions/kaspchem-config.js': '2cce4be0d08b8aad', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'e40c540e94d06f56', 'netlify/functions/send-results.js': 'b254c4664be5303d',
 };
 
 test('authentication, the allow-list, the public configuration, the lead and impact functions, the questionnaires, the alerts and the Netlify settings are exactly as they went live', () => {
@@ -56,7 +58,7 @@ test('admin-router.js differs from the live version in exactly these places: the
   lines = lines.filter((l) => !/catalog/.test(l) && !/serviceGuard\s*=\s*require/.test(l));
   // 2.12 (owner, launch brief): the request routes know the two final statuses that carry a written reason (request-closure.js: stored as 'closed' plus a closing note, no database change), an ordinary note cannot imitate a closing note,
   // and the new operations routes (income report, hand-off) are registered from admin-ops-routes.js; the applicant export also states the status the staff see (shown_status). Pinned together with those edits; tests/ops-pilot.test.js proves the behavior.
-  assert.equal(sha(lines.join('\n')), '5cf75f1b01cdcbb5', 'everything else in the existing admin router is as it went live, plus the 2.12 closure and operations edits');
+  assert.equal(sha(lines.join('\n')), '6857424c27aa81db', 'everything else in the existing admin router is as it went live, plus the 2.12 closure and operations edits');
   const CLOSED = /(?:AND|WHERE) ' \+ catalog\.OLD_WRITE_CLOSED/;   // the window of opening the switch: the condition inside the statement (catalog-guards.js says why)
   for (const [name, h] of [['POST /services', hServicesPost], ['PATCH /services', hServicesPatch], ['POST /professionals', hProPost], ['PATCH /professionals', hProPatch]]) {
     assert.match(h, CLOSED, name + ' carries the switch condition inside its own statement'); assert.equal((h.match(/db\.query\(/g) || []).length, 1, name + ': one statement through the same layer as before; the journal row goes through the existing audit()'); assert.match(h, /catalog\.refuseOldWrite\(\)/, name + ' answers managed_in_catalog when the catalog was opened on its way');

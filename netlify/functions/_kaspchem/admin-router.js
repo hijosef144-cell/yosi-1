@@ -209,7 +209,7 @@ on('PATCH', '/professionals/(\\d+)', async (c, id) => {
 });
 
 // Pricing: values are typed in by an admin only. Editing a row resets its approval; public requires approval. ----------
-on('GET', '/pricing', async () => ({ pricing: await db.query('SELECT * FROM pricing ORDER BY id DESC') }));
+on('GET', '/pricing', async () => { const rows = await db.query('SELECT * FROM pricing ORDER BY id DESC'); const shown = await ops.shownPriceIds(); return { pricing: rows.map((r) => Object.assign({}, r, { shown_to_public: r.public === true && shown.has(Number(r.id)) })) }; });   // shown_to_public: the price is public AND an active, authorized provider backs it
 function priceFields(b) {
   const price = num(b.price), cost = num(b.cost), commission = num(b.commission);
   if (price === undefined || cost === undefined || commission === undefined) throw new HttpError(400, 'bad_number');

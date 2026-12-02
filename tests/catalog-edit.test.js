@@ -207,7 +207,8 @@ test('the "active" mark of a service is internal: nothing in the public site or 
   assert.deepEqual(hits.filter((h) => !h.startsWith('admin-router.js')), [], 'nothing but the older admin router mentions "active": ' + hits.join(', '));
   assert.equal(adminHits, 2, 'the older admin router: the line that builds the update and the update itself');
   // the public config and the referral assignment read only the topic of a service
-  assert.match(read('netlify', 'functions', 'kaspchem-config.js'), /SELECT p\.id, p\.label, p\.price, s\.topic FROM pricing p LEFT JOIN services s/);
+  assert.match(read('netlify', 'functions', '_kaspchem', 'catalog-engagement-check.js'), /SELECT p\.id, p\.label, p\.price, s\.topic FROM pricing p LEFT JOIN services s/);   // since 2.12 the public prices are chosen in the one file that asks the catalog; the config function only calls it
+  assert.match(read('netlify', 'functions', 'kaspchem-config.js'), /offers\.publicPrices\(\)/);
   assert.match(server('admin-router.js'), /SELECT topic FROM services WHERE id = \$1/);
   // 2. the form says so in words, and a new service has no way to be made active
   assert.match(CODE, /var ACTIVE_NOTE = 'סימון פנימי בלבד: אינו משפיע על האתר הציבורי ולא על תהליכי ההפניה\.';/);
