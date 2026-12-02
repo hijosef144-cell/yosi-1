@@ -374,7 +374,7 @@
     var ok = true, first = null;
     function bad(id, msg, input) { setErr(id, msg, input); if (msg) { ok = false; if (!first) first = input; } }
     bad('e-name', name.length < 2 ? 'נא להזין שם' : '', f.name);
-    bad('e-phone', !/^(\+?972|0)[\s-]?[2-9][\d\s-]{6,10}$/.test(phone) ? 'נא להזין מספר טלפון תקין, למשל 050-1234567' : '', f.phone);
+    bad('e-phone', !/^(\+?972|0)[\s-]?[2-9][\d\s-]{6,10}$/.test(phone) ? 'נא להזין מספר טלפון תקין, למשל \u2066050\u20111234567\u2069' : '', f.phone);   // the example is an isolated left-to-right run with a non-breaking hyphen: in right-to-left text a hyphen that wraps to the next line jumps to the edge
     bad('e-email', !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'נא להזין כתובת דוא״ל תקינה' : '', f.email);
     var cc = document.getElementById('c-contact');
     bad('e-consent', !cc.checked ? 'כדי שנוכל לחזור אליכם, יש לאשר את תיבת הסימון' : '', cc);
