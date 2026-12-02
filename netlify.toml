@@ -45,6 +45,19 @@
   status = 301
   force = true
 
+# kaspchem.com has its own robots.txt and sitemap.xml (the files of matzpenkalkali.com stay as they are and are not served on this host)
+[[redirects]]
+  from = "https://kaspchem.com/robots.txt"
+  to = "/kaspchem/robots.txt"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/sitemap.xml"
+  to = "/kaspchem/sitemap.xml"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/admin"
   to = "/admin/index.html"

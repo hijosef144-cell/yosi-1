@@ -5,7 +5,9 @@
   var LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   var TEST_USER = LOCAL ? new URLSearchParams(location.search).get('test') : null; // local dev/test only; the server ignores it in production
   var TABS = [['dash', 'סקירה'], ['requests', 'בקשות טיפול'], ['impact', 'השפעה'], ['forms', 'שאלונים'], ['services', 'שירותים'], ['pricing', 'תמחור'], ['pros', 'בעלי מקצוע'], ['catalog', 'קטלוג ספקים'], ['settings', 'הגדרות'], ['audit', 'יומן שינויים']];
-  var STATUS = { new: 'חדש', contacted: 'נוצר קשר', in_progress: 'בטיפול', awaiting_client: 'ממתין ללקוח', done: 'הושלם', closed: 'סגור', spam: 'ספאם' };
+  var STATUS = { new: 'חדש', contacted: 'נוצר קשר', in_progress: 'בטיפול', awaiting_client: 'ממתין ללקוח', done: 'הושלם', cancelled: 'בוטל', not_relevant: 'לא רלוונטי', closed: 'סגור (ללא סיבה)', spam: 'ספאם' };
+  var CLOSING = { cancelled: ['המשפחה ביטלה', 'לא ענו לטלפון', 'נותן השירות לא יכול לטפל', 'פנייה כפולה או בטעות'], not_relevant: ['הנושא לא רלוונטי למשפחה', 'מחוץ לתחום השירות', 'כבר טופל במקום אחר'] };   // suggestions for the written reason
+  var pendingHandoff = null;   // the message of a hand-off just made, shown once when the request is re-opened
   var AGR = { none: 'אין הסכם', in_talks: 'במשא ומתן', signed: 'חתום', ended: 'הסתיים' };
   var topicNames = {};
   var ERR_IMPACT = {
@@ -120,10 +122,15 @@
       var total = s.byStatus.reduce(function (a, r) { return a + r.n; }, 0);
       view.innerHTML = H('סקירה') +
         '<div class="grid"><div class="stat"><b>' + (by['new'] || 0) + '</b><span>פניות חדשות</span></div><div class="stat"><b>' + (by.in_progress || 0) + '</b><span>בטיפול</span></div><div class="stat"><b>' + total + '</b><span>סה״כ בקשות</span></div></div>' +
+        '<div class="grid"><div class="stat"><b>' + (by.cancelled || 0) + '</b><span>בוטלו (עם סיבה)</span></div><div class="stat"><b>' + (by.not_relevant || 0) + '</b><span>לא רלוונטי (עם סיבה)</span></div><div class="stat"><b>' + (by.closed || 0) + '</b><span>סגורות ללא סיבה (ישנות)</span></div></div>' +
         '<h2 style="margin:1.5rem 0 .6rem">כסף מאושר</h2><p class="warn">המספרים כוללים אך ורק הכנסות שהוזנו ואושרו ידנית. אין הערכות או נתוני דמה.</p>' +
         '<div class="grid"><div class="stat"><b>' + money(s.approved.revenue) + '</b><span>הכנסות מאושרות</span></div><div class="stat"><b>' + money(s.approved.cost) + '</b><span>עלויות</span></div><div class="stat"><b>' + money(s.approved.profit) + '</b><span>רווח (' + s.approved.count + ' רשומות)</span></div></div>' +
+        '<h2 style="margin:1.5rem 0 .6rem">הכנסות לפי שירות ונותן שירות</h2><div id="rr"><div class="row"><div><label for="rrf">מתאריך</label><input id="rrf" type="date"></div><div><label for="rrt">עד תאריך</label><input id="rrt" type="date"></div><div><button class="btn sec" id="rrgo">הצגה</button></div></div><div id="rrbody"></div></div>' +
         '<h2 style="margin:1.5rem 0 .6rem">פניות לפי תחום</h2>' +
         (s.byTopic.length ? '<table class="tbl"><tbody>' + s.byTopic.map(function (r) { return '<tr><td>' + esc(topicNames[r.topic] || r.topic) + '</td><td>' + r.n + '</td></tr>'; }).join('') + '</tbody></table>' : '<p>עדיין אין פניות.</p>');
+      var rr = document.getElementById('rr');
+      revenueReport(rr, '', '');
+      document.getElementById('rrgo').onclick = function () { revenueReport(rr, document.getElementById('rrf').value, document.getElementById('rrt').value); };
     }).catch(fail);
   }
 
@@ -147,17 +154,57 @@
     load();
   }
 
+  /* ---------- hand-off of a request to a provider (manual: a message to copy; nothing is sent from here) ---------- */
+  function handoffOut(msg) {
+    return '<p><b>ההעברה נרשמה.</b> העתיקו את ההודעה ושלחו אותה לנותן השירות בעצמכם.</p><textarea id="homsg" readonly rows="10" style="width:100%" aria-label="הודעה לנותן השירות">' + esc(msg) + '</textarea><p><button class="btn sec" id="hocopy">העתקה</button></p>';
+  }
+  function wireHandoff(dr, id, showing) {
+    var area = dr.querySelector('#hoarea');
+    var b = area.querySelector('#hocopy');
+    if (showing && b) {
+      b.onclick = function () {
+        var t = area.querySelector('#homsg'); t.select();
+        (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(function () { toast('ההודעה הועתקה'); }, function () { try { document.execCommand('copy'); toast('ההודעה הועתקה'); } catch (e) { toast('סמנו והעתיקו ידנית'); } });
+      };
+    }
+    var chk = dr.querySelector('#hocheck'); if (!chk) return;
+    chk.onclick = function () {
+      api('GET', '/requests/' + id + '/handoff').then(function (h) {
+        if (!h.ready) { area.innerHTML = '<p class="warn">עדיין אי אפשר להעביר:</p><ul>' + h.missing.map(function (m) { return '<li>' + esc(m.text) + '</li>'; }).join('') + '</ul>'; return; }
+        area.innerHTML = '<p>העברה אל <b>' + esc(h.provider) + '</b> עבור השירות <b>' + esc(h.service) + '</b>.</p><label class="chk"><input type="checkbox" id="hoc"> אישרתי עם המשפחה שהיא מסכימה במפורש להעברת פרטי הקשר שלה אל נותן השירות הזה</label><p><button class="btn" id="hogo">יצירת ההודעה ורישום ההעברה</button></p>';
+        area.querySelector('#hogo').onclick = function () {
+          if (!area.querySelector('#hoc').checked) { toast('יש לאשר את הסכמת המשפחה'); return; }
+          api('POST', '/requests/' + id + '/handoff', { consent_confirmed: true, professional_id: h.professional_id, service_id: h.service_id }).then(function (o) { pendingHandoff = { id: id, message: o.message }; dr.remove(); detail(id); }).catch(fail);
+        };
+      }).catch(fail);
+    };
+  }
+
+  /* ---------- income per service and provider (approved entries only) ---------- */
+  function revenueReport(box, from, to) {
+    var qs = (from ? '?from=' + encodeURIComponent(from) + (to ? '&to=' + encodeURIComponent(to) : '') : (to ? '?to=' + encodeURIComponent(to) : ''));
+    api('GET', '/revenue-report' + qs).then(function (r) {
+      var tbl = function (title, rows) {
+        return '<h3 style="margin:1rem 0 .4rem">' + title + '</h3>' + (rows.length ? '<div class="scroll"><table class="tbl"><thead><tr><th>שם</th><th>בקשות</th><th>הכנסות מאושרות</th><th>עלויות</th><th>רווח</th><th>ממתין לאישור</th></tr></thead><tbody>' +
+          rows.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td>' + x.requests + '</td><td>' + money(x.approved_revenue) + '</td><td>' + money(x.approved_cost) + '</td><td>' + money(x.approved_profit) + '</td><td>' + money(x.pending_revenue) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p>אין הכנסות רשומות בטווח הזה.</p>');
+      };
+      box.querySelector('#rrbody').innerHTML = '<p class="ia-small">סה״כ בטווח: הכנסות מאושרות ' + money(r.total.approved_revenue) + ', עלויות ' + money(r.total.approved_cost) + ', רווח ' + money(r.total.approved_profit) + (r.total.pending_revenue ? ' · ממתין לאישור ' + money(r.total.pending_revenue) : '') + '</p>' + tbl('לפי שירות', r.byService) + tbl('לפי נותן שירות', r.byProvider);
+    }).catch(fail);
+  }
+
   function detail(id, done) {
     return Promise.all([api('GET', '/requests/' + id), api('GET', '/services'), api('GET', '/professionals')]).then(function (a) {
       var d = a[0], r = d.request;
       var dr = document.createElement('div'); dr.className = 'drawer'; dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true'); dr.setAttribute('aria-label', 'פרטי בקשה');
       dr.innerHTML = '<div><div class="view-h"><h1>בקשה ' + r.id + '</h1><button class="btn sec" id="x">סגירה</button></div>' +
         '<p><strong>' + esc(r.name) + '</strong> · <span dir="ltr">' + esc(r.phone) + '</span>' + (r.email ? ' · <span dir="ltr">' + esc(r.email) + '</span>' : '') + '<br>' + esc(topicNames[r.topic] || r.topic) + ' · גרסת שאלון ' + esc(r.questionnaire_ver) + ' · ' + fdate(r.created_at) + '</p>' +
-        '<div class="row"><div><label for="ds">סטטוס</label><select id="ds">' + Object.keys(STATUS).map(function (k) { return '<option value="' + k + '"' + (r.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('') + '</select></div>' +
+        '<div class="row"><div><label for="ds">סטטוס</label><select id="ds">' + Object.keys(STATUS).filter(function (k) { return k !== 'closed' || r.status === 'closed'; }).map(function (k) { return '<option value="' + k + '"' + (r.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('') + '</select></div>' +
+        '<div id="dreasonw"' + (CLOSING[r.status] ? '' : ' hidden') + '><label for="dreason">סיבה (חובה)</label><input id="dreason" type="text" maxlength="300" list="dreasons" value="' + esc(r.closure_reason || '') + '"><datalist id="dreasons"></datalist></div>' +
         '<div><label for="da">אחראי</label><input id="da" type="text" value="' + esc(r.assignee || '') + '"></div>' +
         '<div><label for="dv">שירות</label><select id="dv"><option value="">—</option>' + a[1].services.map(function (s) { return '<option value="' + s.id + '"' + (String(r.service_id) === String(s.id) ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div>' +
         '<div><label for="dp">בעל מקצוע</label><select id="dp"><option value="">—</option>' + a[2].professionals.map(function (s) { return '<option value="' + s.id + '"' + (String(r.professional_id) === String(s.id) ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div></div>' +
         '<p><button class="btn" id="dsave" style="margin-top:.8rem">שמירה</button></p>' +
+        '<h2 style="margin:1.2rem 0 .5rem">העברה לנותן שירות</h2><div id="hoarea" class="panel">' + (pendingHandoff && String(pendingHandoff.id) === String(id) ? handoffOut(pendingHandoff.message) : '<p class="ia-small">ההעברה נעשית ידנית: המערכת מכינה הודעה, ואתם שולחים אותה. לא נשלח דבר מכאן.</p><button class="btn sec" id="hocheck">בדיקה והכנת העברה</button>') + '</div>' +
         '<h2 style="margin:1.2rem 0 .5rem">ממצאים והפניה מוצעת</h2>' + (r.findingDetails && r.findingDetails.length ? '<ul>' + r.findingDetails.map(function (d) { return '<li>' + (d.tierLabel ? '<span class="pill">' + esc(d.tierLabel) + '</span> ' : '') + (d.subjectLabel ? '<span class="pill">עבור: ' + esc(d.subjectLabel) + '</span> ' : '') + '<b>' + esc(d.title) + '</b>' + (d.unverified ? ' <span class="pill">כלל לא מאומת</span>' : '') + (d.refer ? '<br><small>הפניה: ' + esc(d.refer) + '</small>' : '') + (d.serviceTag ? ' <span class="pill">' + esc(d.serviceTag) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : (r.findingTitles.length ? '<ul>' + r.findingTitles.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '<p>אין.</p>')) +
         '<h2 style="margin:1.2rem 0 .5rem">תשובות</h2>' + r.readable.map(function (x) { return '<div class="qa"><b>' + esc(x.question) + '</b>' + esc(x.answer) + '</div>'; }).join('') +
         '<h2 style="margin:1.2rem 0 .5rem">הסכמות</h2>' + d.consents.map(function (c) { return '<div class="qa">' + (c.kind === 'contact' ? 'חזרה בנושא הבדיקה' : 'תוכן שיווקי') + ': <b style="display:inline">' + (c.granted ? 'אושר' : 'לא אושר') + '</b> · ' + fdate(c.created_at) + ' · ' + esc(c.text_version) + '</div>'; }).join('') +
@@ -176,7 +223,9 @@
       var act = function (p) { return p.then(function () { toast('נשמר'); close(); detail(id, done); }).catch(fail); };
       dr.querySelector('#dsave').onclick = function () {
         var toDone = dr.querySelector('#ds').value === 'done' && r.status !== 'done';
-        var p = api('PATCH', '/requests/' + id, { status: dr.querySelector('#ds').value, assignee: dr.querySelector('#da').value, service_id: dr.querySelector('#dv').value, professional_id: dr.querySelector('#dp').value });
+        var closing = !!CLOSING[dr.querySelector('#ds').value], reasonEl = dr.querySelector('#dreason');
+        if (closing && !reasonEl.value.trim()) { toast('יש לכתוב סיבה'); reasonEl.focus(); return; }
+        var p = api('PATCH', '/requests/' + id, { status: dr.querySelector('#ds').value, reason: closing ? reasonEl.value : undefined, assignee: dr.querySelector('#da').value, service_id: dr.querySelector('#dv').value, professional_id: dr.querySelector('#dp').value });
         if (!toDone) { act(p); return; }
         var dialogNeeded = d.outcome.any === 0; // a request that already has recorded amounts never gets a dialog: nothing recorded is overwritten or hidden
         // Marked completed: the status is already saved. The dialog records the outcome (or "nothing to count"); cancelling it leaves the status as it is.
@@ -185,6 +234,11 @@
           return detail(id, done).then(function () { if (dialogNeeded) amountDialog({ requestId: id, current: null, fromDone: true, onSaved: function () { [].forEach.call(document.querySelectorAll('.drawer'), function (x) { x.remove(); }); detail(id, done); } }); });
         }).catch(fail);
       };
+      var dsSel = dr.querySelector('#ds'), reasonW = dr.querySelector('#dreasonw'), reasonDl = dr.querySelector('#dreasons');
+      var syncReason = function () { var k = dsSel.value; reasonW.hidden = !CLOSING[k]; reasonDl.innerHTML = (CLOSING[k] || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join(''); };
+      dsSel.onchange = syncReason; syncReason();
+      wireHandoff(dr, id, pendingHandoff && String(pendingHandoff.id) === String(id));
+      if (pendingHandoff && String(pendingHandoff.id) === String(id)) pendingHandoff = null;
       dr.querySelector('#aexp').onclick = function () {
         api('GET', '/applicants/' + r.applicant_id + '/export').then(function (j) {
           var url = URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' }));

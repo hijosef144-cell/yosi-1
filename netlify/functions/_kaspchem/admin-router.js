@@ -10,8 +10,11 @@ const catalog = require('./admin-catalog-router');
 const catalogOwnedWrites = [['POST', /^\/services$/], ['PATCH', /^\/services\/\d+$/], ['POST', /^\/professionals$/], ['PATCH', /^\/professionals\/\d+$/]];   // the older routes that write what the catalog owns while it is open
 const serviceGuard = require('./service-guard');
 const priceGuard = require('./catalog-price-guard');
+const closure = require('./request-closure');   // 2.12: "cancelled" / "not relevant" with a written reason
+const ops = require('./admin-ops-routes');   // 2.12: income per service and provider, hand-off of a request to a provider
 
 const STATUSES = ['new', 'contacted', 'in_progress', 'awaiting_client', 'done', 'closed', 'spam'];
+const SHOWN_STATUSES = STATUSES.concat(Object.keys(closure.KINDS));   // what the staff see and filter by: the stored statuses and the two that carry a reason
 const AGREEMENTS = ['none', 'in_talks', 'signed', 'ended'];
 const num = (v) => (v === '' || v == null ? null : (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 1e9 ? Number(v) : undefined));
 const idOf = (s) => { const n = Number(s); if (!Number.isInteger(n) || n < 1) throw new HttpError(400, 'bad_id'); return n; };
@@ -30,7 +33,7 @@ on('GET', '/me', async (c) => ({ email: c.me.email }));
 
 on('GET', '/stats', async () => {
   const [byStatus, byTopic, money] = await Promise.all([
-    db.query('SELECT status, count(*)::int AS n FROM treatment_requests GROUP BY status'),
+    db.query('SELECT ' + closure.SHOWN_STATUS('r') + ' AS status, count(*)::int AS n FROM treatment_requests r GROUP BY 1'),
     db.query('SELECT topic, count(*)::int AS n FROM treatment_requests GROUP BY topic ORDER BY n DESC'),
     db.query("SELECT coalesce(sum(amount),0) AS revenue, coalesce(sum(cost),0) AS cost, count(*)::int AS n FROM revenues WHERE status = 'approved'")
   ]);
@@ -41,11 +44,11 @@ on('GET', '/stats', async () => {
 // Treatment requests --------------------------------------------------------------------------------------------
 on('GET', '/requests', async (c) => {
   const q = c.query; const where = []; const p = [];
-  if (q.status && STATUSES.includes(q.status)) { p.push(q.status); where.push('r.status = $' + p.length); }
+  if (q.status && SHOWN_STATUSES.includes(q.status)) { p.push(q.status); where.push(closure.SHOWN_STATUS('r') + ' = $' + p.length); }
   if (q.topic) { p.push(String(q.topic).slice(0, 40)); where.push('r.topic = $' + p.length); }
   if (q.q) { p.push('%' + String(q.q).slice(0, 60) + '%'); where.push('(a.name ILIKE $' + p.length + ' OR a.phone LIKE $' + p.length + ')'); }
   const rows = await db.query(
-    `SELECT r.id, r.topic, r.status, r.assignee, r.outcome, r.created_at, r.consent_marketing, a.id AS applicant_id, a.name, a.phone, a.email,
+    `SELECT r.id, r.topic, ${closure.SHOWN_STATUS('r')} AS status, r.assignee, r.outcome, r.created_at, r.consent_marketing, a.id AS applicant_id, a.name, a.phone, a.email,
             (SELECT count(*)::int FROM treatment_requests x WHERE x.applicant_id = a.id) AS applicant_requests
      FROM treatment_requests r JOIN applicants a ON a.id = r.applicant_id
      ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.created_at DESC LIMIT 300`, p);
@@ -58,6 +61,7 @@ on('GET', '/requests/(\\d+)', async (c, id) => {
   const [r] = await db.query(
     `SELECT r.*, a.name, a.phone, a.email FROM treatment_requests r JOIN applicants a ON a.id = r.applicant_id WHERE r.id = $1`, [rid]);
   if (!r) throw new HttpError(404, 'not_found');
+  const closing = r.status === 'closed' ? await closure.latest(rid) : null;   // the kind and the written reason of a request that was cancelled / marked not relevant
   const [notes, consents, revenues, topic, outcomeRows] = await Promise.all([
     db.query('SELECT id, author, body, created_at FROM request_notes WHERE request_id = $1 ORDER BY created_at', [rid]),
     db.query('SELECT kind, granted, text_version, created_at FROM consents WHERE request_id = $1 ORDER BY id', [rid]),
@@ -93,18 +97,26 @@ on('GET', '/requests/(\\d+)', async (c, id) => {
     findingDetails = topic ? (r.findings || []).map((fid) => { const rule = topic.rules.find((x) => x.id === fid) || {}; return { id: fid, title: fTitle(rule, fid), refer: (rule.finding || {}).refer || null, serviceTag: rule.serviceTag || null }; }) : [];
   }
   await audit(c.me.email, 'request.view', 'request', rid, {}); // who looked at personal details, not only who changed something
-  return { request: Object.assign({}, r, { readable, findingTitles: findings, findingDetails }), notes, consents, revenues, outcome: (() => { const own = outcomeRows.filter((o) => o.amount_basis === 'documented' && Number(o.amount) > 0); return { any: outcomeRows.length, count: own.length, id: own.length === 1 ? Number(own[0].id) : null, amount: own.reduce((t, o) => t + Math.round(Number(o.amount) * 100), 0) / 100 }; })() };
+  return { request: Object.assign({}, r, { status: closing ? closing.kind : r.status, closure_reason: closing ? closing.reason : null, readable, findingTitles: findings, findingDetails }), notes, consents, revenues, outcome: (() => { const own = outcomeRows.filter((o) => o.amount_basis === 'documented' && Number(o.amount) > 0); return { any: outcomeRows.length, count: own.length, id: own.length === 1 ? Number(own[0].id) : null, amount: own.reduce((t, o) => t + Math.round(Number(o.amount) * 100), 0) / 100 }; })() };
 });
 
 on('PATCH', '/requests/(\\d+)', async (c, id) => {
   const rid = idOf(id); const b = c.body; const sets = []; const p = [];
-  if (b.status !== undefined) { if (!STATUSES.includes(b.status)) throw new HttpError(400, 'bad_status'); p.push(b.status); sets.push('status = $' + p.length); }
+  let closing = null;   // 2.12: "cancelled" / "not relevant" are stored as 'closed' plus one closing note holding the written reason (request-closure.js)
+  if (b.status !== undefined) {
+    if (closure.isClosingStatus(b.status)) { closing = await closure.prepare(rid, b.status, b.reason); p.push('closed'); sets.push('status = $' + p.length); }
+    else if (b.status === 'closed') await closure.refuseBareClosed(rid);   // only "unchanged" is accepted: a request is closed with a reason
+    else { if (!STATUSES.includes(b.status)) throw new HttpError(400, 'bad_status'); p.push(b.status); sets.push('status = $' + p.length); }
+  }
   if (b.assignee !== undefined) { p.push(optText(b.assignee, 60)); sets.push('assignee = $' + p.length); }
   if (b.service_id !== undefined) { p.push(b.service_id ? idOf(b.service_id) : null); sets.push('service_id = $' + p.length); }
   if (b.professional_id !== undefined) { p.push(b.professional_id ? idOf(b.professional_id) : null); sets.push('professional_id = $' + p.length); }
   if (!sets.length) throw new HttpError(400, 'nothing_to_update');
   p.push(rid);
-  const rows = await db.query('UPDATE treatment_requests SET ' + sets.join(', ') + ', updated_at = now() WHERE id = $' + p.length + ' RETURNING id', p);
+  const upd = 'UPDATE treatment_requests SET ' + sets.join(', ') + ', updated_at = now() WHERE id = $' + p.length;
+  let rows;
+  if (closing && closing.note) { p.push(c.me.email, closing.note); rows = await db.query('WITH u AS (' + upd + ' RETURNING id) INSERT INTO request_notes (request_id, author, body) SELECT id, $' + (p.length - 1) + '::text, $' + p.length + '::text FROM u RETURNING request_id', p); }   // the status and its reason in ONE statement
+  else rows = await db.query(upd + ' RETURNING id', p);
   if (!rows.length) throw new HttpError(404, 'not_found');
   await audit(c.me.email, 'request.update', 'request', rid, { fields: Object.keys(b) });
   return { ok: true };
@@ -112,7 +124,9 @@ on('PATCH', '/requests/(\\d+)', async (c, id) => {
 
 on('POST', '/requests/(\\d+)/notes', async (c, id) => {
   const rid = idOf(id);
-  await db.query('INSERT INTO request_notes (request_id, author, body) VALUES ($1,$2,$3)', [rid, c.me.email, text(c.body.body, 2000)]);
+  const noteBody = text(c.body.body, 2000);
+  if (closure.isReserved(noteBody)) throw new HttpError(400, 'reserved_note');   // a closing note is written only by the status change
+  await db.query('INSERT INTO request_notes (request_id, author, body) VALUES ($1,$2,$3)', [rid, c.me.email, noteBody]);
   await audit(c.me.email, 'note.create', 'request', rid, {}); // the note text itself is never copied into the log
   return { ok: true };
 });
@@ -131,7 +145,7 @@ on('GET', '/applicants/(\\d+)/export', async (c, id) => {
   const [a] = await db.query('SELECT id, name, phone, email, created_at FROM applicants WHERE id = $1', [aid]);
   if (!a) throw new HttpError(404, 'not_found');
   const [requests, consents, notes, revenues] = await Promise.all([
-    db.query('SELECT id, topic, questionnaire_ver, answers, outcome, findings, status, consent_contact, consent_marketing, created_at FROM treatment_requests WHERE applicant_id = $1 ORDER BY id', [aid]),
+    db.query('SELECT r.id, r.topic, r.questionnaire_ver, r.answers, r.outcome, r.findings, r.status, ' + closure.SHOWN_STATUS('r') + ' AS shown_status, r.consent_contact, r.consent_marketing, r.created_at FROM treatment_requests r WHERE r.applicant_id = $1 ORDER BY r.id', [aid]),
     db.query('SELECT kind, granted, text_version, request_id, created_at FROM consents WHERE applicant_id = $1 ORDER BY id', [aid]),
     db.query('SELECT n.request_id, n.author, n.body, n.created_at FROM request_notes n JOIN treatment_requests r ON r.id = n.request_id WHERE r.applicant_id = $1 ORDER BY n.id', [aid]),
     db.query('SELECT v.request_id, v.amount, v.cost, v.status, v.created_at FROM revenues v JOIN treatment_requests r ON r.id = v.request_id WHERE r.applicant_id = $1 ORDER BY v.id', [aid])
@@ -437,6 +451,8 @@ on('PUT', '/settings', async (c) => {
 on('GET', '/audit', async () => ({ audit: await db.query('SELECT actor, action, entity, entity_id, created_at FROM audit_log ORDER BY id DESC LIMIT 200') }));
 
 // ---- entry: caller (kaspchem-admin.mjs) has already authenticated and authorized `me` --------------------------------
+ops.register(on, { audit, idOf });
+
 async function handle(event, me) {
   try {
     const path = (event.path || '').replace(/^.*\/api\/kaspchem\/admin/, '') || '/';

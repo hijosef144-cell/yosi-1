@@ -25,7 +25,7 @@ const lead = (phone, name) => ({ topic: 'household', answers: { bills: 'old', su
 const nextPhone = () => '05299' + String(10000 + ++phoneSeq);
 async function request(phone, status) {
   const r = await call('POST', '/api/kaspchem/lead', lead(phone || nextPhone())); assert.equal(r.status, 200, 'lead created');
-  if (status !== 'new') assert.equal((await adm('PATCH', '/requests/' + r.body.ref, { status: status || 'done' })).status, 200);
+  if (status !== 'new') assert.equal((await adm('PATCH', '/requests/' + r.body.ref, status === 'closed' ? { status: 'cancelled', reason: 'בדיקה' } : { status: status || 'done' })).status, 200);   // a request is closed with a reason now (2.12): stored as 'closed'
   return r.body.ref;
 }
 const TODAY = () => impact.todayIL();
