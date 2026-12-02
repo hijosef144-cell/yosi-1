@@ -69,6 +69,9 @@
 .adm #tabs { scrollbar-color: #3f6f73 transparent; }
 .adm #tabs::-webkit-scrollbar { height: 4px; }
 .adm #tabs::-webkit-scrollbar-thumb { background: #3f6f73; border-radius: 4px; }
+/* on a phone the strip of tabs scrolls sideways: the far edge fades out (and keeps room at the end) so it is clear there are more tabs; the small action buttons are real tap targets */
+@media (max-width: 1099px) { .adm #tabs { padding-inline-end: 2rem; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 2.2rem); mask-image: linear-gradient(to right, transparent 0, #000 2.2rem); } }
+@media (max-width: 640px) { .adm .btn.mini { min-height: 2.5rem !important; } }
 
 /* phones: the requests list is a compact two-line card (full details live in the drawer) */
 @media (max-width: 700px) {

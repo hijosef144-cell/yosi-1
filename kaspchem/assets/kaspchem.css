@@ -41,6 +41,7 @@ p { margin: 0 0 1rem; }
 .brand { display: flex; align-items: center; gap: .6rem; color: #fff; text-decoration: none; font-family: var(--font-display); font-weight: 900; font-size: 1.6rem; letter-spacing: .01em; }
 .brand svg { flex: none; }
 .top nav { display: flex; align-items: center; gap: 1.25rem; font-size: .95rem; }
+#all-topics { display: inline-flex; align-items: center; min-height: 40px; padding: 0 .35rem; }   /* the "all topics" link of the check page: a tap target, not a 25px line */
 .top nav a { color: #cfe3e0; text-decoration: none; padding: .35rem .1rem; border-bottom: 2px solid transparent; }
 .top nav a:hover { color: #fff; border-color: var(--gold); }
 .top .parent { font-size: .85rem; }
@@ -95,6 +96,7 @@ p { margin: 0 0 1rem; }
 .foot { background: var(--deep-2); color: #a9c7c3; padding: 2rem 0; font-size: .92rem; }
 .foot a { color: #e6f1ef; }
 .foot .links { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-bottom: 1rem; }
+.foot .links a { display: inline-flex; align-items: center; min-height: 40px; }   /* footer links are tap targets on a phone, not 24px lines */
 
 /* ---- buttons ---- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3.25rem; padding: .7rem 1.6rem; border: 0; border-radius: 14px; font: inherit; font-weight: 700; font-size: 1.1rem; cursor: pointer; text-decoration: none;
@@ -248,7 +250,7 @@ p { margin: 0 0 1rem; }
 @keyframes drawline { to { width: min(14rem, 60%); } }
 .result.found { animation: goldedge 1.8s ease-out .1s 1; }
 @keyframes goldedge { 0% { box-shadow: 0 10px 0 #061d21, 0 26px 40px rgba(6,29,33,.35), 0 0 0 0 rgba(244,210,127,0); } 35% { box-shadow: 0 10px 0 #061d21, 0 26px 40px rgba(6,29,33,.35), 0 0 34px 2px rgba(244,210,127,.28); } 100% { box-shadow: 0 10px 0 #061d21, 0 26px 40px rgba(6,29,33,.35), 0 0 0 0 rgba(244,210,127,0); } }
-.reassure { margin: .1rem 0 0; font-size: .92rem; color: #b8d3cf; text-align: center; }
+.reassure { margin: .7rem 0 0; font-size: .92rem; color: #b8d3cf; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .result.found, .result.found .goldline { animation: none; } .goldline { width: min(14rem, 60%); } }
 
 /* ---- multi-select questions and result extras ---- */
@@ -263,7 +265,7 @@ p { margin: 0 0 1rem; }
 .find .fx small { color: #9fc0bc; }
 .find .fx b { display: inline; font-size: inherit; margin: 0; }
 .find .fx { display: block; }
-.find .fx small { font-size: .8rem; }
+.find .fx small { font-size: .85rem; }
 .find .fx-line { display: block; margin-top: .5rem; }
 .find .fx-line b { color: #fff; }
 
