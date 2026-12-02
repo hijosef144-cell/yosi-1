@@ -191,7 +191,7 @@ on('PATCH', '/services/(\\d+)', async (c, id) => {
 });
 
 // Professionals -------------------------------------------------------------------------------------------------
-on('GET', '/professionals', async () => ({ professionals: await db.query('SELECT * FROM professionals ORDER BY name') }));
+on('GET', '/professionals', async () => { const rows = await db.query('SELECT * FROM professionals ORDER BY name'); const sum = await ops.agreementSummary(); return { professionals: rows.map((r) => Object.assign({}, r, { agreements: sum.get(Number(r.id)) || null })) }; });   // agreements: the per-service agreement states of the provider list, when there is one
 function proFields(b) {
   if (!AGREEMENTS.includes(b.agreement_status || 'none')) throw new HttpError(400, 'bad_agreement');
   const topics = Array.isArray(b.topics) ? b.topics.map((t) => String(t).slice(0, 40)).slice(0, 12) : [];

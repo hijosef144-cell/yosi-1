@@ -270,11 +270,19 @@
     }).catch(fail);
   }
 
+  // the agreement of a provider: from the provider list (per service) when it exists, else the older single status
+  function agreementCell(p) {
+    var a = p.agreements; if (!a) return AGR[p.agreement_status];
+    if (a.signed === a.total) return 'חתום בכל ' + a.total + ' השירותים';
+    if (a.signed > 0) return 'חתום ב־' + a.signed + ' מתוך ' + a.total + ' שירותים' + (a.draft ? ', ' + a.draft + ' בטיוטה' : '');
+    if (a.draft > 0) return 'בטיוטה ב־' + a.draft + ' מתוך ' + a.total + ' שירותים';
+    return 'עדיין לא נדון';
+  }
   function pros() {
     api('GET', '/professionals').then(function (r) {
       view.innerHTML = H('בעלי מקצוע') + '<p class="warn">הניתוב לבעלי מקצוע ידני בשלב זה. הפניה אוטומטית תופעל רק לאחר הסדרת הסכמים והרשאות.</p>' +
         '<form class="panel row" id="pf"><div><label for="pn">שם</label><input id="pn" type="text" required></div><div><label for="pc">יצירת קשר</label><input id="pc" type="text"></div><div><label for="pt">תחומי התמחות</label><select id="pt" multiple size="4">' + topicOpts('') + '</select></div><div><label for="pa">סטטוס הסכם</label><select id="pa">' + Object.keys(AGR).map(function (k) { return '<option value="' + k + '">' + AGR[k] + '</option>'; }).join('') + '</select></div><div><button class="btn">הוספה</button></div></form>' +
-        '<div class="scroll"><table class="tbl"><thead><tr><th>שם</th><th>קשר</th><th>תחומים</th><th>הסכם</th></tr></thead><tbody>' + r.professionals.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.contact || '') + '</td><td>' + (p.topics || []).map(function (t) { return esc(topicNames[t] || t); }).join(', ') + '</td><td>' + AGR[p.agreement_status] + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        '<div class="scroll"><table class="tbl"><thead><tr><th>שם</th><th>קשר</th><th>תחומים</th><th>הסכם</th></tr></thead><tbody>' + r.professionals.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.contact || '') + '</td><td>' + (p.topics || []).map(function (t) { return esc(topicNames[t] || t); }).join(', ') + '</td><td>' + agreementCell(p) + '</td></tr>'; }).join('') + '</tbody></table></div>';
       document.getElementById('pf').onsubmit = function (e) { e.preventDefault(); api('POST', '/professionals', { name: pn.value, contact: pc.value, topics: [].map.call(pt.selectedOptions, function (o) { return o.value; }), agreement_status: pa.value }).then(function () { toast('נוסף'); pros(); }).catch(fail); };
     }).catch(fail);
   }

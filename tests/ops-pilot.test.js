@@ -169,3 +169,15 @@ test('the requests list says which service and provider a request is assigned to
   await srv.pg.query("INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ('yosi@example.test', 'request.handoff', 'request', $1, '{}')", [String(id)]);
   list = (await adm('GET', '/requests')).body.requests; assert.equal(list.find((x) => x.id === id).handed_off, true); assert.equal(list.find((x) => x.id === other).handed_off, false);
 });
+
+test('the older providers list shows the agreement per service from the provider list instead of a status that nobody updates', async () => {
+  const fs = require('fs'), path = require('path');
+  let pid = (await adm('POST', '/professionals', { name: 'נותן להסכם', contact: 'x', topics: ['mortgage'] })).body.id;
+  const before = (await adm('GET', '/professionals')).body.professionals.find((x) => x.id === pid); assert.ok(before.agreements === null || before.agreements === undefined || before.agreements.total === undefined, 'no list of services yet: the older status stays');
+  const m002 = fs.readFileSync(path.join(__dirname, '..', 'db', 'migrations', '002-provider-catalog.sql'), 'utf8'); await srv.pg.exec(m002).catch(() => {});
+  const s1 = (await adm('POST', '/services', { name: 'שירות הסכם 1', topic: 'mortgage', description: 'x' })).body.id, s2 = (await adm('POST', '/services', { name: 'שירות הסכם 2', topic: 'mortgage', description: 'x' })).body.id, s3 = (await adm('POST', '/services', { name: 'שירות הסכם 3', topic: 'mortgage', description: 'x' })).body.id;
+  await srv.pg.query("INSERT INTO provider_services (professional_id, service_id, agreement_state) VALUES ($1,$2,'signed'), ($1,$3,'signed'), ($1,$4,'draft')", [pid, s1, s2, s3]);
+  const p = (await adm('GET', '/professionals')).body.professionals.find((x) => x.id === pid);
+  assert.deepEqual([p.agreements.total, p.agreements.signed, p.agreements.draft, p.agreements.live], [3, 2, 1, 0]);
+  assert.equal(p.agreement_status, 'none', 'the older single status is untouched (and stale)');
+});

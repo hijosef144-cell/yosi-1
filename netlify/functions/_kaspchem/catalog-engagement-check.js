@@ -36,4 +36,14 @@ async function shownPriceIds() {
   try { return new Set((await publicPrices()).map((r) => Number(r.id))); } catch (e) { return new Set(); }
 }
 
-module.exports = { engagementReady, publicPrices, shownPriceIds };
+// For the older "providers" tab: per provider, how many of its services are in each agreement state in the provider catalog (the older per-provider status there is not kept up to date).
+// Nothing (an empty map) where there is no catalog.
+async function agreementSummary() {
+  try {
+    if (!(await priceGuard.catalogTablesExist())) return new Map();
+    const rows = await db.query("SELECT professional_id, count(*)::int AS total, (count(*) FILTER (WHERE agreement_state = 'signed'))::int AS signed, (count(*) FILTER (WHERE agreement_state = 'draft'))::int AS draft, (count(*) FILTER (WHERE activation = 'active'))::int AS live FROM provider_services GROUP BY professional_id");
+    return new Map(rows.map((r) => [Number(r.professional_id), { total: r.total, signed: r.signed, draft: r.draft, live: r.live }]));
+  } catch (e) { return new Map(); }
+}
+
+module.exports = { engagementReady, publicPrices, shownPriceIds, agreementSummary };
