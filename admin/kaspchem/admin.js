@@ -273,6 +273,7 @@
   // the agreement of a provider: from the provider list (per service) when it exists, else the older single status
   function agreementCell(p) {
     var a = p.agreements; if (!a) return AGR[p.agreement_status];
+    if (a.total === 1) return a.signed ? 'חתום (שירות אחד)' : a.draft ? 'בטיוטה (שירות אחד)' : 'עדיין לא נדון (שירות אחד)';
     if (a.signed === a.total) return 'חתום בכל ' + a.total + ' השירותים';
     if (a.signed > 0) return 'חתום ב־' + a.signed + ' מתוך ' + a.total + ' שירותים' + (a.draft ? ', ' + a.draft + ' בטיוטה' : '');
     if (a.draft > 0) return 'בטיוטה ב־' + a.draft + ' מתוך ' + a.total + ' שירותים';
