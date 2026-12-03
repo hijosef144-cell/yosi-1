@@ -1,8 +1,8 @@
 const { test, expect } = require('@playwright/test');
 
-// Stage 2a: typed headline (sentence 3 stays off), the single short caveat on results, ring + coin jar around the question.
+// Stage 2a: typed headline (three fixed lines; the sentence with a number stays off), the single short caveat on results, ring + coin jar around the question.
 // Runs at 360 / 390 / 768 / 1440 (all projects). No data is sent anywhere; nothing here needs the database.
-const S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!'; // owner decision 8 of 10.11, word for word
+const S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!', S3 = 'למה לתת להם לקחת?'; // owner decision 8 of 10.11 and issue #19, word for word
 const pick = async (page, label) => {
   const prev = await page.locator('.q h1').first().textContent();
   await page.getByRole('radio', { name: label, exact: true }).first().click();
@@ -14,15 +14,16 @@ const nothingSticksOut = async (page) => expect(await page.evaluate(() => { cons
 const frac = (page) => page.locator('.kp-ring:visible').first().getAttribute('data-frac').then(Number);
 const coins = (page) => page.locator('.kp-jar:visible').first().getAttribute('data-coins').then(Number);
 
-test('headline: loops through line 1 and line 2 until the visitor acts, then rests on line 1; sentence 3 is not shown; the page does not move', async ({ page }) => {
+test('headline: loops through its three lines until the visitor acts, then rests on line 1; no sentence with a number; the page does not move', async ({ page }) => {
   await page.goto('/kaspchem');
   const h1 = page.locator('#h');
-  await expect(h1.locator('.sr')).toHaveText(S1 + ' ' + S2);                          // screen readers get both enabled sentences, once
+  await expect(h1.locator('.sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);               // screen readers get every enabled sentence, once
   await expect(h1.locator('.tw-vis')).toHaveAttribute('aria-hidden', 'true');           // the typed layer is decoration
   await expect(h1.locator('.tw-cur')).toHaveText('_');
   await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(400); // fonts settled: the reserved height is final
   const h0 = (await h1.boundingBox()).height;
   await expect(h1.locator('.tw-t')).toHaveText(S2, { timeout: 12000 });               // line 2 is typed...
+  await expect(h1.locator('.tw-t')).toHaveText(S3, { timeout: 12000 });               // ...then line 3...
   await expect(h1.locator('.tw-t')).toHaveText(S1, { timeout: 12000 });               // ...and the loop comes back to line 1 (no end of its own)
   await expect(h1).not.toHaveClass(/tw-done/);
   await page.keyboard.press('Shift');                                                   // any action of the visitor stops it
@@ -41,7 +42,7 @@ test('headline: loops through line 1 and line 2 until the visitor acts, then res
   await noHScroll(page);
 });
 
-test('headline: it passes through sentence 2 while typing', async ({ page }) => {
+test('headline: it passes through sentences 2 and 3 while typing', async ({ page }) => {
   // Record every text the typed layer ever shows (a poll can miss the ~1 s hold on a loaded machine). The animation deliberately jumps to its resting
   // sentence when the tab is hidden (see headline.js), which a headless browser under load can briefly report; that case is noted, not counted as a failure.
   await page.addInitScript(() => {
@@ -51,11 +52,11 @@ test('headline: it passes through sentence 2 while typing', async ({ page }) => 
       .observe(document, { subtree: true, childList: true, characterData: true });
   });
   await page.goto('/kaspchem');
-  // the loop has no end of its own (owner decision 8): wait until line 2 was typed in full and the loop came back to line 1
-  await page.waitForFunction((a) => { const s = window.__seen || [], i = s.indexOf(a[1]); return window.__hidden || (i > -1 && s.lastIndexOf(a[0]) > i); }, [S1, S2], { timeout: 20000 });
+  // the loop has no end of its own (owner decision 8): wait until lines 2 and 3 were typed in full and the loop came back to line 1
+  await page.waitForFunction((a) => { const s = window.__seen || [], i = s.indexOf(a[2]); return window.__hidden || (i > -1 && s.lastIndexOf(a[0]) > i); }, [S1, S2, S3], { timeout: 30000 });
   const r = await page.evaluate(() => ({ seen: window.__seen, hidden: window.__hidden }));
   if (r.hidden) { test.info().annotations.push({ type: 'note', description: 'tab reported hidden: animation skipped by design' }); return; }
-  expect(r.seen).toContain(S2);
+  expect(r.seen).toContain(S2); expect(r.seen.indexOf(S3)).toBeGreaterThan(r.seen.indexOf(S2));
   expect(r.seen.indexOf(S1)).toBeGreaterThan(-1); expect(r.seen.indexOf(S1)).toBeLessThan(r.seen.indexOf(S2));  // sentence 1 first, then sentence 2
 });
 
@@ -67,24 +68,25 @@ test('headline: any interaction stops the animation and shows the resting senten
   await expect(page.locator('#h .tw-t')).toHaveText(S1);
 });
 
-test('headline: with reduced motion nothing is animated and both sentences are simply shown', async ({ browser }, ti) => {
+test('headline: with reduced motion nothing is animated and all three sentences are simply shown', async ({ browser }, ti) => {
   const ctx = await browser.newContext({ baseURL: ti.project.use.baseURL, viewport: ti.project.use.viewport, reducedMotion: 'reduce', locale: 'he-IL' });
   const page = await ctx.newPage();
   await page.goto('/kaspchem');
   await expect(page.locator('#h')).toHaveClass(/tw-static/);
-  await expect(page.locator('#h .tw-line')).toHaveText([S1, S2]);
+  await expect(page.locator('#h .tw-line')).toHaveText([S1, S2, S3]);
   await expect(page.locator('#h .tw-cur')).toHaveCount(0);
   await noHScroll(page);
   await ctx.close();
 });
 
-test('headline: sentence 3 is wired but off; it needs a real integer, with the right singular form', async ({ page }) => {
+test('headline: the sentence with a number is wired but off; it needs a real integer, with the right singular form', async ({ page }) => {
   await page.goto('/kaspchem');
-  const r = await page.evaluate(() => { const H = window.KaspHeadline; return { one: H.thirdSentence(1), many: H.thirdSentence(12), zero: H.thirdSentence(0), frac: H.thirdSentence(1.5), nan: H.thirdSentence(NaN), str: H.thirdSentence('6'), late: H.setThird(5) }; });
+  const r = await page.evaluate(() => { const H = window.KaspHeadline; return { one: H.thirdSentence(1), many: H.thirdSentence(12), zero: H.thirdSentence(0), frac: H.thirdSentence(1.5), nan: H.thirdSentence(NaN), str: H.thirdSentence('6') }; });
   expect(r.many).toBe('ברגע זה יש 12 אנשים שנעזרים בנו וחוסכים ומרוויחים');
   expect(r.one).toBe('ברגע זה יש אדם אחד שנעזר בנו וחוסך ומרוויח');
   expect([r.zero, r.frac, r.nan, r.str]).toEqual([null, null, null, null]);
-  await page.waitForTimeout(800);
+  // wait for the animation itself, not for a fixed time: an unasserted setThird(5) right after the load used to arrive before it and switch sentence 3 on (failed on main as well)
+  await page.waitForFunction(() => { const t = document.querySelector('#h .tw-t'); return !!t && t.textContent.length > 0; });
   expect(await page.evaluate(() => window.KaspHeadline.setThird(5))).toBe(false);       // too late once the animation has started
   expect(await page.evaluate(() => document.body.innerText)).not.toContain('ברגע זה');
 });

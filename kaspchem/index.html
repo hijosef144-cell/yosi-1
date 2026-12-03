@@ -17,6 +17,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e3b04b'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2308262b' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/kaspchem/assets/fonts.css">
 <link rel="stylesheet" href="/kaspchem/assets/kaspchem.css">
+<script src="/kaspchem/assets/site-tools.js" data-totop></script>
 <script src="/kaspchem/assets/impact-hint.js"></script>
 <script>try{if(localStorage.getItem('kasp:dp')==='1')document.documentElement.classList.add('dp-expect')}catch(e){}</script>
 <script src="/kaspchem/assets/impact.js" defer></script>
@@ -32,7 +33,7 @@
     <nav aria-label="ניווט ראשי">
       <a href="#how">איך זה עובד</a>
       <a href="#about">מי אנחנו</a>
-      <a class="parent" href="https://matzpenkalkali.com/">מצפן כלכלי</a>
+      <a class="parent" href="https://matzpenkalkali.com/" target="_blank" rel="noopener noreferrer">מצפן כלכלי<span class="sr"> (נפתח בלשונית חדשה)</span></a>
     </nav>
   </div>
 </header>
@@ -43,6 +44,7 @@
       <h1 id="h">אתה זורק כסף לפח...</h1>
       <script src="/kaspchem/assets/headline.js"></script>
       <!-- stage 4: the featured quick-check tile. NOT one of the ten .tile cubes (own class, outside #tiles), so the ring of light and the tile tests are unaffected. -->
+      <p class="qk-lead">רוצים עזרה מהירה ויעילה? מלאו שאלון חכם ודיסקרטי. נבדוק אילו זכויות וכספים כדאי לכם לברר<span class="when-open">, ונוכל לחבר אתכם לנותני שירות רלוונטיים — לבחירתכם ובכפוף להסכמתכם</span>.</p>
       <div class="dp-feat" id="dp-feat">
       <a class="qk-tile" href="/kaspchem/check/quick">
         <span class="qk-face"><svg class="ico" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M24 4v40"/><path d="M16 44h16"/><path d="M24 9h14l4 5.5-4 5.5H24"/><path class="a" d="M24 25H10l-4 5.5 4 5.5h14"/></svg></span>
@@ -78,11 +80,11 @@
 
   <section class="section" id="how" aria-labelledby="how-h">
     <div class="wrap">
-      <h2 id="how-h">שלושה צעדים, בלי התחייבות</h2>
+      <h2 id="how-h">מה כספכם עושה? זה מסובך? ממש לא!</h2>
       <ol class="steps">
-        <li><b>עונים על כמה שאלות</b><span>שאלה אחת בכל מסך, עם כפתורים גדולים. אפשר לחזור ולתקן.</span></li>
-        <li><b>רואים מה כדאי לבדוק</b><span>התוצאה מוצגת מיד, כולל ההסבר לכל נושא. לא מבקשים פרטים אישיים.</span></li>
-        <li><b>פועלים בעצמכם</b><span>לכל נושא יש את הצעד הבא וקישור לאתר הרשמי, שבו אפשר לבדוק או להגיש בקשה.</span></li>
+        <li><b>בוחרים מאיפה להתחיל</b><span>בוחרים תחום מהרשימה, או את <a href="/kaspchem/check/quick">השאלון המהיר שלנו</a>.</span></li>
+        <li><b>עונים על שאלות ממוקדות</b><span>מקבלים איתור ראשוני בלבד של נושאים שכדאי לבדוק. זו אינה זכאות מאומתת.</span></li>
+        <li><b>מחליטים איך להמשיך</b><span>פועלים בעצמכם בעזרת ההסברים והקישורים לאתרים הרשמיים, או בוחרים בבעל מקצוע מתאים בתשלום, כשיוצע, שמחירו מוצג מראש ורק בהסכמתכם.</span></li>
       </ol>
     </div>
   </section>
@@ -90,7 +92,7 @@
   <!-- the counter sits after the three steps: when its data arrives it only pushes content that is below the fold -->
   <section class="imp imp-off on-dark" id="impact" aria-labelledby="imp-h">
     <div class="wrap">
-      <h2 id="imp-h">מה כבר קרה בפועל</h2>
+      <h2 id="imp-h">שנגלה לכם כמה עזרנו עד היום?...</h2>
       <p class="imp-sub">נתונים מצטברים של הפעילות שלנו עד היום.</p>
       <div class="imp-grid">
         <p class="imp-fam" id="imp-fam" hidden><span class="imp-num imp-stack"><span class="imp-v" aria-hidden="true"></span><span class="imp-fin"></span></span> <span class="imp-cap"></span></p>
@@ -101,12 +103,22 @@
     </div>
   </section>
 
+  <section class="section providers" id="providers" aria-labelledby="prov-h">
+    <div class="wrap">
+      <h2 id="prov-h">מי נותני השירות שלנו ואיך נבחרו?</h2>
+      <div class="disclosure">
+        <p>בעלי מקצוע בעלי ניסיון בתחומם. הבחירה בהם היא לפי התאמה ואיכות, ולא לפי המחיר הזול ביותר.</p>
+        <p>נותני השירות עצמאיים, והם האחראים לשירות שהם נותנים. לפני כל התחייבות יוצגו לכם המחיר והתנאים, וההחלטה שלכם.</p>
+      </div>
+    </div>
+  </section>
+
   <div class="wrap duo">
   <section class="section" id="about" aria-labelledby="about-h">
     <div>
       <h2 id="about-h">מי עומד מאחורי כספכם</h2>
       <div class="disclosure">
-        <p><strong>כספכם הוא ארגון חסד</strong> שמסייע לאתר הזדמנויות כלכליות. הוא פועל בשיתוף <a href="https://matzpenkalkali.com/">מצפן כלכלי</a>, הגוף המקצועי שמלווה אותו.</p>
+        <p><strong>כספכם הוא ארגון חסד</strong> שמסייע לאתר הזדמנויות כלכליות. הוא פועל בשיתוף <a href="https://matzpenkalkali.com/" target="_blank" rel="noopener noreferrer">מצפן כלכלי<span class="sr"> (נפתח בלשונית חדשה)</span></a>, הגוף המקצועי שמלווה אותו.</p>
         <p id="org-details" hidden></p>
         <p><strong>הבדיקה הראשונית חינמית.</strong> שירותי המשך עשויים להיות בתשלום, בהתאם למחיר ולתנאים שיוצגו לכם לפני כל התחייבות.</p>
         <p>הבדיקה מבוססת על כללים פשוטים ושקופים, ומציינת נושאים שכדאי לבדוק בלבד. היא אינה ייעוץ פיננסי, פנסיוני, ביטוחי, משפטי או מיסויי, ואינה מבטיחה זכאות, החזר או חיסכון.</p>
@@ -116,11 +128,16 @@
 
   <section class="section faq" aria-labelledby="faq-h">
     <div>
-      <h2 id="faq-h">שאלות נפוצות</h2>
-      <details><summary>האם זה עולה כסף?</summary><p>הבדיקה הראשונית חינמית. שירותי המשך עשויים להיות בתשלום, ואם יוצע לכם כזה, המחיר והתנאים יוצגו לכם מראש, לפני כל התחייבות.</p></details>
-      <details><summary>האם האתר מבקש פרטים אישיים?</summary><p>לא. האתר אינו מבקש שם, טלפון או כתובת דוא״ל, והתוצאה מוצגת במלואה.</p></details>
-      <details><summary>האם הבדיקה מבטיחה שיש לי כסף אבוד?</summary><p>לא. הבדיקה מצביעה על נושאים שכדאי לבדוק, על סמך התשובות שלכם. רק בירור מול הגוף הרלוונטי יכול לקבוע אם קיימת זכות או יתרה.</p></details>
-      <details><summary>מה קורה עם התשובות שלי?</summary><p>התשובות נשמרות בדפדפן שלכם בלבד, כדי שאפשר יהיה להמשיך את הבדיקה, ואינן נשלחות אלינו. פרטים בקריאה מלאה ב<a href="/kaspchem/privacy.html">מדיניות הפרטיות</a>.</p></details>
+      <h2 id="faq-h">יש לך שאלה?</h2>
+      <details><summary>האם זה עולה כסף?</summary><p>אנחנו קודם כול בודקים. לאחר מכן תוכלו לפעול בעצמכם, או לבחור בשירות מקצועי בתשלום. אם יוצע שירות בתשלום, המחיר והתנאים יוצגו מראש, לפני כל התחייבות.</p></details>
+      <details><summary>האם כספכם מבקש פרטים אישיים?</summary>
+        <p class="when-open">זה בידיים שלכם. תוכלו לבצע את הבדיקה בלי למסור פרטי קשר; בסיום תוכלו לבחור אם להשאיר פרטים לצורך טיפול או פנייה לנותן שירות. אם תבחרו להשאיר פרטים, גם תשובות השאלון באותו תחום והתוצאה נשמרות עם הפנייה. פרטים ב<a href="/kaspchem/privacy.html">מדיניות הפרטיות</a>.</p>
+        <p class="when-closed">זה בידיים שלכם. אפשר לבצע את הבדיקה בלי למסור פרטי קשר. התשובות נשמרות בדפדפן שלכם בלבד, כדי שאפשר יהיה להמשיך את הבדיקה, ואינן נשלחות אלינו. פרטים ב<a href="/kaspchem/privacy.html">מדיניות הפרטיות</a>.</p>
+      </details>
+      <details><summary>אפשר לדבר עם מישהו אנושי, בטלפון או במייל?</summary>
+        <p class="when-open">כן, אפשר להשאיר פנייה כאן, ונחזור אליכם בסייעתא דשמיא בהקדם האפשרי.</p>
+        <p class="when-closed">כרגע עדיין אי אפשר להשאיר כאן פנייה. בינתיים אפשר לעשות את הבדיקה ולפעול לפי ההסברים והקישורים לאתרים הרשמיים.</p>
+      </details>
     </div>
   </section>
   </div>
@@ -132,7 +149,7 @@
       <a href="/kaspchem/privacy.html">מדיניות פרטיות</a>
       <a href="/kaspchem/terms.html">תנאי שימוש</a>
       <a href="/accessibility.html">הצהרת נגישות</a>
-      <a href="https://matzpenkalkali.com/">מצפן כלכלי</a>
+      <a href="https://matzpenkalkali.com/" target="_blank" rel="noopener noreferrer">מצפן כלכלי<span class="sr"> (נפתח בלשונית חדשה)</span></a>
     </div>
     <p>כספכם הוא ארגון חסד הפועל בשיתוף מצפן כלכלי, הגוף המקצועי. התוכן באתר כללי ואינו מהווה ייעוץ.</p>
     <p id="org-details-foot" hidden></p>
