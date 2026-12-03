@@ -6,6 +6,7 @@ const content = require('./_kaspchem/content');
 const db = require('./_kaspchem/db');
 const { opsAlert } = require('./_kaspchem/ops-alert');
 const referral = require('./_kaspchem/referral');   // 3.12: the automatic referral of the request to the provider of the chosen service (see referral.js)
+const referralGuard = require('./_kaspchem/referral-guard');   // 3.12 hardening (audit F2): the same family asking for the same service again within 24 hours gets the existing request, not a second one
 const engine = require('../../kaspchem/assets/engine.js');
 
 const CONSENT_VERSION = 'consent-2026-12-v2'; // bump whenever the on-screen consent wording changes (v2: one consent for handling the request, no marketing box; e-mail required)
@@ -84,6 +85,7 @@ exports.handler = async (event) => {
     await db.query("DELETE FROM rate_limits WHERE hit_at < now() - interval '1 day'");
 
     const rows = await db.query(
+      offer ? referralGuard.REQUEST_SQL :   // with a chosen service: the same statement plus the duplicate guard (referral-guard.js); a request without one runs the statement below, exactly as before
       `WITH a AS (
          INSERT INTO applicants (name, phone, email) VALUES ($1, $2, NULLIF($3, ''))
          ON CONFLICT (phone) DO UPDATE SET email = COALESCE(applicants.email, EXCLUDED.email)
@@ -99,6 +101,9 @@ exports.handler = async (event) => {
        SELECT id, applicant_id FROM r`,
       [name, phone, email, topic.id, topic.questionnaireId, deep ? deep.versionLabel : topic.versionLabel, JSON.stringify(answers), outcome,
         JSON.stringify(findingIds), false, CONSENT_VERSION, hash, offer ? offer.service_id : null, offer ? offer.professional_id : null]); // no marketing consent is asked or recorded (decision 2); the column stays false
+
+    // F2: the guard created nothing because this family already asked for this service in the last 24 hours: answer with the existing request. No alert, no referral, no second message.
+    if (offer && rows[0].id == null) return json(200, await referralGuard.duplicateAnswer(rows[0].applicant_id, offer));
 
     // Every successfully received lead alerts everyone in KASPCHEM_NOTIFY_EMAILS. Only a request number and the field of the check: no name, phone, e-mail or answers.
     await opsAlert('התקבלה פנייה חדשה', 'התקבלה פנייה חדשה בתחום "' + topic.name + '" (מספר פנייה ' + rows[0].id + '). הפרטים זמינים בדשבורד בלבד.');

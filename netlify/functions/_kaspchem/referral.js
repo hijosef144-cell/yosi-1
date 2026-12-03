@@ -9,8 +9,9 @@
 //   4. the send       claimed ("sending", attempts + 1) by one atomic update, mailed through provider-mailer.send (live only in production, a sink everywhere else, blocked otherwise), then finished:
 //                     sent / sunk (delivered only to a test mailbox) / failed / held (not attempted: mail blocked or stopped). A failed referral can be retried from the administration, at most 3 attempts.
 // The ledger lives in the settings table (key private.referral.*): it needs no new table and no new permission, its primary key gives the atomic claim, and it holds NO personal details of the
-// family (those stay in applicants and treatment_requests): only ids, the consent record, the field names passed on, the provider's address at that moment, and the state.
+// family (those stay in applicants and treatment_requests): only ids, the consent record, the field names passed on, the provider's address at that moment, a salted fingerprint of the contact details that were confirmed (never the details), and the state.
 // Nothing here creates a mail transport: it sends only through provider-mailer.send, which alone decides live / sink / blocked.
+const crypto = require('crypto');
 const db = require('./db');
 const mailer = require('./provider-mailer');
 const engagement = require('./catalog-engagement-check');
@@ -174,6 +175,7 @@ async function refer(p) {
   const v = { v: 1, request_id: Number(rid), applicant_id: Number(applicantId), service_id: offer.service_id, service_name: offer.service_name, pricing_id: offer.pricing_id, price: offer.price, price_label: offer.label,
     professional_id: offer.professional_id, provider_name: offer.provider_name, recipient: offer.provider_email, consent_version: CONSENT_VERSION, consent_at: new Date().toISOString(), consent_ip_hash: ipHash || null,
     fields_sent: FIELDS_SENT, finding_ids: findingIds || [], status: 'pending', attempts: 0, last_error: null, last_attempt_at: null, sent_at: null, mail_mode: null, message_id: null, created_at: new Date().toISOString() };
+  v.contact_hash = contactHash(applicant);   // F3: a fingerprint of the tuple the first message carries (see contactCheck); no name, phone or e-mail in the ledger
   let row;
   try {
     const created = await create(v);
@@ -222,6 +224,15 @@ async function setSwitch(enabled, actor) {
 // the provider's CURRENT address (never to an old one that the ledger remembers) and only when that address is valid. When any of this fails nothing is claimed and nothing is sent: the referral is held with the reason.
 const OFFER_REASONS = { offer_unavailable: 'השירות או המחיר כבר אינם מוצעים, או שההתקשרות אינה פעילה', offer_ambiguous: 'למחיר מקושר יותר מנותן שירות פעיל אחד', provider_changed: 'נותן השירות או ההתקשרות השתנו מאז שהמשפחה אישרה',
   service_changed: 'השירות או המחיר המקושר השתנו מאז שהמשפחה אישרה', price_changed: 'המחיר השתנה מאז שהמשפחה אישרה', topic_changed: 'תחום השירות השתנה', bad_recipient: 'אין לנותן השירות כתובת דוא״ל תקינה' };
+// F3 (audit 3.12): the applicant row keeps the FIRST details of a phone number (ON CONFLICT (phone) in kaspchem-lead.js), so a retry that rebuilt the message from that row could send one person's name and
+// e-mail (and make it the Reply-To) for another person's request. The ledger therefore keeps a fingerprint of the exact contact tuple the family typed and confirmed for THIS request: a salted hash (the
+// salt and the method of the IP hash in kaspchem-lead.js, plus a label so the two can never be mixed), never the details. A retry hashes the applicant row the same way and sends only when it is the same
+// tuple. Name and e-mail are compared as the intake stores them (whitespace collapsed, e-mail lower-case); the phone as digits. Anything else holds the referral (no attempt used) for manual handling.
+// A ledger row that has no fingerprint (written before this check existed) cannot be verified, so it is held as well: the pilot has no such rows, and sending to an unverified person is the worse error.
+const normText = (s) => String(s == null ? '' : s).normalize('NFC').replace(/\s+/g, ' ').trim();
+const contactHash = (a) => crypto.createHash('sha256').update((process.env.KASPCHEM_HASH_SALT || 'dev-salt') + '|contact|' + JSON.stringify([normText(a.name), String(a.phone == null ? '' : a.phone).replace(/\D/g, ''), normText(a.email).toLowerCase()])).digest('hex').slice(0, 32);
+const CONTACT_REASONS = { contact_changed: 'פרטי הפונה ברשומה (שם או דוא״ל) שונים מהפרטים שהפונה אישר להעברה בפנייה הזו. נדרש טיפול ידני', contact_unverified: 'אי אפשר לאמת שפרטי הפונה ברשומה הם אלה שאושרו להעברה (להפניה אין טביעת אצבע של הפרטים). נדרש טיפול ידני' };
+const contactCheck = (v, applicant) => (!v.contact_hash ? 'contact_unverified' : v.contact_hash === contactHash(applicant) ? null : 'contact_changed');
 async function stillOffered(v, requestTopic) {
   const r = await engagement.offeredService(v.pricing_id);
   if (r.ambiguous) return { ok: false, reason: 'offer_ambiguous' };
@@ -244,6 +255,13 @@ async function retry(rid, sid, actor, event, opts) {
   const [r] = await db.query('SELECT r.id, r.topic, r.findings, a.name, a.phone, a.email FROM treatment_requests r JOIN applicants a ON a.id = r.applicant_id WHERE r.id = $1', [rid]);
   if (!r) throw new HttpError(404, 'not_found');
   if (v.status === 'sending' && !allowStale) { await audit('referral.retry_ignored', rid, { service_id: sid, by: actor, reason: 'attempt_in_progress' }); return view(v, new Date().toISOString()); }   // an attempt is running: it is left alone
+  const applicant = { name: r.name, phone: r.phone, email: r.email || '' };   // exactly this object is checked below and, if it passes, is what the message is built from
+  const contactIssue = contactCheck(v, applicant);
+  if (contactIssue) {   // F3: not the details the family confirmed for this request: held (no attempt used), nothing sent, the administrators are told why
+    await finish(rid, sid, { status: 'held', last_error: contactIssue }, v.status);
+    await audit('referral.retry_refused', rid, { service_id: sid, professional_id: v.professional_id, reason: contactIssue, by: actor });
+    throw new HttpError(409, contactIssue, 'ההפניה לא נשלחה: ' + CONTACT_REASONS[contactIssue] + '.');
+  }
   const check = await stillOffered(v, r.topic);
   if (!check.ok) {
     await finish(rid, sid, { status: 'held', last_error: 'offer_changed:' + check.reason }, v.status);
@@ -258,8 +276,8 @@ async function retry(rid, sid, actor, event, opts) {
   const topic = await require('./content').loadTopic(r.topic);
   const titles = topic ? titlesOf(topic, r.findings) : [];
   await audit('referral.retry', rid, { service_id: sid, by: actor });
-  const out = await attempt(Object.assign({}, v, { recipient: check.recipient }), { name: r.name, phone: r.phone, email: r.email || '' }, titles, ctx, { allowStale });
+  const out = await attempt(Object.assign({}, v, { recipient: check.recipient }), applicant, titles, ctx, { allowStale });
   return view(out || v, new Date().toISOString());
 }
 
-module.exports = { precheck, refer, mailContext, hostOf, list, forRequest, forApplicant, counts, setSwitch, retry, summary, titlesOf, buildMessage, keyOf, CONSENT_VERSION, SWITCH_KEY, PREFIX, MAX_ATTEMPTS, FIELDS_SENT };
+module.exports = { precheck, refer, mailContext, hostOf, list, forRequest, forApplicant, counts, setSwitch, retry, summary, titlesOf, buildMessage, keyOf, contactHash, CONSENT_VERSION, SWITCH_KEY, PREFIX, MAX_ATTEMPTS, FIELDS_SENT };
