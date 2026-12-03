@@ -48,6 +48,7 @@ async function readEnv() {
 async function mailContext(event) { const e = await readEnv(); return { host: hostOf(event), dbEnv: e.dbEnv, switchOpen: e.switchOpen }; }
 
 // 1. Before anything is stored. Throws HttpError (nothing was written) or returns { offer, ctx }.
+const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/;
 async function precheck(event, pricingId, topic) {
   const ctx = await mailContext(event);
   const unavailable = () => new HttpError(409, 'offer_unavailable', 'השירות הזה כרגע אינו זמין. אפשר לנסות שוב מאוחר יותר.');
@@ -58,7 +59,7 @@ async function precheck(event, pricingId, topic) {
   if (!r.offer) throw unavailable();
   const o = r.offer;
   if (!topic || o.topic !== topic.id) throw new HttpError(400, 'bad_service', 'השירות שנבחר אינו שייך לבדיקה הזו.');
-  if (!o.provider_email || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/.test(o.provider_email)) { await opsAlert('לנותן שירות פעיל אין כתובת דוא״ל תקינה', 'בחירת שירות נדחתה כי לנותן השירות של "' + o.service_name + '" אין כתובת דוא״ל תקינה בפרופיל.'); throw unavailable(); }
+  if (!o.provider_email || !EMAIL_RE.test(o.provider_email)) { await opsAlert('לנותן שירות פעיל אין כתובת דוא״ל תקינה', 'בחירת שירות נדחתה כי לנותן השירות של "' + o.service_name + '" אין כתובת דוא״ל תקינה בפרופיל.'); throw unavailable(); }
   return { offer: o, ctx };
 }
 
@@ -143,6 +144,11 @@ async function attempt(v, applicant, titles, ctx, opts) {
   }
   const claimed = await claim(rid, sid, o.allowStale);
   if (!claimed) return await read(rid, sid);   // someone else holds it, it was already sent, or no attempts remain
+  if ((await readEnv()).switchOpen !== true) {   // the stop was pressed after the decision above and before the message is built: the attempt is given back, nothing is sent
+    const stopped = await finish(rid, sid, { status: 'held', last_error: 'mail_blocked:stop_switch_closed', attempts: Math.max(0, Number(claimed.attempts) - 1) });
+    await audit('referral.held', rid, { service_id: sid, professional_id: claimed.professional_id, reason: 'stop_switch_closed' });
+    return stopped || Object.assign({}, claimed, { status: 'held', last_error: 'mail_blocked:stop_switch_closed' });
+  }
   const msg = buildMessage(claimed, applicant, titles);
   try {
     const r = await mailer.send({ to: claimed.recipient, replyTo: applicant.email, subject: msg.subject, text: msg.text, html: msg.html, headers: { 'X-Kaspchem-Referral': String(rid) + '-' + String(sid) } }, ctx);
@@ -211,18 +217,48 @@ async function setSwitch(enabled, actor) {
   await db.query("INSERT INTO settings (key, value, updated_by) VALUES ($1, $2::jsonb, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()", [SWITCH_KEY, JSON.stringify(enabled === true), actor]);
   await db.query("INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ($1, 'referral.switch', 'setting', $2, $3::jsonb)", [actor, SWITCH_KEY, JSON.stringify({ enabled: enabled === true })]);
 }
-// A retry from the administration: the person asked for it, the family's consent is the one recorded in the row. Reads the family's details once more for the message.
+// A retry from the administration is a NEW decision to send, so what made the first send lawful is checked again now, against the catalog as it is today: the stop switch is open, the service and the price are
+// still offered (approved, public, cleared) on the same engagement, the SAME provider is still the one active provider, the price is the one the family saw, and the request still belongs to the topic. The message goes to
+// the provider's CURRENT address (never to an old one that the ledger remembers) and only when that address is valid. When any of this fails nothing is claimed and nothing is sent: the referral is held with the reason.
+const OFFER_REASONS = { offer_unavailable: 'השירות או המחיר כבר אינם מוצעים, או שההתקשרות אינה פעילה', offer_ambiguous: 'למחיר מקושר יותר מנותן שירות פעיל אחד', provider_changed: 'נותן השירות או ההתקשרות השתנו מאז שהמשפחה אישרה',
+  service_changed: 'השירות או המחיר המקושר השתנו מאז שהמשפחה אישרה', price_changed: 'המחיר השתנה מאז שהמשפחה אישרה', topic_changed: 'תחום השירות השתנה', bad_recipient: 'אין לנותן השירות כתובת דוא״ל תקינה' };
+async function stillOffered(v, requestTopic) {
+  const r = await engagement.offeredService(v.pricing_id);
+  if (r.ambiguous) return { ok: false, reason: 'offer_ambiguous' };
+  if (!r.offer) return { ok: false, reason: 'offer_unavailable' };
+  const o = r.offer;
+  if (Number(o.professional_id) !== Number(v.professional_id)) return { ok: false, reason: 'provider_changed' };
+  if (Number(o.service_id) !== Number(v.service_id) || Number(o.pricing_id) !== Number(v.pricing_id)) return { ok: false, reason: 'service_changed' };
+  if ((o.price == null ? null : Number(o.price)) !== (v.price == null ? null : Number(v.price))) return { ok: false, reason: 'price_changed' };
+  if (!requestTopic || o.topic !== requestTopic) return { ok: false, reason: 'topic_changed' };
+  if (!o.provider_email || !EMAIL_RE.test(o.provider_email)) return { ok: false, reason: 'bad_recipient' };
+  return { ok: true, recipient: o.provider_email };
+}
 async function retry(rid, sid, actor, event, opts) {
+  const allowStale = !!(opts && opts.allowStale);
   const v = await read(rid, sid); if (!v) throw new HttpError(404, 'not_found');
   if (v.status === 'sent' || v.status === 'sunk') throw new HttpError(409, 'already_sent', 'ההפניה כבר נשלחה. שליחה נוספת אינה מתבצעת.');
   if (Number(v.attempts) >= MAX_ATTEMPTS) throw new HttpError(409, 'attempts_exhausted', 'הגיעו למספר הניסיונות המרבי (' + MAX_ATTEMPTS + '). יש לטפל ידנית.');
   const ctx = await mailContext(event);
+  if (!ctx.switchOpen) throw new HttpError(409, 'stopped', 'השליחה האוטומטית עצורה. יש להפעיל אותה מחדש לפני ניסיון נוסף.');
   const [r] = await db.query('SELECT r.id, r.topic, r.findings, a.name, a.phone, a.email FROM treatment_requests r JOIN applicants a ON a.id = r.applicant_id WHERE r.id = $1', [rid]);
   if (!r) throw new HttpError(404, 'not_found');
-  const content = require('./content'); const topic = await content.loadTopic(r.topic);
+  if (v.status === 'sending' && !allowStale) { await audit('referral.retry_ignored', rid, { service_id: sid, by: actor, reason: 'attempt_in_progress' }); return view(v, new Date().toISOString()); }   // an attempt is running: it is left alone
+  const check = await stillOffered(v, r.topic);
+  if (!check.ok) {
+    await finish(rid, sid, { status: 'held', last_error: 'offer_changed:' + check.reason }, v.status);
+    await audit('referral.retry_refused', rid, { service_id: sid, professional_id: v.professional_id, reason: check.reason, by: actor });
+    throw new HttpError(409, 'offer_changed', 'ההפניה לא נשלחה: ' + OFFER_REASONS[check.reason] + '.');
+  }
+  if (check.recipient !== v.recipient) {   // the same provider with a new address: the message goes to the current one, and the ledger says so (no address in the journal)
+    const upd = await finish(rid, sid, { recipient: check.recipient }, v.status);
+    if (!upd) throw new HttpError(409, 'changed_meanwhile', 'מצב ההפניה השתנה בינתיים. נא לרענן.');
+    await audit('referral.recipient_updated', rid, { service_id: sid, professional_id: v.professional_id, by: actor });
+  }
+  const topic = await require('./content').loadTopic(r.topic);
   const titles = topic ? titlesOf(topic, r.findings) : [];
   await audit('referral.retry', rid, { service_id: sid, by: actor });
-  const out = await attempt(v, { name: r.name, phone: r.phone, email: r.email || '' }, titles, ctx, { allowStale: !!(opts && opts.allowStale) });
+  const out = await attempt(Object.assign({}, v, { recipient: check.recipient }), { name: r.name, phone: r.phone, email: r.email || '' }, titles, ctx, { allowStale });
   return view(out || v, new Date().toISOString());
 }
 

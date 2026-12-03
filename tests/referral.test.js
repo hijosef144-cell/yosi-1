@@ -320,3 +320,112 @@ test('RIGHT OF ACCESS: the applicant export lists the referrals (provider, servi
   });
   await w.pg.close();
 });
+
+// ---- RETRY SAFETY (owner's review of PR #15): a retry is a new decision to send, so the catalog is checked again NOW and the stop is honoured; nothing goes to an address the ledger merely remembers ------------------
+const LIVE = { KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x' };
+const EV = { headers: { host: 'kaspchem.com' } };
+const NEW_ADDRESS = 'new-address@example.test';
+// a referral whose two automatic attempts failed (the SMTP was down), on the production host and database with every live condition met
+async function failedReferral() { mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw new Error('down'); } })); const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'failed'); return j; }
+function counting() { const sent = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { sent.push(m); return { messageId: '<m>' }; } })); return sent; }
+const refused = (reason) => (e) => e.status === 409 && e.code === 'offer_changed' && e.userMessage.startsWith('ההפניה לא נשלחה');
+async function ledgerRow(w) { return (await ledger(w))[0].v; }
+
+test('RETRY SAFETY: the engagement is no longer active, or the price is no longer approved: refused, held with the reason, nothing sent, no attempt used', async () => {
+  for (const [name, change, reason] of [
+    ['engagement paused', "UPDATE provider_services SET activation = 'paused' WHERE professional_id = 21 AND service_id = 11", 'offer_unavailable'],
+    ['price no longer public', "UPDATE pricing SET public = false WHERE id = 7", 'offer_unavailable'],
+    ['provider archived', "UPDATE provider_profiles SET archived_at = now() WHERE professional_id = 21", 'offer_unavailable'],
+    ['provider paused for a while', "UPDATE provider_profiles SET paused_until = now() + interval '3 days' WHERE professional_id = 21", 'offer_unavailable']]) {
+    const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+    await withEnv(LIVE, async () => {
+      const j = await failedReferral(); const before = await ledgerRow(w); assert.equal(before.attempts, 2);
+      await w.owner(change); const sent = counting();
+      await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), refused(reason), name);
+      const row = await ledgerRow(w); assert.deepEqual([row.status, row.last_error, row.attempts], ['held', 'offer_changed:' + reason, 2], name + ': held, the reason recorded, no attempt used');
+      assert.equal(sent.length, 0, name + ': nothing was sent');
+      assert.equal((await w.audits("action = 'referral.retry_refused'")).length, 1, 'the refusal is in the journal'); assert.equal((await w.audits("action = 'referral.retry'")).length, 0, 'no retry was recorded as done');
+    });
+    await w.pg.close();
+  }
+});
+
+test('RETRY SAFETY: another provider is now the active one on the same price, or the price changed after the family agreed: refused, and neither the old nor the new address receives anything', async () => {
+  // the provider changed
+  let w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    const j = await failedReferral(); const sent = counting();
+    await w.owner("UPDATE provider_services SET activation = 'paused' WHERE professional_id = 21 AND service_id = 11");
+    await w.owner("INSERT INTO professionals (id, name, topics) VALUES (22, 'ספק אחר', '{}') ON CONFLICT (id) DO NOTHING");
+    await w.owner("INSERT INTO provider_profiles (professional_id, contact_email) VALUES (22, 'other@example.test') ON CONFLICT (professional_id) DO NOTHING");
+    await w.owner("INSERT INTO provider_services (professional_id, service_id, activation, contact_state, agreement_state, pricing_model, pricing_id, external_ref, updated_by) VALUES (22, 11, 'active', 'active', 'signed', 'fixed', 7, 'T-22', 'test')");
+    await w.owner('UPDATE pricing SET professional_id = 22 WHERE id = 7');   // the approved price now belongs to the new provider
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), refused('provider_changed'));
+    assert.equal((await ledgerRow(w)).last_error, 'offer_changed:provider_changed'); assert.equal(sent.length, 0, 'no message to the old provider and none to the new one');
+  });
+  await w.pg.close();
+  // the price changed
+  w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    const j = await failedReferral(); const sent = counting(); const [p] = await w.owner('SELECT price FROM pricing WHERE id = 7');
+    await w.owner('UPDATE pricing SET price = price + 30 WHERE id = 7');
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), refused('price_changed'));
+    assert.equal((await ledgerRow(w)).last_error, 'offer_changed:price_changed'); assert.equal(sent.length, 0); assert.ok(p.price != null);
+  });
+  await w.pg.close();
+});
+
+test('RETRY SAFETY: the same provider with a new address: the message goes to the CURRENT address, never the remembered one, and the journal says so without writing an address', async () => {
+  const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    const j = await failedReferral(); assert.equal((await ledgerRow(w)).recipient, PROVIDER_EMAIL);
+    await w.owner("UPDATE provider_profiles SET contact_email = '" + NEW_ADDRESS + "' WHERE professional_id = 21"); const sent = counting();
+    const out = await referral.retry(j.ref, 11, 'yosi@example.test', EV);
+    assert.equal(out.status, 'sent'); assert.equal(sent.length, 1); assert.equal(sent[0].to, NEW_ADDRESS, 'sent to the current address'); assert.notEqual(sent[0].to, PROVIDER_EMAIL, 'never to the old one');
+    assert.equal((await ledgerRow(w)).recipient, NEW_ADDRESS); const aud = await w.audits("action = 'referral.recipient_updated'"); assert.equal(aud.length, 1);
+    assert.ok(!JSON.stringify(aud).includes(NEW_ADDRESS) && !JSON.stringify(aud).includes(PROVIDER_EMAIL), 'no address in the journal');
+  });
+  // and a provider left without an address (the database already refuses a malformed one): refused
+  const w2 = await world({ guard003: true }); await offered(w2, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    const j = await failedReferral(); await w2.owner("UPDATE provider_profiles SET contact_email = NULL WHERE professional_id = 21"); const sent = counting();
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), refused('bad_recipient')); assert.equal(sent.length, 0);
+  });
+  await w.pg.close(); await w2.pg.close();
+});
+
+test('RETRY SAFETY: while the stop is on nothing is retried (409 stopped, the referral is untouched); an attempt that is already running is left alone; a stale one is re-checked like any other', async () => {
+  const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    const j = await failedReferral(); const sent = counting(); const before = await ledgerRow(w);
+    // the stop is on
+    await w.setSetting('private.referral_email_enabled', false);
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), (e) => e.status === 409 && e.code === 'stopped'); assert.equal(sent.length, 0);
+    const during = await ledgerRow(w); assert.deepEqual([during.status, during.attempts, during.last_error], [before.status, before.attempts, before.last_error], 'the referral is exactly as it was');
+    await w.setSetting('private.referral_email_enabled', true);
+    // an attempt that is running right now (started a moment ago): the retry does not touch it and sends nothing
+    await w.owner("UPDATE settings SET value = jsonb_set(jsonb_set(value, '{status}', '\"sending\"'), '{last_attempt_at}', to_jsonb(now()::text)) WHERE key LIKE 'private.referral.%'");
+    const running = await referral.retry(j.ref, 11, 'yosi@example.test', EV); assert.equal(running.status, 'sending'); assert.equal(sent.length, 0); assert.equal((await ledgerRow(w)).attempts, 2);
+    assert.equal((await w.audits("action = 'referral.retry_ignored'")).length, 1);
+    // a stale one that the administrator knowingly reclaims is checked like any other: here the engagement was paused meanwhile, so it is refused
+    await w.owner("UPDATE settings SET value = jsonb_set(value, '{last_attempt_at}', to_jsonb((now() - interval '20 minutes')::text)) WHERE key LIKE 'private.referral.%'");
+    await w.owner("UPDATE provider_services SET activation = 'paused' WHERE professional_id = 21 AND service_id = 11");
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { allowStale: true }), refused('offer_unavailable')); assert.equal(sent.length, 0);
+    assert.equal((await ledgerRow(w)).status, 'held');
+  });
+  await w.pg.close();
+});
+
+test('RETRY SAFETY: the stop pressed in the instant between the claim and the send gives the attempt back and sends nothing', async () => {
+  const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    const j = await failedReferral(); const sent = counting();
+    // the administrator presses the stop exactly when the retry claims the row: a trigger closes the switch inside that very update
+    await w.owner("CREATE FUNCTION zz_press_stop() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN UPDATE settings SET value = 'false'::jsonb WHERE key = 'private.referral_email_enabled'; RETURN NEW; END $f$");
+    await w.owner("CREATE TRIGGER zz_press_stop AFTER UPDATE ON settings FOR EACH ROW WHEN (NEW.key LIKE 'private.referral.%' AND NEW.value->>'status' = 'sending') EXECUTE FUNCTION zz_press_stop()");
+    const out = await referral.retry(j.ref, 11, 'yosi@example.test', EV);
+    assert.equal(out.status, 'held'); assert.equal(sent.length, 0, 'nothing was sent');
+    const row = await ledgerRow(w); assert.deepEqual([row.status, row.attempts, row.last_error], ['held', 2, 'mail_blocked:stop_switch_closed'], 'the attempt was given back');
+  });
+  await w.pg.close();
+});
