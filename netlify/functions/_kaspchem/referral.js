@@ -55,6 +55,7 @@ async function precheck(event, pricingId, topic) {
   const unavailable = () => new HttpError(409, 'offer_unavailable', 'השירות הזה כרגע אינו זמין. אפשר לנסות שוב מאוחר יותר.');
   if (ctx.dbEnv === 'production' && !mailer.PRODUCTION_HOSTS.includes(ctx.host)) throw unavailable();   // a Deploy Preview or a local server in front of the production database never creates a referral
   if (!ctx.switchOpen) throw unavailable();
+  if (ctx.dbEnv === 'production' && !saltReady()) { await opsAlert('מפתח הגיבוב חסר', 'בחירת שירות נדחתה כי KASPCHEM_HASH_SALT אינו מוגדר. עד שיוגדר, ההפניה האוטומטית אינה פועלת.'); throw unavailable(); }
   const r = await engagement.offeredService(pricingId);
   if (r.ambiguous) { await opsAlert('שירות עם יותר מנותן שירות פעיל אחד', 'בחירת שירות נדחתה כי למחיר מקושרים כמה נותני שירות פעילים. יש להשאיר אחד.'); throw unavailable(); }
   if (!r.offer) throw unavailable();
@@ -176,6 +177,7 @@ async function refer(p) {
     professional_id: offer.professional_id, provider_name: offer.provider_name, recipient: offer.provider_email, consent_version: CONSENT_VERSION, consent_at: new Date().toISOString(), consent_ip_hash: ipHash || null,
     fields_sent: FIELDS_SENT, finding_ids: findingIds || [], status: 'pending', attempts: 0, last_error: null, last_attempt_at: null, sent_at: null, mail_mode: null, message_id: null, created_at: new Date().toISOString() };
   v.contact_hash = contactHash(applicant);   // F3: a fingerprint of the tuple the first message carries (see contactCheck); no name, phone or e-mail in the ledger
+  v.contact_key = saltId();
   let row;
   try {
     const created = await create(v);
@@ -220,19 +222,33 @@ async function setSwitch(enabled, actor) {
   await db.query("INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ($1, 'referral.switch', 'setting', $2, $3::jsonb)", [actor, SWITCH_KEY, JSON.stringify({ enabled: enabled === true })]);
 }
 // A retry from the administration is a NEW decision to send, so what made the first send lawful is checked again now, against the catalog as it is today: the stop switch is open, the service and the price are
-// still offered (approved, public, cleared) on the same engagement, the SAME provider is still the one active provider, the price is the one the family saw, and the request still belongs to the topic. The message goes to
-// the provider's CURRENT address (never to an old one that the ledger remembers) and only when that address is valid. When any of this fails nothing is claimed and nothing is sent: the referral is held with the reason.
+// still offered (approved, public, cleared) on the same engagement, the SAME provider is still the one active provider, the price is the one the family saw, the request still belongs to the topic, and the provider's
+// address is still the one that stood behind the request: a message never goes to an address, or about a person, that was not there when the family confirmed. When any of this fails nothing is claimed and nothing is
+// sent: the referral is held with the reason and handled by hand.
 const OFFER_REASONS = { offer_unavailable: 'השירות או המחיר כבר אינם מוצעים, או שההתקשרות אינה פעילה', offer_ambiguous: 'למחיר מקושר יותר מנותן שירות פעיל אחד', provider_changed: 'נותן השירות או ההתקשרות השתנו מאז שהמשפחה אישרה',
-  service_changed: 'השירות או המחיר המקושר השתנו מאז שהמשפחה אישרה', price_changed: 'המחיר השתנה מאז שהמשפחה אישרה', topic_changed: 'תחום השירות השתנה', bad_recipient: 'אין לנותן השירות כתובת דוא״ל תקינה' };
+  service_changed: 'השירות או המחיר המקושר השתנו מאז שהמשפחה אישרה', price_changed: 'המחיר השתנה מאז שהמשפחה אישרה', topic_changed: 'תחום השירות השתנה', bad_recipient: 'אין לנותן השירות כתובת דוא״ל תקינה', recipient_changed: 'כתובת הדוא״ל של נותן השירות השתנתה מאז שהפנייה התקבלה' };
 // F3 (audit 3.12): the applicant row keeps the FIRST details of a phone number (ON CONFLICT (phone) in kaspchem-lead.js), so a retry that rebuilt the message from that row could send one person's name and
 // e-mail (and make it the Reply-To) for another person's request. The ledger therefore keeps a fingerprint of the exact contact tuple the family typed and confirmed for THIS request: a salted hash (the
 // salt and the method of the IP hash in kaspchem-lead.js, plus a label so the two can never be mixed), never the details. A retry hashes the applicant row the same way and sends only when it is the same
 // tuple. Name and e-mail are compared as the intake stores them (whitespace collapsed, e-mail lower-case); the phone as digits. Anything else holds the referral (no attempt used) for manual handling.
 // A ledger row that has no fingerprint (written before this check existed) cannot be verified, so it is held as well: the pilot has no such rows, and sending to an unverified person is the worse error.
 const normText = (s) => String(s == null ? '' : s).normalize('NFC').replace(/\s+/g, ' ').trim();
-const contactHash = (a) => crypto.createHash('sha256').update((process.env.KASPCHEM_HASH_SALT || 'dev-salt') + '|contact|' + JSON.stringify([normText(a.name), String(a.phone == null ? '' : a.phone).replace(/\D/g, ''), normText(a.email).toLowerCase()])).digest('hex').slice(0, 32);
-const CONTACT_REASONS = { contact_changed: 'פרטי הפונה ברשומה (שם או דוא״ל) שונים מהפרטים שהפונה אישר להעברה בפנייה הזו. נדרש טיפול ידני', contact_unverified: 'אי אפשר לאמת שפרטי הפונה ברשומה הם אלה שאושרו להעברה (להפניה אין טביעת אצבע של הפרטים). נדרש טיפול ידני' };
-const contactCheck = (v, applicant) => (!v.contact_hash ? 'contact_unverified' : v.contact_hash === contactHash(applicant) ? null : 'contact_changed');
+// The salt of the fingerprints. In front of the PRODUCTION database a real one is required: without it the automatic route is refused and nothing is retried (a fingerprint of a name and a phone number
+// made with a public default is guessable). Elsewhere a fixed development value keeps tests and local runs working. The ledger also keeps an id of the salt that made its fingerprint, so a rotated salt is
+// reported as what it is ("cannot verify any more") and never as "another person".
+const saltValue = () => String(process.env.KASPCHEM_HASH_SALT || '');
+const saltReady = () => saltValue() !== '' && saltValue() !== 'dev-salt';
+const saltMaterial = () => saltValue() || 'dev-salt';
+const saltId = () => crypto.createHash('sha256').update('kaspchem-salt-id|' + saltMaterial()).digest('hex').slice(0, 12);
+const contactHash = (a) => crypto.createHash('sha256').update(saltMaterial() + '|contact|' + JSON.stringify([normText(a.name), String(a.phone == null ? '' : a.phone).replace(/\D/g, ''), normText(a.email).toLowerCase()])).digest('hex').slice(0, 32);
+const CONTACT_REASONS = { contact_changed: 'פרטי הפונה ברשומה (שם או דוא״ל) שונים מהפרטים שהפונה אישר להעברה בפנייה הזו. נדרש טיפול ידני', contact_unverified: 'אי אפשר לאמת שפרטי הפונה ברשומה הם אלה שאושרו להעברה (להפניה אין טביעת אצבע של הפרטים). נדרש טיפול ידני',
+  salt_missing: 'מפתח הגיבוב (KASPCHEM_HASH_SALT) אינו מוגדר, ולכן אי אפשר לאמת את פרטי הפונה', salt_changed: 'מפתח הגיבוב הוחלף מאז שהפנייה התקבלה, ולכן אי אפשר עוד לאמת את פרטי הפונה. נדרש טיפול ידני' };
+const contactCheck = (v, applicant, dbEnv) => {
+  if (dbEnv === 'production' && !saltReady()) return 'salt_missing';
+  if (!v.contact_hash) return 'contact_unverified';
+  if (v.contact_key && v.contact_key !== saltId()) return 'salt_changed';
+  return v.contact_hash === contactHash(applicant) ? null : 'contact_changed';
+};
 async function stillOffered(v, requestTopic) {
   const r = await engagement.offeredService(v.pricing_id);
   if (r.ambiguous) return { ok: false, reason: 'offer_ambiguous' };
@@ -243,7 +259,8 @@ async function stillOffered(v, requestTopic) {
   if ((o.price == null ? null : Number(o.price)) !== (v.price == null ? null : Number(v.price))) return { ok: false, reason: 'price_changed' };
   if (!requestTopic || o.topic !== requestTopic) return { ok: false, reason: 'topic_changed' };
   if (!o.provider_email || !EMAIL_RE.test(o.provider_email)) return { ok: false, reason: 'bad_recipient' };
-  return { ok: true, recipient: o.provider_email };
+  if (String(o.provider_email).toLowerCase() !== String(v.recipient || '').toLowerCase()) return { ok: false, reason: 'recipient_changed' };
+  return { ok: true };
 }
 async function retry(rid, sid, actor, event, opts) {
   const allowStale = !!(opts && opts.allowStale);
@@ -256,7 +273,7 @@ async function retry(rid, sid, actor, event, opts) {
   if (!r) throw new HttpError(404, 'not_found');
   if (v.status === 'sending' && !allowStale) { await audit('referral.retry_ignored', rid, { service_id: sid, by: actor, reason: 'attempt_in_progress' }); return view(v, new Date().toISOString()); }   // an attempt is running: it is left alone
   const applicant = { name: r.name, phone: r.phone, email: r.email || '' };   // exactly this object is checked below and, if it passes, is what the message is built from
-  const contactIssue = contactCheck(v, applicant);
+  const contactIssue = contactCheck(v, applicant, ctx.dbEnv);
   if (contactIssue) {   // F3: not the details the family confirmed for this request: held (no attempt used), nothing sent, the administrators are told why
     await finish(rid, sid, { status: 'held', last_error: contactIssue }, v.status);
     await audit('referral.retry_refused', rid, { service_id: sid, professional_id: v.professional_id, reason: contactIssue, by: actor });
@@ -268,16 +285,11 @@ async function retry(rid, sid, actor, event, opts) {
     await audit('referral.retry_refused', rid, { service_id: sid, professional_id: v.professional_id, reason: check.reason, by: actor });
     throw new HttpError(409, 'offer_changed', 'ההפניה לא נשלחה: ' + OFFER_REASONS[check.reason] + '.');
   }
-  if (check.recipient !== v.recipient) {   // the same provider with a new address: the message goes to the current one, and the ledger says so (no address in the journal)
-    const upd = await finish(rid, sid, { recipient: check.recipient }, v.status);
-    if (!upd) throw new HttpError(409, 'changed_meanwhile', 'מצב ההפניה השתנה בינתיים. נא לרענן.');
-    await audit('referral.recipient_updated', rid, { service_id: sid, professional_id: v.professional_id, by: actor });
-  }
   const topic = await require('./content').loadTopic(r.topic);
   const titles = topic ? titlesOf(topic, r.findings) : [];
   await audit('referral.retry', rid, { service_id: sid, by: actor });
-  const out = await attempt(Object.assign({}, v, { recipient: check.recipient }), applicant, titles, ctx, { allowStale });
+  const out = await attempt(v, applicant, titles, ctx, { allowStale });
   return view(out || v, new Date().toISOString());
 }
 
-module.exports = { precheck, refer, mailContext, hostOf, list, forRequest, forApplicant, counts, setSwitch, retry, summary, titlesOf, buildMessage, keyOf, contactHash, CONSENT_VERSION, SWITCH_KEY, PREFIX, MAX_ATTEMPTS, FIELDS_SENT };
+module.exports = { precheck, refer, mailContext, hostOf, list, forRequest, forApplicant, counts, setSwitch, retry, summary, titlesOf, buildMessage, keyOf, contactHash, saltId, saltReady, CONSENT_VERSION, SWITCH_KEY, PREFIX, MAX_ATTEMPTS, FIELDS_SENT };

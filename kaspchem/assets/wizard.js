@@ -489,13 +489,14 @@
   }
   // What the family is told after sending: the request number, and, for the automatic route, the truth about the transfer (sent, or saved and not yet passed on). A test mailbox is said to be one.
   function doneText(res) {
+    // a repeat of the same details for the same service within 24 hours: the server says only that, with no number and no state of the earlier request
+    if (res && res.duplicate) return '<p>פנייה עם אותם פרטים לשירות הזה כבר התקבלה לאחרונה, ולכן לא יצרנו פנייה נוספת ולא שלחנו הודעה נוספת. אין צורך למלא את הטופס שוב.</p>';
     var rf = res && res.referral, num = res && res.ref ? '<p class="refno">מספר פנייה: <strong dir="ltr">' + esc(res.ref) + '</strong></p>' : '';
     if (!rf) return num + '<p>נחזור אליכם בנושא <strong>' + esc(topic.name) + '</strong>.</p>';
     var pr = '<strong>' + esc(rf.provider) + '</strong>', line;
     if (rf.mail_mode === 'sink') line = '<p class="testmode"><b>מצב הדגמה:</b> הפנייה נשמרה, וההודעה אל ' + pr + ' נשמרה בתיבת בדיקות בלבד. לא נשלח דבר לנותן שירות אמיתי.</p>';
     else if (rf.status === 'sent') line = '<p>הפנייה נשמרה, והפרטים והשירות שבחרתם (<strong>' + esc(rf.service) + '</strong>) נמסרו לשירות הדואר בדרכם אל ' + pr + '. אין לנו אישור שההודעה הגיעה אליו או שנקראה. נותן השירות אמור ליצור איתכם קשר בטלפון או בדוא״ל שמסרתם.</p>';
     else line = '<p>הפנייה נשמרה אצלנו, אך ההעברה אל ' + pr + ' טרם הושלמה, ופרטיכם לא הועברו לאף גורם אחר. אין צורך למלא את הטופס שוב. נטפל בהעברה.</p>';
-    if (res.duplicate) line = '<p>הפנייה הזו כבר התקבלה אצלנו: קיבלנו מכם בקשה לשירות <strong>' + esc(rf.service) + '</strong> לפני זמן קצר, ולכן לא יצרנו פנייה חדשה ולא שלחנו הודעה נוספת. אין צורך למלא את הטופס שוב.</p>' + line;   // the server found the same family asking for the same service within 24 hours: the number above is that earlier request
     return num + line;
   }
   function countUp(el, n) {

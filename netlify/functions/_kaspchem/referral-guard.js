@@ -1,32 +1,34 @@
 'use strict';
-// Duplicate guard of the automatic referral (audit finding F2). The same family (the same applicant: one row per phone number) asking for the same service again within 24 hours must not create a
-// second request, a second ledger row and a second message to the provider: the existing request is answered instead, and the family is told, honestly, that it was already received.
+// Duplicate guard of the automatic referral (audit finding F2, reworked after the shared-phone finding). A request is a duplicate only when the SAME PERSON (the name, phone and e-mail typed on the form,
+// compared as a salted fingerprint: referral.contactHash) asks for the SAME SERVICE again within 24 hours: no second request, ledger row or message to the provider. The applicant row is one per phone
+// number, and a phone is often shared in a family, so it never decides who is who: another name or e-mail on the same number is another request. The answer to a duplicate says only that it is one:
+// no request number, no state, no provider, nothing taken from the earlier request.
 //
 // Why a guard row: the lead function runs the whole intake as ONE statement (applicant, request, consent) over a connection that cannot hold an interactive transaction, and under READ COMMITTED a
 // plain "insert unless a recent request exists" is NOT safe against a parallel twin: both statements read their snapshot before either one commits, and both insert. The one thing PostgreSQL does
 // guarantee under that isolation level is how INSERT ... ON CONFLICT DO UPDATE behaves: the second statement waits for the first, then evaluates the WHERE on the row the first one committed (even
-// though its own snapshot cannot see it). So the statement below claims a settings row per (applicant, service), and the request is inserted only when the claim succeeded. The claim and the request
+// though its own snapshot cannot see it). So the statement below claims a settings row per (fingerprint, service), and the request is inserted only when the claim succeeded. The claim and the request
 // are one statement, hence one transaction: a request without its claim, or a claim without its request, cannot exist. No migration, no new table, no new permission (the application role already
-// writes the referral ledger in the same table). A claim older than 24 hours is simply taken over; nothing needs cleaning up.
-// The check against treatment_requests (a request of the same applicant and service in the last 24 hours) is inside the same statement too, so a request that was stored without a claim is respected.
+// writes the referral ledger in the same table). A claim older than 24 hours is simply taken over; nothing needs cleaning up. The claim holds a time and, a moment later, the request number: no name,
+// phone or e-mail. If the salt is rotated, a claim made under the old one no longer matches, so one repeated request can pass within those 24 hours.
 const db = require('./db');
 const { HttpError } = require('./http');
-const referral = require('./referral');
+const contact = require('./contact-note');
 
 const WINDOW = "interval '24 hours'";
 const GUARD_PREFIX = 'private.referral_dedupe.';   // NOT under private.referral. : the ledger lists, counts and exports match that prefix and must never see these rows
-const guardKey = (applicantId, serviceId) => GUARD_PREFIX + Number(applicantId) + '.' + Number(serviceId);
+const guardKey = (contactHash, serviceId) => GUARD_PREFIX + String(contactHash) + '.' + Number(serviceId);
 
-// The intake statement of kaspchem-lead.js for a request WITH a chosen service. The parameters ($1..$14) are exactly those of the older statement there, which is still used, untouched, for a request
-// without a service. It returns one row: the new request id (NULL when this is a duplicate) and the applicant id.
+// The intake statement of kaspchem-lead.js for a request WITH a chosen service. $1..$14 are exactly those of the other statement there; $15 is the fingerprint of the typed contact details, $16 the body
+// of the note that is written when the applicant record holds other details (contact-note.js). It returns one row: the new request id (NULL when this is a duplicate) and the applicant id.
+// The e-mail of an existing record is filled in only for the same name, so one person's address never lands on another person's record.
 const REQUEST_SQL = `WITH a AS (
          INSERT INTO applicants (name, phone, email) VALUES ($1, $2, NULLIF($3, ''))
-         ON CONFLICT (phone) DO UPDATE SET email = COALESCE(applicants.email, EXCLUDED.email)
-         RETURNING id),
+         ON CONFLICT (phone) DO UPDATE SET email = CASE WHEN applicants.name = EXCLUDED.name THEN COALESCE(applicants.email, EXCLUDED.email) ELSE applicants.email END
+         RETURNING id, name, email),
        g AS (
          INSERT INTO settings (key, value, updated_by)
-         SELECT '${GUARD_PREFIX}' || a.id::text || '.' || $13::bigint::text, jsonb_build_object('at', now()::text), 'system:referral' FROM a
-         WHERE NOT EXISTS (SELECT 1 FROM treatment_requests x WHERE x.applicant_id = a.id AND x.service_id = $13::bigint AND x.created_at > now() - ${WINDOW})
+         SELECT '${GUARD_PREFIX}' || $15::text || '.' || $13::bigint::text, jsonb_build_object('at', now()::text), 'system:referral' FROM a
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by
            WHERE (settings.value->>'at')::timestamptz < now() - ${WINDOW}
          RETURNING key),
@@ -37,25 +39,34 @@ const REQUEST_SQL = `WITH a AS (
        c AS (
          INSERT INTO consents (applicant_id, request_id, kind, granted, text_version, ip_hash)
          SELECT applicant_id, id, 'contact', true, $11, $12 FROM r
-         RETURNING 1)
+         RETURNING 1),
+       n AS (
+         ${contact.noteSql('$1', '$3', '$16')})
        SELECT (SELECT id FROM r) AS id, (SELECT id FROM a) AS applicant_id`;
 
+// right after the request was stored: the claim remembers which request it stands for. Best effort: a claim without the number still guards.
+async function remember(contactHash, serviceId, rid) {
+  try { await db.query("UPDATE settings SET value = jsonb_set(value, '{request_id}', to_jsonb($2::bigint)), updated_at = now() WHERE key = $1", [guardKey(contactHash, serviceId), Number(rid)]); } catch (e) { /* never blocks the request */ }
+}
+
 async function audit(rid, detail) {
-  try { await db.query("INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ('system:referral', 'referral.duplicate', 'request', $1, $2::jsonb)", [String(rid), JSON.stringify(detail)]); } catch (e) { /* the journal never blocks the answer */ }
+  try { await db.query("INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ('system:referral', 'referral.duplicate', 'request', $1, $2::jsonb)", [String(rid || ''), JSON.stringify(detail)]); } catch (e) { /* the journal never blocks the answer */ }
 }
 
-// The answer to a family whose statement above created nothing: the existing request, in the shape the browser already understands ({ ok, ref, referral }), plus duplicate: true. `referral` is the
-// state of the existing referral as the family was told it the first time (its ledger row), so an older page that does not know `duplicate` still shows something true. No new request, ledger row or message exists after this.
-async function duplicateAnswer(applicantId, offer) {
-  const [ex] = await db.query('SELECT id FROM treatment_requests WHERE applicant_id = $1 AND service_id = $2 AND created_at > now() - ' + WINDOW + ' ORDER BY id DESC LIMIT 1', [applicantId, offer.service_id]);
-  if (!ex) {   // the claim is fresh but the request it stood for is gone (removed by hand): free the claim, ask the family to try again, never answer "received" for a request that does not exist
-    await db.query("UPDATE settings SET value = jsonb_set(value, '{at}', to_jsonb('1970-01-01 00:00:00+00'::text)), updated_at = now() WHERE key = $1", [guardKey(applicantId, offer.service_id)]);
-    throw new HttpError(409, 'try_again', 'לא הצלחנו לקלוט את הפנייה הפעם. נסו שוב.');
+// The answer when the statement above created nothing: { ok, duplicate } and nothing else.
+async function duplicateAnswer(contactHash, offer) {
+  const key = guardKey(contactHash, offer.service_id);
+  const [claim] = await db.query('SELECT value FROM settings WHERE key = $1', [key]);
+  const rid = claim && claim.value && claim.value.request_id ? Number(claim.value.request_id) : null;
+  if (rid) {
+    const [ex] = await db.query('SELECT id FROM treatment_requests WHERE id = $1', [rid]);
+    if (!ex) {   // the claim is fresh but the request it stood for is gone (removed by hand): free the claim, ask to try again, never answer "received" for a request that does not exist
+      await db.query("UPDATE settings SET value = jsonb_set(value - 'request_id', '{at}', to_jsonb('1970-01-01 00:00:00+00'::text)), updated_at = now() WHERE key = $1", [key]);
+      throw new HttpError(409, 'try_again', 'לא הצלחנו לקלוט את הפנייה הפעם. נסו שוב.');
+    }
   }
-  const rid = Number(ex.id);
-  const [row] = await db.query('SELECT value FROM settings WHERE key = $1', [referral.keyOf(rid, offer.service_id)]);
   await audit(rid, { service_id: Number(offer.service_id), professional_id: Number(offer.professional_id) });
-  return { ok: true, ref: rid, duplicate: true, referral: referral.summary(row ? row.value : { status: 'held', provider_name: offer.provider_name, service_name: offer.service_name, mail_mode: null }) };
+  return { ok: true, duplicate: true };
 }
 
-module.exports = { REQUEST_SQL, duplicateAnswer, guardKey, GUARD_PREFIX };
+module.exports = { REQUEST_SQL, duplicateAnswer, remember, guardKey, GUARD_PREFIX };

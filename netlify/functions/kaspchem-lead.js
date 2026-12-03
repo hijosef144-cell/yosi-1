@@ -6,7 +6,8 @@ const content = require('./_kaspchem/content');
 const db = require('./_kaspchem/db');
 const { opsAlert } = require('./_kaspchem/ops-alert');
 const referral = require('./_kaspchem/referral');   // 3.12: the automatic referral of the request to the provider of the chosen service (see referral.js)
-const referralGuard = require('./_kaspchem/referral-guard');   // 3.12 hardening (audit F2): the same family asking for the same service again within 24 hours gets the existing request, not a second one
+const referralGuard = require('./_kaspchem/referral-guard');   // 3.12 hardening (audit F2): the same person asking for the same service again within 24 hours creates no second request or message
+const contactNote = require('./_kaspchem/contact-note');   // a shared phone: the details this requester confirmed are kept on the request when the applicant record holds others
 const engine = require('../../kaspchem/assets/engine.js');
 
 const CONSENT_VERSION = 'consent-2026-12-v2'; // bump whenever the on-screen consent wording changes (v2: one consent for handling the request, no marketing box; e-mail required)
@@ -84,12 +85,16 @@ exports.handler = async (event) => {
     await db.query("INSERT INTO rate_limits (bucket, ip_hash) VALUES ('lead', $1)", [hash]);
     await db.query("DELETE FROM rate_limits WHERE hit_at < now() - interval '1 day'");
 
+    const typed = { name, phone, email };
+    const fingerprint = offer ? referral.contactHash(typed) : null;   // who is asking: the typed details, never the phone number alone
+    const base = [name, phone, email, topic.id, topic.questionnaireId, deep ? deep.versionLabel : topic.versionLabel, JSON.stringify(answers), outcome,
+      JSON.stringify(findingIds), false, CONSENT_VERSION, hash, offer ? offer.service_id : null, offer ? offer.professional_id : null]; // no marketing consent is asked or recorded (decision 2); the column stays false
     const rows = await db.query(
-      offer ? referralGuard.REQUEST_SQL :   // with a chosen service: the same statement plus the duplicate guard (referral-guard.js); a request without one runs the statement below, exactly as before
+      offer ? referralGuard.REQUEST_SQL :   // with a chosen service: the same intake plus the duplicate guard (referral-guard.js); a request without one runs the statement below
       `WITH a AS (
          INSERT INTO applicants (name, phone, email) VALUES ($1, $2, NULLIF($3, ''))
          ON CONFLICT (phone) DO UPDATE SET email = COALESCE(applicants.email, EXCLUDED.email)
-         RETURNING id),
+         RETURNING id, name, email),
        r AS (
          INSERT INTO treatment_requests (applicant_id, topic, questionnaire_id, questionnaire_ver, answers, outcome, findings, consent_contact, consent_marketing, service_id, professional_id)
          SELECT id, $4, $5::bigint, $6, $7::jsonb, $8, $9::jsonb, true, $10::boolean, $13::bigint, $14::bigint FROM a
@@ -97,13 +102,15 @@ exports.handler = async (event) => {
        c AS (
          INSERT INTO consents (applicant_id, request_id, kind, granted, text_version, ip_hash)
          SELECT applicant_id, id, 'contact', true, $11, $12 FROM r
-         RETURNING 1)
+         RETURNING 1),
+       n AS (
+         ${contactNote.noteSql('$1', '$3', '$15')})
        SELECT id, applicant_id FROM r`,
-      [name, phone, email, topic.id, topic.questionnaireId, deep ? deep.versionLabel : topic.versionLabel, JSON.stringify(answers), outcome,
-        JSON.stringify(findingIds), false, CONSENT_VERSION, hash, offer ? offer.service_id : null, offer ? offer.professional_id : null]); // no marketing consent is asked or recorded (decision 2); the column stays false
+      offer ? base.concat([fingerprint, contactNote.noteBody(typed)]) : base.concat([contactNote.noteBody(typed)]));
 
-    // F2: the guard created nothing because this family already asked for this service in the last 24 hours: answer with the existing request. No alert, no referral, no second message.
-    if (offer && rows[0].id == null) return json(200, await referralGuard.duplicateAnswer(rows[0].applicant_id, offer));
+    // F2: the guard created nothing because the same person already asked for this service in the last 24 hours. The answer says only that: no number, no state. No alert, no referral, no second message.
+    if (offer && rows[0].id == null) return json(200, await referralGuard.duplicateAnswer(fingerprint, offer));
+    if (offer) await referralGuard.remember(fingerprint, offer.service_id, rows[0].id);
 
     // Every successfully received lead alerts everyone in KASPCHEM_NOTIFY_EMAILS. Only a request number and the field of the check: no name, phone, e-mail or answers.
     await opsAlert('התקבלה פנייה חדשה', 'התקבלה פנייה חדשה בתחום "' + topic.name + '" (מספר פנייה ' + rows[0].id + '). הפרטים זמינים בדשבורד בלבד.');

@@ -11,6 +11,7 @@ const catalogOwnedWrites = [['POST', /^\/services$/], ['PATCH', /^\/services\/\d
 const serviceGuard = require('./service-guard');
 const priceGuard = require('./catalog-price-guard');
 const closure = require('./request-closure');   // 2.12: "cancelled" / "not relevant" with a written reason
+const contactNote = require('./contact-note');   // a shared phone: requests whose confirmed details differ from the applicant record
 const referralAdmin = require('./admin-referral-routes');   // 3.12: follow-up of the automatic referral to providers (list, immediate stop, retry)
 const referralLedger = require('./referral');
 const ops = require('./admin-ops-routes');   // 2.12: income per service and provider, hand-off of a request to a provider
@@ -48,11 +49,11 @@ on('GET', '/requests', async (c) => {
   const q = c.query; const where = []; const p = [];
   if (q.status && SHOWN_STATUSES.includes(q.status)) { p.push(q.status); where.push(closure.SHOWN_STATUS('r') + ' = $' + p.length); }
   if (q.topic) { p.push(String(q.topic).slice(0, 40)); where.push('r.topic = $' + p.length); }
-  if (q.q) { p.push('%' + String(q.q).slice(0, 60) + '%'); where.push('(a.name ILIKE $' + p.length + ' OR a.phone LIKE $' + p.length + ')'); }
+  if (q.q) { p.push('%' + String(q.q).slice(0, 60) + '%'); where.push('(a.name ILIKE $' + p.length + ' OR a.phone LIKE $' + p.length + " OR EXISTS (SELECT 1 FROM request_notes cs WHERE cs.request_id = r.id AND cs.author = '" + contactNote.AUTHOR + "' AND cs.body ILIKE $" + p.length + '))'); }
   const rows = await db.query(
     `SELECT r.id, r.topic, ${closure.SHOWN_STATUS('r')} AS status, r.assignee, r.outcome, r.created_at, r.consent_marketing, a.id AS applicant_id, a.name, a.phone, a.email,
             (SELECT count(*)::int FROM treatment_requests x WHERE x.applicant_id = a.id) AS applicant_requests,
-            sv.name AS service_name, pf.name AS provider_name,
+            sv.name AS service_name, pf.name AS provider_name, ${contactNote.FLAG('r')} AS other_contact,
             EXISTS (SELECT 1 FROM audit_log al WHERE al.action = 'request.handoff' AND al.entity = 'request' AND al.entity_id = r.id::text) AS handed_off
      FROM treatment_requests r JOIN applicants a ON a.id = r.applicant_id LEFT JOIN services sv ON sv.id = r.service_id LEFT JOIN professionals pf ON pf.id = r.professional_id
      ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.created_at DESC LIMIT 300`, p);
@@ -101,7 +102,8 @@ on('GET', '/requests/(\\d+)', async (c, id) => {
     findingDetails = topic ? (r.findings || []).map((fid) => { const rule = topic.rules.find((x) => x.id === fid) || {}; return { id: fid, title: fTitle(rule, fid), refer: (rule.finding || {}).refer || null, serviceTag: rule.serviceTag || null }; }) : [];
   }
   await audit(c.me.email, 'request.view', 'request', rid, {}); // who looked at personal details, not only who changed something
-  return { request: Object.assign({}, r, { status: closing ? closing.kind : r.status, closure_reason: closing ? closing.reason : null, readable, findingTitles: findings, findingDetails }), notes, consents, revenues, outcome: (() => { const own = outcomeRows.filter((o) => o.amount_basis === 'documented' && Number(o.amount) > 0); return { any: outcomeRows.length, count: own.length, id: own.length === 1 ? Number(own[0].id) : null, amount: own.reduce((t, o) => t + Math.round(Number(o.amount) * 100), 0) / 100 }; })() };
+  const otherContact = notes.some((n) => n.author === contactNote.AUTHOR);
+  return { request: Object.assign({}, r, { other_contact: otherContact, contact_warning: otherContact ? contactNote.WARNING : null, status: closing ? closing.kind : r.status, closure_reason: closing ? closing.reason : null, readable, findingTitles: findings, findingDetails }), notes, consents, revenues, outcome: (() => { const own = outcomeRows.filter((o) => o.amount_basis === 'documented' && Number(o.amount) > 0); return { any: outcomeRows.length, count: own.length, id: own.length === 1 ? Number(own[0].id) : null, amount: own.reduce((t, o) => t + Math.round(Number(o.amount) * 100), 0) / 100 }; })() };
 });
 
 on('PATCH', '/requests/(\\d+)', async (c, id) => {
@@ -156,7 +158,9 @@ on('GET', '/applicants/(\\d+)/export', async (c, id) => {
   ]);
   await audit(c.me.email, 'applicant.export', 'applicant', aid, {});
   const referrals = await referralLedger.forApplicant(aid);
-  return { exportedAt: new Date().toISOString(), applicant: a, requests, consents, notes, revenues, referrals };
+  const others = [...new Set(notes.filter((n) => n.author === contactNote.AUTHOR).map((n) => Number(n.request_id)))];
+  const warnings = others.length ? ['ברשומה של מספר הטלפון הזה יש פניות שאושרו בשם או בדוא״ל אחרים (בקשות: ' + others.join(', ') + '). ייתכן שהקובץ כולל מידע של יותר מאדם אחד: אין למסור אותו כמות שהוא בלי להפריד.'] : [];
+  return { exportedAt: new Date().toISOString(), warnings, applicant: a, requests, consents, notes, revenues, referrals };
 });
 on('PATCH', '/applicants/(\\d+)', async (c, id) => {
   const aid = idOf(id); const b = c.body; const sets = []; const p = []; const fields = [];
