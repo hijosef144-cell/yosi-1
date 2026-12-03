@@ -26,10 +26,9 @@ async function visit(browser, base, path) {
     if (!ok) bad++;
     console.log((ok ? '✔ ' : '✘ ') + decodeURIComponent(path).padEnd(34) + `${a.status}/${b.status}`.padEnd(14) + `${a.lcp}/${b.lcp}`.padEnd(16) + `${a.cls}/${b.cls}`.padEnd(15) + (newErr.length ? newErr.join(' | ') : '-'));
   }
-  // the email function: same answers for the same empty request (no mail is sent: validation fails first)
-  const ctx = await browser.newContext(); const body = JSON.stringify({});
-  const f = async (b) => (await ctx.request.post(b + '/.netlify/functions/send-results', { data: body, headers: { 'content-type': 'application/json' } }));
-  const [x, y] = [await f(PROD), await f(PREVIEW)]; const same = x.status() === y.status() && (await x.text()) === (await y.text());
-  if (!same) bad++; console.log((same ? '✔ ' : '✘ ') + 'send-results empty request: prod ' + x.status() + ' / preview ' + y.status() + (same ? ' (identical response)' : ' DIFFERENT'));
+  // the old results e-mail function is switched off (3.12.2026): checked on the preview with a GET only; nothing is posted to either site
+  const ctx = await browser.newContext();
+  const off = await ctx.request.get(PREVIEW + '/.netlify/functions/send-results');
+  if (off.status() !== 410) bad++; console.log((off.status() === 410 ? '✔ ' : '✘ ') + 'old results e-mail function on the preview: ' + off.status() + ' (expected 410, switched off)');
   await browser.close(); console.log(bad ? `\n${bad} difference(s)` : '\nexisting site matches production'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });
