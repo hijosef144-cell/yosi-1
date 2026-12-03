@@ -103,12 +103,12 @@ test('the new texts: lint accepts the explanation field, every text is short, no
   ['work', 'multi', 'filed', 'family', 'deposits'].forEach((id) => {
     ['text', 'help', 'explain'].forEach((k) => { const s = q(id)[k]; if (s == null) return; assert.equal(typeof s, 'string'); assert.ok(s.length > 10 && s.length <= 700, id + '.' + k + ' length ' + s.length); assert.doesNotMatch(s, BAD, id + '.' + k); });
   });
-  ['work', 'filed', 'family', 'deposits'].forEach((id) => assert.ok(q(id).explain, id + ' has "מה הכוונה?"'));
-  // payslips issued without actual work may still mean reported income: the text must NOT send such a person to "I did not work", must tell payslip, actual work and a registered self-employed file apart, and must not assert income
-  const wx = q('work').explain; assert.match(wx, /ולא רק לפי עבודה בפועל/); assert.match(wx, /הונפקו על שמכם תלושי שכר, גם אם לא עבדתם בפועל: ייתכן שנרשמה על שמכם הכנסה/); assert.match(wx, /בחרו לפי התלושים/);
-  assert.doesNotMatch(wx, /הונפקו[^\n]*בחרו ״לא עבדתי״/, 'a payslip holder is not sent to "I did not work"'); assert.match(wx, /לא היו תלושי שכר, ולא היה עסק או תיק עצמאי: ״לא עבדתי״/); assert.match(wx, /תיק עצמאי, גם אם אינו פעיל כעת/); assert.match(wx, /״גם שכיר\/ה וגם עצמאי\/ת״/);
-  assert.doesNotMatch(wx, /אינו אומר שהייתה הכנסה|אנחנו לא מניחים/, 'no sentence that decides there was no income'); assert.match(q('work').help, /עשויים להיחשב הכנסה מדווחת/);
-  assert.match(q('multi').help, /ייתכן שנרשמה על שמכם הכנסה/); assert.doesNotMatch(q('multi').help, /אינו נחשב/);
+  ['filed', 'family', 'deposits'].forEach((id) => assert.ok(q(id).explain, id + ' has "מה הכוונה?"'));
+  // No guidance about payslips without actual work, an inactive self-employed file or a second employer is shipped: it could not be checked with a professional. The employment question and the
+  // second-employer question carry no help and no explanation; the employment question keeps its text and the answer "both employee and self-employed".
+  assert.equal(q('work').help, undefined); assert.equal(q('work').explain, undefined); assert.equal(q('multi').help, undefined); assert.equal(q('multi').explain, undefined);
+  const wm = JSON.stringify([q('work'), q('multi')]); assert.doesNotMatch(wm, /תלוש|תיק עצמאי|הכנסה מדווחת/, 'no payslip or self-employed-file guidance in the employment questions');
+  assert.ok(q('work').options.some((o) => o.id === 'both' && o.label === 'גם שכיר/ה וגם עצמאי/ת'), 'the new answer stays');
   assert.match(q('deposits').help, /קרן השתלמות אינה קיימת אצל כולם/); assert.doesNotMatch(q('family').explain + q('family').text, /גיל/, 'no age is mentioned: nothing verified about it');
   assert.match(q('filed').text, /^האם בשנים האחרונות הוגש עבורכם דוח שנתי/); assert.match(q('family').text, /נולד לכם ילד, התחתנתם, התגרשתם/); assert.match(q('deposits').text, /הפקדתם, או שהופקדו עבורכם/);
 });
