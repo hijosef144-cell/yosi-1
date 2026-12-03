@@ -8,6 +8,7 @@ const { opsAlert } = require('./_kaspchem/ops-alert');
 const referral = require('./_kaspchem/referral');   // 3.12: the automatic referral of the request to the provider of the chosen service (see referral.js)
 const engine = require('../../kaspchem/assets/engine.js');
 
+const SINGLE_CONSENT_VERSION = referral.SINGLE_CONSENT_VERSION;   // DRAFT (lawyer): the wording of ONE tick for the automatic route; recorded when the browser says consentMode 'single'
 const CONSENT_VERSION = 'consent-2026-12-v2'; // bump whenever the on-screen consent wording changes (v2: one consent for handling the request, no marketing box; e-mail required)
 const MAX_PER_HOUR = () => Number(process.env.KASPCHEM_RATE_MAX) || 5;
 
@@ -46,6 +47,11 @@ exports.handler = async (event) => {
     if (b.consentContact !== true) throw new HttpError(400, 'consent_required', 'נדרש אישור לחזרה אליכם בנושא הבדיקה');
     // 3.12: the family chose one service (pricingId) and confirmed, in a separate box, that its details go to THAT provider. Checked before anything is stored: an offer that is gone (the stop switch,
     // a paused provider, a price that changed) is refused with nothing saved, so a consent is never recorded for a transfer that cannot happen.
+    // 3.12 (draft for the lawyer): ONE tick. consentMode 'single' says the family saw the single wording; then a chosen service and BOTH booleans === true are required, and nothing is inferred.
+    // A request without consentMode comes from a page that still shows the older wording (cached): it is recorded with the version of that wording.
+    const mode = b.consentMode === undefined || b.consentMode === null ? '' : b.consentMode;
+    if (mode !== '' && mode !== 'single') throw new HttpError(400, 'bad_consent_mode');
+    if (mode === 'single' && (b.pricingId === undefined || b.pricingId === null || b.consentTransfer !== true)) throw new HttpError(400, 'transfer_consent_required', 'כדי להעביר את הפנייה לנותן השירות יש לאשר את תיבת ההסכמה');
     let offer = null, rctx = null;
     if (b.pricingId !== undefined && b.pricingId !== null) {
       if (b.consentTransfer !== true) throw new HttpError(400, 'transfer_consent_required', 'כדי להעביר את הפנייה לנותן השירות יש לאשר את תיבת ההסכמה להעברה');
@@ -98,13 +104,13 @@ exports.handler = async (event) => {
          RETURNING 1)
        SELECT id, applicant_id FROM r`,
       [name, phone, email, topic.id, topic.questionnaireId, deep ? deep.versionLabel : topic.versionLabel, JSON.stringify(answers), outcome,
-        JSON.stringify(findingIds), false, CONSENT_VERSION, hash, offer ? offer.service_id : null, offer ? offer.professional_id : null]); // no marketing consent is asked or recorded (decision 2); the column stays false
+        JSON.stringify(findingIds), false, mode === 'single' ? SINGLE_CONSENT_VERSION : CONSENT_VERSION, hash, offer ? offer.service_id : null, offer ? offer.professional_id : null]); // no marketing consent is asked or recorded (decision 2); the column stays false
 
     // Every successfully received lead alerts everyone in KASPCHEM_NOTIFY_EMAILS. Only a request number and the field of the check: no name, phone, e-mail or answers.
     await opsAlert('התקבלה פנייה חדשה', 'התקבלה פנייה חדשה בתחום "' + topic.name + '" (מספר פנייה ' + rows[0].id + '). הפרטים זמינים בדשבורד בלבד.');
     // 3.12: the referral itself. It never throws (the request is stored); the answer says only what the family may know: the state in words and the names it already saw.
     let referred = null;
-    if (offer) referred = await referral.refer({ rid: rows[0].id, applicantId: rows[0].applicant_id, offer, applicant: { name, phone, email }, topic, findingIds, ipHash: hash, ctx: rctx });
+    if (offer) referred = await referral.refer({ rid: rows[0].id, applicantId: rows[0].applicant_id, offer, applicant: { name, phone, email }, topic, findingIds, ipHash: hash, ctx: rctx, consentMode: mode === 'single' ? 'single' : 'two_boxes' });
     return json(200, referred ? { ok: true, ref: Number(rows[0].id), referral: referred } : { ok: true, ref: Number(rows[0].id) });
   } catch (e) {
     if (e instanceof HttpError) return fail(e.status, e.code, e.userMessage);
@@ -114,3 +120,4 @@ exports.handler = async (event) => {
   }
 };
 exports.CONSENT_VERSION = CONSENT_VERSION;
+exports.SINGLE_CONSENT_VERSION = SINGLE_CONSENT_VERSION;
