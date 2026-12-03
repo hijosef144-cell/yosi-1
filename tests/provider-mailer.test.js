@@ -131,7 +131,7 @@ test('hygiene: no real provider address in any tracked source or test; only prov
     }
   })(ROOT);
   assert.deepEqual(hits, [], 'a real provider address is in: ' + hits.join(', '));
-  assert.deepEqual(makers.sort(), ['netlify/functions/_kaspchem/ops-alert.js', 'netlify/functions/_kaspchem/provider-mailer.js', 'netlify/functions/send-results.js'].sort(), 'who creates a transport: ' + makers.join(', '));
+  assert.deepEqual(makers.sort(), ['netlify/functions/_kaspchem/ops-alert.js', 'netlify/functions/_kaspchem/provider-mailer.js'], 'who creates a transport: ' + makers.join(', '));
   const ref = path.join(ROOT, 'netlify', 'functions', '_kaspchem', 'referral.js');
   if (fs.existsSync(ref)) { const t = fs.readFileSync(ref, 'utf8'); assert.ok(!/nodemailer|createTransport|setLiveTransportFactory/.test(t), 'referral.js sends only through provider-mailer.send'); }
   for (const f of fs.readdirSync(path.join(ROOT, 'netlify', 'functions', '_kaspchem')).filter((x) => x.endsWith('.js') && x !== 'provider-mailer.js')) {
