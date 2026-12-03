@@ -1,0 +1,3 @@
+
+# font files and their license texts keep the exact bytes that were downloaded (checksums in SOURCES.md)
+kaspchem/assets/fonts/* -text

@@ -18,8 +18,9 @@ const read = (f) => norm(fs.readFileSync(path.join(ROOT, f)));
 // 2.12 (owner, offer rule): kaspchem-config.js no longer runs its own price query: it asks catalog-engagement-check.js, which shows a public price only while an active, authorized provider backs it; the pricing list
 // of the admin router also says which public prices are shown (shown_to_public). Both pins updated in the same commit as that change; tests/offer-needs-active-provider.test.js proves the behavior.
 // 2.12 (owner): netlify.toml also serves kaspchem.com/robots.txt and kaspchem.com/sitemap.xml from the Kaspchem folder (rules that match only that host); pin updated in the same commit.
+// 3.12 (owner, fonts): the fonts of the Kaspchem pages are served from this site (kaspchem/assets/fonts, fonts.css) instead of Google Fonts. netlify.toml: the content security policy of /kaspchem/* and /admin/kaspchem/* no longer allows fonts.googleapis.com and fonts.gstatic.com (style-src and font-src now allow only this site) and the font files get a long cache header; pin updated in the same commit.
 const IDENTICAL = {
-  'kaspchem/assets/engine.js': '98c7330dac2d24c2', 'netlify.toml': 'e9cc53f90e93b25a',
+  'kaspchem/assets/engine.js': '98c7330dac2d24c2', 'netlify.toml': 'fca35b2bd0df304d',
   'netlify/functions/_kaspchem/admin-entry.js': '6fcac9a291a5ba53', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '847d6dcd0e23412d',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
   'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': 'd5784b3bb3596db4', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
   'netlify/functions/kaspchem-admin.mjs': '7da5363373286015', 'netlify/functions/kaspchem-config.js': '2cce4be0d08b8aad', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'e40c540e94d06f56', 'netlify/functions/send-results.js': 'b254c4664be5303d',
