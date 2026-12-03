@@ -93,9 +93,12 @@ test('answers of all published topics in one map: work and fees keep their own m
 test('golden master: the engine still returns exactly what was recorded for the published questionnaires (all answer paths)', () => {
   const snap = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'golden', 'published-v1.json'), 'utf8'));
   const topics = load(PUBLISHED);
+  // 3.12.2026: tax-refunds and national-insurance were revised (the new answer both adds paths); their digests are recorded in published-rev-2026-12.json, the other eight stay in published-v1.json.
+  // That every path of BEFORE the revision gives the same result is proved separately, path by path, in tests/questionnaire-revision-2026-12.test.js.
+  const rev = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'golden', 'published-rev-2026-12.json'), 'utf8'));
   // the file bytes are no longer pinned (version 1.0 added steps and official links); tests/published-content.test.js pins every question, condition, rule and text, and the digests below pin the results of all answer paths
   topics.forEach((t) => {
-    const got = GM.topicSnapshot(E, t), want = snap.topics[t.id];
+    const got = GM.topicSnapshot(E, t), want = rev.topics[t.id] || snap.topics[t.id];
     assert.equal(got.paths, want.paths, t.id + ' path count');
     assert.equal(got.digest, want.digest, t.id + ' results differ from the recorded ones');
   });

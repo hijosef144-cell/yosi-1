@@ -1,0 +1,40 @@
+{
+ "note": "Golden master of the two topics revised on 3.12.2026 (tax-refunds, national-insurance), recorded from kaspchem/content/topics.json version 2. The other eight topics stay in published-v1.json. That every path of BEFORE the revision gives the same result is proved in tests/questionnaire-revision-2026-12.test.js (the new answer both adds paths).",
+ "topics": {
+  "tax-refunds": {
+   "mode": "exhaustive",
+   "paths": 198,
+   "invalid": 0,
+   "digest": "273cf4b5bc31e7cefca9b5eadd24a27a5098f7cb03c040b9cd67eaa495505f6b",
+   "outcomes": {
+    "found": 170,
+    "none": 4,
+    "insufficient": 24
+   },
+   "fires": {
+    "tx-dep": 66,
+    "tx-family": 66,
+    "tx-multi": 108,
+    "tx-nofile": 63
+   }
+  },
+  "national-insurance": {
+   "mode": "exhaustive",
+   "paths": 120,
+   "invalid": 0,
+   "digest": "14fa6c1e6f78fd93ccae3fa1f6cb4149a2f80457103dcb326c774dfd6781e1cc",
+   "outcomes": {
+    "found": 104,
+    "none": 12,
+    "insufficient": 4
+   },
+   "fires": {
+    "ni-birth": 30,
+    "ni-ill": 30,
+    "ni-kids": 40,
+    "ni-layoff": 30,
+    "ni-ret": 24
+   }
+  }
+ }
+}

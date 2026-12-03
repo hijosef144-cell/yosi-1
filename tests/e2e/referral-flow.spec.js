@@ -11,10 +11,11 @@ test.beforeEach(async ({ request }) => { await request.get(BASE + '/__demo/switc
 
 const FAMILY = { name: 'דנה לוי', phone: '0501234567', email: 'dana.levi@example.test' };
 const TAX = ['עבדתי חלק מהשנה', 'כן', 'לא', 'לא', 'לא'];
-async function toResult(page, answers) {
+async function toResult(page, answers, opts) {
   await page.goto(BASE + '/kaspchem/check/tax-refunds');
   for (const a of answers) { await page.locator('button', { hasText: new RegExp('^\\s*' + a + '\\s*$') }).first().click(); await page.waitForTimeout(150); }
   await page.waitForSelector('.paths');
+  if (!(opts && opts.closed)) { const wb = page.locator('#wb-pro'); if (await wb.count()) await wb.click(); }   // the way "I want help from a professional" opens the services
 }
 const sink = async (request) => (await (await request.get(BASE + '/__demo/sink.json')).json());
 
@@ -65,6 +66,9 @@ test('the administration shows the referral: state, attempts, the stop switch wi
   await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await page.getByRole('button', { name: 'הפניות לספקים', exact: true }).click(); await page.waitForSelector('#refstate');
   await expect(page.locator('#refstate')).toContainText('פתוחה'); await expect(page.locator('#refstate')).toContainText('תיבת בדיקות בלבד');
   await expect(page.locator('#reftbl tbody tr').first()).toContainText('נשמרה בתיבת בדיקות'); await expect(page.locator('#reftbl tbody tr').first()).toContainText('1 מתוך 3');
+  // the intended recipient is shown to the administrators; date and time on two lines, left to right
+  await expect(page.locator('#reftbl tbody tr').first()).toContainText('demo-provider@example.test');
+  const dt = page.locator('#reftbl tbody tr').first().locator('.dt'); expect((await dt.innerText()).replace(/\s+/g, ' ')).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/); expect(await dt.locator('br').count()).toBe(1);
   await page.locator('button[data-open]').first().click(); await page.waitForSelector('#refarea table'); await expect(page.locator('#refarea')).toContainText('transfer-2026-12-v2'); await expect(page.locator('#refarea')).toContainText('לא הועברו מספר זהות');
   await page.locator('#x').click();
   await page.locator('#refstop').click(); await page.waitForSelector('#refgo'); await expect(page.locator('#refstate')).toContainText('עצורה');
@@ -81,31 +85,65 @@ test('no horizontal scroll and no clipped text on the chooser and the form at th
 // ---- the UX round of 3.12 (owner's review of the screens): a short result, the choice kept apart from the findings, a short two-consent form, honest words after sending ----------------------------------
 async function toForm(page, svc) { await toResult(page, TAX); await page.locator('label.svc', { hasText: svc || 'תיאום מס' }).click(); await page.locator('#cta').click(); await page.waitForSelector('#lead'); }
 
-test('the result is short: what came up and the way on come first; the long explanations and official links are folded below and one tap away', async ({ page }) => {
-  await toResult(page, TAX);
+test('the result is short: what came up, then two ways on; nothing long is shown until the family chooses one', async ({ page }) => {
+  await toResult(page, TAX, { closed: true });
   const sum = page.locator('.summary'); await expect(sum).toBeVisible(); await expect(sum.locator('.sumlist li')).toHaveCount(2);
   await expect(sum).toContainText('אינם אבחון, ואינם קובעים זכאות או צורך בשירות');   // general findings, not a diagnosis and not an entitlement
   const y = async (sel) => (await page.locator(sel).first().boundingBox()).y;
-  expect(await y('.summary')).toBeLessThan(await y('.paths')); expect(await y('.paths')).toBeLessThan(await y('#fold'));   // summary, then the way on, then the explanations
-  const narrow = page.viewportSize().width < 700;
-  await expect(page.locator('#fold')).toHaveJSProperty('open', !narrow);   // folded on a phone, open on a wide screen
-  // the result block was about 2800 px tall on a phone before the short layout (now about 1500, with the choice within two screens)
-  if (narrow) { const h = (await page.locator('#result').boundingBox()).height; expect(h).toBeLessThan(1700); expect(await y('label.svc')).toBeLessThan(page.viewportSize().height * 2); }   // the choice is reachable within two screens
-  // nothing is removed: one tap opens every next step and every official link
-  await page.locator('[data-go=details]').click(); await expect(page.locator('#fold')).toHaveJSProperty('open', true);
-  await expect(page.locator('#fold')).toContainText('הצעד הבא'); await expect(page.locator('#fold .find a[href^="http"]').first()).toBeVisible();
-  // the other shortcut leads to the choice
-  await page.locator('[data-go=paths]').click(); await expect(page.locator('#paths-h')).toBeFocused();
+  expect(await y('.summary')).toBeLessThan(await y('#wb-self')); expect(await y('#wb-self')).toBeLessThan(await y('#wb-pro'));   // the summary, then the two ways
+  await expect(page.locator('#wb-self')).toContainText('אני רוצה לבדוק ולטפל בעצמי'); await expect(page.locator('#wb-pro')).toContainText('אני רוצה עזרה מנותן שירות מקצועי');
+  await expect(page.locator('#way-self')).toBeHidden(); await expect(page.locator('#way-pro')).toBeHidden();   // neither is open: no explanation, no price list forced on anyone
+  if (page.viewportSize().width < 700) { const h = (await page.locator('#result').boundingBox()).height; expect(h).toBeLessThan(1150); }   // the closed result block was about 2800 px tall on a phone before the short layout
+  // the first way: every next step and every official link, as one simple action each
+  await page.locator('#wb-self').click(); await expect(page.locator('#wb-self')).toHaveAttribute('aria-expanded', 'true'); await expect(page.locator('#way-self')).toBeVisible(); await expect(page.locator('#way-pro')).toBeHidden();
+  await expect(page.locator('#way-self')).toContainText('הצעד הבא'); const go = page.locator('#way-self .go-official').first(); await expect(go).toBeVisible(); await expect(go).toHaveText(/^לבדיקה באתר /); await expect(go).toHaveAttribute('href', /^https:\/\//);
+  // the long label with the form number and the date the link was checked are kept, one tap away
+  const more = page.locator('#way-self .links-more').first(); await expect(more).toHaveJSProperty('open', false); await more.locator('summary').click(); await expect(more).toContainText('הקישור נבדק');
+  // the second way: the services, the prices, the way to the form; the first closes
+  await page.locator('#wb-pro').click(); await expect(page.locator('#way-pro')).toBeVisible(); await expect(page.locator('#way-self')).toBeHidden(); await expect(page.locator('label.svc')).toHaveCount(2); await expect(page.locator('#cta')).toBeVisible();
+  await page.locator('#wb-pro').click(); await expect(page.locator('#way-pro')).toBeHidden();   // pressing the open one closes it
 });
 
-test('a general finding is not a service: the choice is the family\'s own, nothing is pre-selected or called a need, and the price is stated once, the same everywhere', async ({ page }) => {
+test('the headline is warm but not a promise; the chip still says the results are preliminary', async ({ page }) => {
+  await toResult(page, TAX, { closed: true });
+  await expect(page.locator('#rt')).toHaveText('יפה! מצאנו 2 נושאים שכדאי לכם לבדוק'); await expect(page.locator('.warm')).toHaveText('ייתכן שמגיעים לכם כספים או הטבות שלא ניצלתם!');
+  await expect(page.locator('.prelim')).toHaveText('תוצאות ראשוניות בלבד');
+  for (const bad of ['זכאים', 'נמצאו כספים', 'קיבלתם', 'בוודאות']) await expect(page.locator('.head')).not.toContainText(bad);
+});
+
+test('a general finding is not a service: the choice is the family\'s own, nothing is pre-selected or called a need, the price is stated once, and the no-payment sentence is there', async ({ page }) => {
   await toResult(page, TAX);
   await expect(page.locator('input[name=svc]:checked')).toHaveCount(0);
-  const paths = page.locator('.paths'); await expect(paths).toContainText('זו בחירה שלכם, והבדיקה אינה קובעת שאתם זקוקים לשירות מסוים');
-  await expect(paths).toContainText('המחיר שמוצג הוא המחיר המוסכם לשירות, והתשלום הוא ישירות אליו');
+  const pro = page.locator('#way-pro'); await expect(pro).toContainText('זו בחירה שלכם, והבדיקה אינה קובעת שאתם זקוקים לשירות מסוים');
+  await expect(pro).toContainText('המחיר שמוצג הוא המחיר המוסכם לשירות, והתשלום הוא ישירות אליו');
+  await expect(pro).toContainText('בחירת השירות והשארת הפרטים אינן מחייבות בתשלום');
   for (const bad of ['המחיר הסופי נקבע', 'מומלץ', 'מתאים לכם', 'הכי מתאים']) await expect(page.locator('body')).not.toContainText(bad);
   await page.locator('label.svc', { hasText: 'תיאום מס' }).click(); await page.locator('#cta').click(); await page.waitForSelector('#lead');
   await expect(page.locator('#sel-sum')).toContainText('80 ₪ (מחיר מוסכם)'); await expect(page.locator('body')).not.toContainText('המחיר הסופי נקבע');
+});
+
+test('the progress bar: a check inside each finished step and a visible percentage, on a phone too, nothing clipped', async ({ page }) => {
+  await page.goto(BASE + '/kaspchem/check/tax-refunds');
+  await expect(page.locator('.pmeta .pct b')).toHaveText('0%'); await expect(page.locator('.progress.segs span .ck')).toHaveCount(0);
+  await page.locator('button', { hasText: /^\s*עבדתי חלק מהשנה\s*$/ }).first().click(); await expect(page.locator('.progress.segs span.done .ck')).toHaveCount(1);
+  const pct = page.locator('.pmeta .pct b'); await expect(pct).toHaveText(/^[1-9]\d?%$/);
+  await page.locator('button', { hasText: /^\s*כן\s*$/ }).first().click(); await expect(page.locator('.progress.segs span.done .ck')).toHaveCount(2);
+  // the percentage is inside the screen and not cut; the step line ("question X of Y") is for screen readers only, so it does not repeat the bar
+  const vw = page.viewportSize().width; const box = await pct.boundingBox(); expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(vw);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vw + 1);
+  await expect(page.locator('.pmeta .sr')).toContainText('שאלה 3 מתוך'); expect(await page.locator('.pmeta .sr').evaluate((e) => e.getBoundingClientRect().width)).toBeLessThanOrEqual(2);
+  await expect(page.locator('.progress.segs')).toHaveAttribute('role', 'progressbar');   // the real accessible progress is unchanged
+});
+
+test('the success screen: a short coin animation under the tick, once, still for reduced motion, and nothing in it about money found', async ({ page }) => {
+  await toForm(page);
+  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email); await page.check('#c-contact'); await page.check('#c-transfer');
+  await page.click('#send'); await page.waitForSelector('#done');
+  await expect(page.locator('.coinpile')).toHaveAttribute('aria-hidden', 'true'); await expect(page.locator('.coinpile .cp')).toHaveCount(6);
+  expect(await page.locator('.coinpile .cp').first().evaluate((e) => getComputedStyle(e).animationIterationCount)).toBe('1');   // once
+  await expect(page.locator('#done .tick')).toBeVisible(); await expect(page.locator('#done')).not.toContainText('נמצא כסף');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await page.locator('.coinpile .cp').first().evaluate((e) => getComputedStyle(e).animationName)).toBe('none');   // reduced motion: the pile is simply there
 });
 
 test('the form: two separate consents, the transfer consent short and complete, price, payment and rights one tap away, the storage abroad stated', async ({ page }) => {

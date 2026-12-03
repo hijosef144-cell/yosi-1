@@ -66,7 +66,9 @@ const titlesOf = (topic, ids) => (ids || []).map((fid) => { const rule = (topic.
 
 // The message the provider receives. The contact details and the topics found, the service and the price shown, the consent in one line, and what was NOT passed on.
 function buildMessage(v, applicant, titles) {
-  const when = new Date(v.consent_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short' });
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(v.consent_at)).reduce((o, x) => { o[x.type] = x.value; return o; }, {});
+  const dateS = parts.day + '.' + parts.month + '.' + parts.year, timeS = parts.hour + ':' + parts.minute;
+  const when = ltr(dateS) + ' בשעה ' + ltr(timeS), whenHtml = '<span dir="ltr">' + dateS + '</span> בשעה <span dir="ltr">' + timeS + '</span>';
   const subject = 'פנייה חדשה מכספכם (מספר ' + v.request_id + '): ' + v.service_name;
   const lines = [
     'שלום ' + v.provider_name + ',',
@@ -95,7 +97,7 @@ function buildMessage(v, applicant, titles) {
     '<p><b>שירות שנבחר:</b> ' + esc(v.service_name) + (v.price != null ? '<br>המחיר שהוצג למשפחה: ' + esc(shekel(v.price)) + ', המחיר המוסכם לשירות זה.' : '') + '<br>השירות נבחר על ידי הפונה. הבדיקה באתר היא כללית ואינה קובעת צורך או זכאות.</p>' +
     '<p><b>פרטי הפונה</b><br>שם: ' + esc(applicant.name) + '<br>טלפון: <span dir="ltr">' + esc(applicant.phone) + '</span><br>דוא״ל: <span dir="ltr">' + esc(applicant.email) + '</span></p>' +
     '<p><b>נושאים שעלו בבדיקה (כותרות בלבד)</b></p>' + (titles.length ? '<ul>' + titles.map(li).join('') + '</ul>' : '<p>לא צוינו.</p>') +
-    '<p style="background:#f6f1e4;padding:10px 12px;border-right:4px solid #c9a24b"><b>הסכמה:</b> הפונה אישר/ה במפורש בטופס באתר, ב־' + esc(when) + ' (נוסח הסכמה ' + esc(v.consent_version) + '), להעביר אליך את הפרטים האלה לצורך יצירת קשר בנושא השירות הזה בלבד.</p>' +
+    '<p style="background:#f6f1e4;padding:10px 12px;border-right:4px solid #c9a24b"><b>הסכמה:</b> הפונה אישר/ה במפורש בטופס באתר, ב־' + whenHtml + ' (נוסח הסכמה ' + esc(v.consent_version) + '), להעביר אליך את הפרטים האלה לצורך יצירת קשר בנושא השירות הזה בלבד.</p>' +
     '<p><b>לא נמסרו:</b> מספר זהות, מסמכים ותשובות הבדיקה המלאות. אם תזדקק להם, יש לאסוף אותם ישירות מהפונה בערוץ מאובטח שלך ובאישורו.</p>' +
     '<p>בבקשה: ליצור קשר עם הפונה בהקדם; להשתמש בפרטים רק למטרה הזו; אם הפונה מבקש תיקון או מחיקה של פרטיו, ליישם זאת ולהודיע לכספכם.<br>אפשר להשיב להודעה הזו: התשובה תגיע ישירות לפונה.</p>' +
     '<p style="color:#667">כספכם: ארגון חסד הפועל בשיתוף מצפן כלכלי</p></div>';
@@ -190,11 +192,11 @@ const summary = (v) => ({ status: v.status, provider: v.provider_name, service: 
 // ---- for the administration ------------------------------------------------------------------------------------------------------------------------------
 async function list(limit) {
   const rows = await db.query("SELECT value, updated_at FROM settings WHERE key LIKE $1 ORDER BY updated_at DESC LIMIT $2", [PREFIX + '%', Math.min(Number(limit) || 200, 500)]);
-  return rows.map((r) => view(r.value, r.updated_at));
+  return rows.map((r) => Object.assign(view(r.value, r.updated_at), { recipient: r.value.recipient || null }));
 }
 async function forRequest(rid) {
   const rows = await db.query("SELECT value, updated_at FROM settings WHERE key LIKE $1 ORDER BY key", [PREFIX + Number(rid) + '.%']);
-  return rows.map((r) => view(r.value, r.updated_at));
+  return rows.map((r) => Object.assign(view(r.value, r.updated_at), { recipient: r.value.recipient || null }));
 }
 // The referrals of one applicant (the export of the right of access): the ledger rows carry the applicant's id; the provider's address is not part of the view.
 async function forApplicant(aid) {

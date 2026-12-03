@@ -118,9 +118,10 @@
     return h;
   }
 
+  var CHECK = '<svg class="ck" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 7.4l2.7 2.7L11 4.6"/></svg>';   // a finished step: a small check inside the step
   function segs(p) {
     var h = '';
-    for (var i = 0; i < p.total; i++) h += '<span class="' + (i < p.done ? 'done' : i === p.done ? 'cur' : '') + '"></span>';
+    for (var i = 0; i < p.total; i++) h += '<span class="' + (i < p.done ? 'done' + (i === p.done - 1 ? ' new' : '') : i === p.done ? 'cur' : '') + '">' + (i < p.done ? CHECK : '') + '</span>';
     return h;
   }
 
@@ -135,9 +136,10 @@
     app.innerHTML =
       crumb() +
       '<div class="progress segs" role="progressbar" aria-valuemin="0" aria-valuemax="' + p.total + '" aria-valuenow="' + p.done + '" aria-label="התקדמות בשאלון">' + segs(p) + '</div>' +
-      '<div class="pmeta"><span>שאלה ' + (p.done + 1) + ' מתוך ' + p.total + '</span><span class="enc" aria-live="polite">' + esc(enc) + '</span></div>' +
+      '<div class="pmeta"><span class="pct"><b>' + pct + '%</b> מהשאלון הושלם</span><span class="sr">שאלה ' + (p.done + 1) + ' מתוך ' + p.total + '</span><span class="enc" aria-live="polite">' + esc(enc) + '</span></div>' +
       '<section class="q ' + (reduce ? '' : 'slide-in') + '" aria-labelledby="qt">' + intro +
       '<h1 id="qt">' + esc(q.text) + '</h1>' + (q.help ? '<p class="help">' + esc(q.help) + '</p>' : '') +
+      (q.explain ? '<details class="explain"><summary>מה הכוונה?</summary><p>' + esc(q.explain) + '</p></details>' : '') +   // optional: a longer explanation behind one tap; it never answers the question ("I do not know" stays a separate answer)
       (q.multi ? '<p class="multihint">אפשר לבחור יותר מתשובה אחת</p>' : '') +
       '<div class="opts" role="' + (q.multi ? 'group' : 'radiogroup') + '" aria-labelledby="qt">' +
       q.options.map(function (o) {
@@ -222,14 +224,14 @@
       html += routerResult(res, m);
     } else if (res.outcome === 'found') {
       html += '<div class="head"><div class="big" id="num">' + (reduce ? n : 0) + '</div><div class="bigcap">נושאים שכדאי לברר</div><div class="goldline" aria-hidden="true"></div>' +
-        '<h1 id="rt">' + esc(n === 1 ? 'זיהינו נושא אחד שכדאי לבדוק' : m.found.replace('{n}', n)) + ' ב' + esc(topic.name) + '</h1>' +
+        (referralMode() ? warmHeadline(n) : '<h1 id="rt">' + esc(n === 1 ? 'זיהינו נושא אחד שכדאי לבדוק' : m.found.replace('{n}', n)) + ' ב' + esc(topic.name) + '</h1>') +
         PRELIM + '</div>' +
         '';
       var cards = res.cards || res.findings;
       var list = '<ul class="finds">' + cards.map(function (f, i) {
           var body = f.parts
-            ? '<span>' + esc(f.intro || '') + '</span>' + f.parts.map(function (p) { return '<span class="fx part"><b>' + esc(p.section || p.title) + '</b> ' + esc(p.why) + (p.step ? ' ' + esc(p.step) : '') + '</span>'; }).join('') + findingExtras({ step: f.step, official: f.official, refer: f.refer })
-            : '<span>' + esc(f.why) + '</span>' + findingExtras(f);
+            ? '<span>' + esc(f.intro || '') + '</span>' + f.parts.map(function (p) { return '<span class="fx part"><b>' + esc(p.section || p.title) + '</b> ' + esc(p.why) + (p.step ? ' ' + esc(p.step) : '') + '</span>'; }).join('') + findingExtras({ step: f.step, official: f.official, refer: f.refer }, referralMode())
+            : '<span>' + esc(f.why) + '</span>' + findingExtras(f, referralMode());
           return '<li class="find" style="animation-delay:' + (reduce ? 0 : 500 + i * 220) + 'ms"><i class="mk" aria-hidden="true"></i><div><b>' + esc(f.title) + '</b>' + body + '</div></li>';
         }).join('') + '</ul>';
       var pathsPart = referralReady() ? pathsHtml() : '';
@@ -264,14 +266,11 @@
   /* ---- 3.12: the automatic route. When every offered service of this topic carries its provider and the automatic referral is open (private.referral_email_enabled), the family CHOOSES one service,
      confirms in the form that its details go to THAT provider, and the request is e-mailed to the provider with no administrator in between. Otherwise the card is exactly the one that was approved before. ---- */
   function referralMode() { var tp = topicPrices(); return tp.length > 0 && tp.every(function (p) { return p.referral === true && p.service_id && p.provider; }); }
-  function pathsChooseHtml() {
+  function pathsChooseHtml() {   // the content of the second way (a professional): the services of the topic, the price statement, the next step
     var opts = topicPrices().map(function (p) { return '<label class="svc"><input type="radio" name="svc" value="' + esc(p.id) + '"><span class="svc-t"><b>' + esc(p.label) + '</b><small>נותן השירות: ' + esc(p.provider) + '</small></span><span class="svc-p">' + (p.price != null ? esc(shekel(p.price)) : '') + '</span></label>'; }).join('');
-    return '<section class="paths" aria-labelledby="paths-h"><h2 id="paths-h">איך ממשיכים מכאן?</h2><div class="paths-grid">' +
-      '<div class="path"><b>לפעול בעצמכם</b><p>הצעד הבא והקישור לאתר הרשמי של כל נושא מופיעים בפירוט למטה.</p></div>' +
-      '<div class="path path-pro"><b>שירות מקצועי דרך כספכם</b><p>מעדיפים שבעל מקצוע עצמאי יטפל בזה? זו בחירה שלכם, והבדיקה אינה קובעת שאתם זקוקים לשירות מסוים. ' + payLine() + '</p>' +
+    return '<p>מעדיפים שבעל מקצוע עצמאי יטפל בזה? זו בחירה שלכם, והבדיקה אינה קובעת שאתם זקוקים לשירות מסוים. ' + payLine() + '</p>' +
       '<fieldset class="svc-list"><legend class="sr">בחירת שירות</legend>' + opts + '</fieldset>' +
-      '<button type="button" class="btn" id="cta" aria-expanded="false" disabled>המשך לפרטים</button><p class="reassure">הבחירה אינה מחייבת. בשלב הבא תראו אילו פרטים יועברו ולמי, והם יישלחו רק אחרי שתאשרו.</p></div>' +
-      '</div></section>';
+      '<button type="button" class="btn" id="cta" aria-expanded="false" disabled>המשך לפרטים</button><p class="reassure">בחירת השירות והשארת הפרטים אינן מחייבות בתשלום. בשלב הבא תראו אילו פרטים יועברו ולמי, והם יישלחו רק אחרי שתאשרו.</p>';
   }
   /* CONSENT-TRANSFER-BEGIN (the wording is pinned by tests/referral-consent-pin.test.js: a change here needs a new version in referral.js and the lawyer's approval) */
   function transferText(p) { return 'אני מאשר/ת שכספכם יעבירו אוטומטית, בדוא״ל, אל <b>' + esc(p.provider) + '</b> (נותן שירות עצמאי): שם, טלפון, דוא״ל, השירות שבחרתי (<b>' + esc(p.label) + '</b>) וכותרות הממצאים מהבדיקה בלבד. לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי. נותן השירות ייצור איתי קשר בנושא השירות הזה בלבד.'; }
@@ -280,23 +279,28 @@
   var ABROAD = 'בשליחה אתם מסכימים שהמידע יישמר ויעובד גם מחוץ לישראל (אירופה וארצות הברית), כמפורט ב<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.';
   /* CONSENT-TRANSFER-END */
   function payLine() { return topicPrices().every(function (p) { return p.price != null; }) ? 'המחיר שמוצג הוא המחיר המוסכם לשירות, והתשלום הוא ישירות אליו.' : 'המחיר נקבע מול נותן השירות, והתשלום הוא ישירות אליו.'; }
-  // 3.12 (owner's review of the screens): the result is SHORT with the automatic route: the titles of what came up, one honest sentence (general findings, not a diagnosis), the way on (act yourself or choose a service),
-  // and the long explanations and official links folded in one block below (open by default on a wide screen). Nothing is removed: every next step and every official link is one tap away.
+  // 3.12 (owner's review of the screens): the headline is warm but hedged ("it may be"), and the chip under it still says the results are preliminary.
+  function warmHeadline(n) { return '<h1 id="rt">' + esc(n === 1 ? 'יפה! מצאנו נושא אחד שכדאי לכם לבדוק' : 'יפה! מצאנו ' + n + ' נושאים שכדאי לכם לבדוק') + '</h1><p class="warm">ייתכן שמגיעים לכם כספים או הטבות שלא ניצלתם!</p>'; }
+  // The result screen of the automatic route: what came up (titles only) with one honest line, then TWO ways on. Neither is open at first, so nothing long is forced on the family:
+  // the first opens every next step and official link, the second opens the services, the prices and the way to the form.
   function summaryFirst(cards, list, pathsPart, ctaRow) {
-    var wide = !!(window.matchMedia && window.matchMedia('(min-width: 700px)').matches);
     return '<section class="summary" aria-labelledby="sum-h"><h2 id="sum-h">בקצרה: מה עלה בבדיקה</h2><ul class="sumlist">' + cards.map(function (f) { return '<li>' + esc(f.title) + '</li>'; }).join('') + '</ul>' +
-      '<p class="sum-note">אלה ממצאים כלליים מתוך התשובות שלכם. הם אינם אבחון, ואינם קובעים זכאות או צורך בשירות.</p>' +
-      '<div class="sum-actions"><button type="button" class="btn" data-go="paths">לאפשרויות להמשך</button><button type="button" class="btn link" data-go="details">לצעדים ולקישורים הרשמיים</button></div></section>' +
-      pathsPart + '<details class="fold" id="fold"' + (wide ? ' open' : '') + '><summary>הצעדים הבאים והקישורים הרשמיים לכל נושא</summary>' + list + '</details>' + ctaRow;
+      '<p class="sum-note">אלה ממצאים כלליים מתוך התשובות שלכם. הם אינם אבחון, ואינם קובעים זכאות או צורך בשירות.</p></section>' +
+      '<section class="paths ways" aria-labelledby="paths-h"><h2 id="paths-h">איך תרצו להמשיך?</h2><div class="way-btns">' +
+      '<button type="button" class="way" id="wb-self" aria-expanded="false" aria-controls="way-self"><b>אני רוצה לבדוק ולטפל בעצמי</b><small>הצעדים הבאים והקישורים הרשמיים</small></button>' +
+      '<button type="button" class="way way-pro" id="wb-pro" aria-expanded="false" aria-controls="way-pro"><b>אני רוצה עזרה מנותן שירות מקצועי</b><small>השירותים, המחירים וההמשך לטופס</small></button></div>' +
+      '<div class="way-panel" id="way-self" role="region" aria-labelledby="wb-self" hidden>' + list + '</div>' +
+      '<div class="way-panel path-pro" id="way-pro" role="region" aria-labelledby="wb-pro" hidden>' + pathsPart + '</div></section>' + ctaRow;
   }
-  function wireChooser(box) {   // the chooser's own wiring: the two shortcuts of the summary; choosing a service enables the next step and names the provider in the consent
+  function wireChooser(box) {   // the chooser's own wiring: the two ways on; choosing a service enables the next step and names the provider in the consent
     if (!referralMode()) return;
-    [].forEach.call(box.querySelectorAll('[data-go]'), function (b) {
+    var ways = [['wb-self', 'way-self'], ['wb-pro', 'way-pro']];
+    ways.forEach(function (w) {
+      var b = document.getElementById(w[0]); if (!b) return;
       b.addEventListener('click', function () {
-        var toDetails = b.getAttribute('data-go') === 'details', target;
-        if (toDetails) { target = document.getElementById('fold'); if (target) target.open = true; } else { target = document.getElementById('paths-h'); if (target) target.setAttribute('tabindex', '-1'); }
-        if (!target) return; target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-        var f = toDetails ? target.querySelector('summary') : target; if (f) f.focus({ preventScroll: true });
+        var wasOpen = b.getAttribute('aria-expanded') === 'true';
+        ways.forEach(function (x) { var xb = document.getElementById(x[0]), xp = document.getElementById(x[1]), on = x === w && !wasOpen; if (xb) { xb.setAttribute('aria-expanded', String(on)); xp.hidden = !on; } });
+        if (!wasOpen) document.getElementById(w[1]).scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
       });
     });
     var go = document.getElementById('cta'); if (!go) return;
@@ -382,11 +386,27 @@
       return '<span class="fx-line">' + (m ? '<b>' + esc(m[1]) + ':</b> ' + esc(m[2]) : esc(p)) + '</span>';
     }).join('') + '</span>';
   }
-  function findingExtras(f) {
+  // The simple way to show the official links (the automatic route): one clear action per link, e.g. "לבדיקה באתר רשות המסים". The long label (with form numbers) and the date the link was checked are kept, in a details block below.
+  function authorityOf(label) { var m = /\s*\(([^()]+)\)\s*$/.exec(label || ''); return m && !/^(gov\.il|[\d.\/]+|כרטיסי אשראי)$/.test(m[1]) ? m[1] : ''; }
+  function linkSimple(o, multi) {
+    var url = o && safeUrl(o.url); if (!url) return '';
+    var label = String(o.label || ''), who = label.replace(/\s*\([^()]+\)\s*$/, '');
+    return '<span class="fx"><a class="go-official" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc('לבדיקה באתר ' + (authorityOf(label) || 'הרשמי')) + '</a>' + (multi && who ? ' <small class="go-who">' + esc(who) + '</small>' : '') + '</span>';
+  }
+  function linksDetail(list) {
+    return '<details class="fx fxd links-more"><summary>פרטי הקישורים והטפסים</summary><ul>' + list.map(function (o) { return '<li>' + esc(o.label || '') + (o.checked ? ' <small>(הקישור נבדק ' + esc(heDate(o.checked)) + ')</small>' : '') + '</li>'; }).join('') + '</ul></details>';
+  }
+  function findingExtras(f, simple) {
     var h = '';
     if (f.step) h += stepHtml(f.step);
-    h += linkHtml(f.official, true);
-    (f.officialMore || []).forEach(function (o) { h += linkHtml(o, false); });
+    if (simple) {
+      var all = [f.official].concat(f.officialMore || []).filter(function (o) { return o && safeUrl(o.url); });
+      all.forEach(function (o) { h += linkSimple(o, all.length > 1); });
+      if (all.length) h += linksDetail(all);
+    } else {
+      h += linkHtml(f.official, true);
+      (f.officialMore || []).forEach(function (o) { h += linkHtml(o, false); });
+    }
     if (f.refer) h += '<details class="fx fxd"><summary>להמשך טיפול ועלויות</summary>' + esc(f.refer) + '</details>';
     return h;
   }
@@ -454,12 +474,19 @@
     var others = topics.filter(function (t) { return t.id !== topic.id && t.kind !== 'router' && t.kind !== 'deep'; });
     var slot = document.getElementById('lead-slot');
     slot.innerHTML = '<div class="lead done" id="done" tabindex="-1"><div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>' +
-      '<h2>הפנייה התקבלה, תודה</h2>' + doneText(res) + '<p>בינתיים אפשר להמשיך לבדוק תחומים נוספים:</p>' +
+      coinPile() + '<h2>הפנייה התקבלה, תודה</h2>' + doneText(res) + '<p>בינתיים אפשר להמשיך לבדוק תחומים נוספים:</p>' +
       '<div class="more">' + others.map(function (t) { return '<a href="/kaspchem/check/' + t.id + '">' + KaspIcon(t.icon, 26) + '<span>' + esc(t.name) + '</span></a>'; }).join('') + '</div></div>';
     var d = document.getElementById('done'); d.focus({ preventScroll: true }); d.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
     var cta = document.getElementById('cta'); if (cta) cta.hidden = true;
   }
 
+  // Six gold coins fall one after the other and settle in a small pile (CSS only, once). aria-hidden: it is decoration for "your request was completed".
+  function coinPile() {
+    var pos = [[38, 58], [60, 58], [82, 58], [49, 47], [71, 47], [60, 36]];
+    return '<div class="coinpile" aria-hidden="true"><svg viewBox="0 0 120 70" focusable="false">' + pos.map(function (p, i) {
+      return '<g transform="translate(' + p[0] + ' ' + p[1] + ')"><g class="cp" style="--i:' + i + '"><ellipse rx="13" ry="5" fill="url(#kp-coin)" stroke="#b98417" stroke-width="1.2"/><ellipse rx="7.5" ry="2.5" fill="none" stroke="#b98417" stroke-width="1"/></g></g>';
+    }).join('') + '</svg></div>';
+  }
   // What the family is told after sending: the request number, and, for the automatic route, the truth about the transfer (sent, or saved and not yet passed on). A test mailbox is said to be one.
   function doneText(res) {
     var rf = res && res.referral, num = res && res.ref ? '<p class="refno">מספר פנייה: <strong dir="ltr">' + esc(res.ref) + '</strong></p>' : '';

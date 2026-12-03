@@ -827,6 +827,8 @@ test('property (V6): with unknown answers mixed in, a finding for a person is ne
   }
 });
 
+// 3.12.2026: deep-published-v1.json was re-recorded on purpose after the revision of tax-refunds and national-insurance (the new answer both changes which paths the seeded sample draws).
+// That nothing from before changed is proved by the last test of tests/questionnaire-revision-2026-12.test.js: 1500 seeded answer sets drawn on the OLD composition give the same deep result on the new one.
 test('deep golden master: the composed deep check gives exactly what was recorded on 3,000 seeded paths (published ten, and V6 when present)', () => {
   const G = require('../scripts/golden-deep.js'), dir = path.join(root, 'tests', 'fixtures', 'golden');
   assert.ok(G.check(path.join(root, 'kaspchem', 'content', 'topics.json'), path.join(dir, 'deep-published-v1.json')).same, 'published ten: the deep check changed; re-record on purpose');

@@ -69,7 +69,7 @@ test('FLOW into the mail sink: stored first, one message with the lawful fields 
     const notes = await w.owner("SELECT author, body FROM request_notes WHERE request_id = $1", [j.ref]); assert.equal(notes.length, 1); assert.equal(notes[0].author, 'system:referral'); assert.match(notes[0].body, /בתיבת בדיקות בלבד/);
     // exactly one message, to the provider's address (intended: a sink never delivers)
     const box = mailer.sinkMessages(); assert.equal(box.length, 1); const m = box[0];
-    assert.equal(m.intended_to, PROVIDER_EMAIL); assert.equal(m.replyTo, FAMILY.email);
+    assert.equal(m.intended_to, PROVIDER_EMAIL); assert.equal(m.replyTo, FAMILY.email); assert.deepEqual([m.from.name, m.from.address], ['כספכם', 'sink@kaspchem.invalid']); assert.match(m.text, /ב־\u2066\d{2}\.\d{2}\.\d{4}\u2069 בשעה \u2066\d{2}:\d{2}\u2069/, 'the consent time: date and time apart, left to right, Israeli format');
     assert.match(m.subject, new RegExp('מספר ' + j.ref)); assert.match(m.subject, /פנייה חדשה מכספכם/);
     for (const part of [FAMILY.name, FAMILY.phone, FAMILY.email, 'עבודה חלקית או אצל כמה מעסיקים', 'המחיר המוסכם לשירות זה', 'השירות נבחר על ידי הפונה. הבדיקה באתר היא כללית ואינה קובעת צורך או זכאות', 'transfer-2026-12-v2', 'לא נמסרו: מספר זהות, מסמכים ותשובות הבדיקה המלאות']) { assert.ok(m.text.includes(part), 'text carries: ' + part); }
     assert.ok(m.html.includes(FAMILY.name) && /dir="rtl"/.test(m.html));
@@ -164,7 +164,7 @@ test('LIVE path (a fake SMTP, production host and database, every condition met)
   await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x' }, async () => {
     const sent = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { sent.push(m); return { messageId: '<m1@mail>' }; } }));
     const r = await post(form(), 'kaspchem.com'); const j = parse(r); assert.equal(j.referral.status, 'sent'); assert.equal(j.referral.mail_mode, 'live');
-    assert.equal(sent.length, 1); assert.equal(sent[0].to, PROVIDER_EMAIL); assert.equal(sent[0].replyTo, FAMILY.email); assert.equal(sent[0].from, 'sender@example.test');
+    assert.equal(sent.length, 1); assert.equal(sent[0].to, PROVIDER_EMAIL); assert.equal(sent[0].replyTo, FAMILY.email); assert.deepEqual(sent[0].from, { name: 'כספכם', address: 'sender@example.test' });
     const L = await ledger(w); assert.deepEqual([L[0].v.status, L[0].v.mail_mode, L[0].v.message_id, L[0].v.attempts], ['sent', 'live', '<m1@mail>', 1]);
     await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }), (e) => e.status === 409 && e.code === 'already_sent');
     assert.equal(sent.length, 1, 'no second message');
@@ -272,7 +272,7 @@ test('ADMIN: the list shows state, attempts, consent record and field names, nev
     let r = await w.call('GET', '/referrals', YOSI); assert.equal(r.status, 200);
     assert.equal(r.body.enabled, true); assert.equal(r.body.mail.mode, 'sink'); assert.equal(r.body.mail.sink_messages, 1); assert.equal(r.body.counts.sunk, 1); assert.equal(r.body.max_attempts, 3);
     const x = r.body.referrals[0]; assert.deepEqual([x.request_id, x.service_id, x.status, x.attempts, x.consent_version, x.mail_mode], [j.ref, 11, 'sunk', 1, 'transfer-2026-12-v2', 'sink']); assert.deepEqual(x.fields_sent, referral.FIELDS_SENT);
-    assert.ok(!JSON.stringify(r.body).includes(PROVIDER_EMAIL) && !JSON.stringify(r.body).includes(FAMILY.phone), 'no provider address and no family detail in the list');
+    assert.equal(x.recipient, PROVIDER_EMAIL, 'the administrators see where the message was meant to go'); assert.ok(!JSON.stringify(r.body).includes(FAMILY.phone) && !JSON.stringify(r.body).includes(FAMILY.email), 'no family detail in the list');
     r = await w.call('GET', '/referrals/request/' + j.ref, YOSI); assert.equal(r.body.referrals.length, 1);
     r = await w.call('PUT', '/referrals/switch', YOSI, { body: { enabled: 'no' } }); assert.equal(r.status, 400);
     assert.equal((await w.call('PUT', '/referrals/switch', STRANGER, { body: { enabled: false } })).status, 403, 'only the allow-listed administrators');

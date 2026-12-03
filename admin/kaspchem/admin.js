@@ -18,6 +18,11 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 2600); }
+  function fdate2(d) {   // date and time on two lines, left to right, in the Israeli format (display only; the stored timestamp is unchanged)
+    if (!d) return '';
+    var p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(d)).forEach(function (x) { p[x.type] = x.value; });
+    return '<span class="dt" dir="ltr">' + p.day + '.' + p.month + '.' + p.year + '<br>' + p.hour + ':' + p.minute + '</span>';
+  }
   function fdate(d) { return d ? new Date(d).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : ''; }
   function money(n) { return n == null || n === '' ? '' : Number(n).toLocaleString('he-IL') + ' ₪'; }
 
@@ -288,9 +293,9 @@
   function refErr(code) { if (!code) return ''; var m = /^mail_blocked:(.+)$/.exec(code); return m ? 'לא נשלחה: ' + (REF_REASON[m[1]] || m[1]) : code; }
   function refRow(x, withReq) {
     var can = (x.status === 'failed' || x.status === 'held' || x.stale) && x.attempts < x.max_attempts;
-    return '<tr><td>' + (withReq ? '<button class="btn mini sec" data-open="' + x.request_id + '">' + x.request_id + '</button>' : x.request_id) + '</td><td>' + esc(x.service) + '</td><td>' + esc(x.provider) + '</td>' +
+    return '<tr><td>' + (withReq ? '<button class="btn mini sec" data-open="' + x.request_id + '">' + x.request_id + '</button>' : x.request_id) + '</td><td>' + esc(x.service) + '</td><td>' + esc(x.provider) + (x.recipient ? '<br><small class="recip" dir="ltr">' + esc(x.recipient) + '</small>' : '') + '</td>' +
       '<td><span class="pill ref-' + esc(x.status) + '">' + esc(REF_STATUS[x.status] || x.status) + '</span>' + (x.stale ? ' <small>(תקועה)</small>' : '') + '</td><td>' + x.attempts + ' מתוך ' + x.max_attempts + '</td>' +
-      '<td>' + fdate(x.sent_at || x.last_attempt_at || x.created_at) + '</td><td>' + esc(refErr(x.last_error)) + '</td>' +
+      '<td>' + fdate2(x.sent_at || x.last_attempt_at || x.created_at) + '</td><td>' + esc(refErr(x.last_error)) + '</td>' +
       '<td>' + (can ? '<button class="btn mini" data-retry="' + x.request_id + '/' + x.service_id + '"' + (x.stale ? ' data-stale="1"' : '') + '>ניסיון נוסף</button>' : '') + '</td></tr>';
   }
   function wireRetry(root, after) {
@@ -307,7 +312,7 @@
         '<p><b>מה ייעשה עם הודעה כאן:</b> ' + esc(REF_MODE[mode] || mode) + ' (' + esc(REF_REASON[r.mail.reason] || r.mail.reason) + ')' + (r.mail.sink_messages != null ? ' · בתיבת הבדיקות: ' + r.mail.sink_messages : '') + '</p>' +
         (on ? '<p><button class="btn" id="refstop">עצירה מיידית של שליחת פניות לספקים</button></p>' : '<p><label class="chk"><input type="checkbox" id="refok"> נוסח ההסכמה להעברה אוטומטית אושר משפטית ואני מפעיל/ה את השליחה</label></p><p><button class="btn sec" id="refgo">הפעלת שליחת פניות לספקים</button></p>') + '<p><button class="btn sec" id="refself">שליחת בדיקת דואר אליי (לא לנותן שירות)</button> <span class="ia-small">נשלחת רק לכתובת שלך, בלי נותן שירות ובלי משפחה.</span></p></section>' +
         '<p class="ia-small">ממתינות ' + (c.pending + c.sending) + ' · נמסרו לשירות הדואר ' + c.sent + ' · נשמרו בתיבת בדיקות ' + c.sunk + ' · נכשלו ' + c.failed + ' · מוחזקות ' + c.held + '</p>' +
-        (r.referrals.length ? '<div class="scroll"><table class="tbl" id="reftbl"><thead><tr><th>בקשה</th><th>שירות</th><th>נותן שירות</th><th>מצב</th><th>ניסיונות</th><th>מתי</th><th>הערה</th><th></th></tr></thead><tbody>' + r.referrals.map(function (x) { return refRow(x, true); }).join('') + '</tbody></table></div>' : '<p class="panel">עדיין לא הועברה אף פנייה.</p>');
+        (r.referrals.length ? '<div class="scroll"><table class="tbl" id="reftbl"><thead><tr><th>בקשה</th><th>שירות</th><th>נותן שירות ונמען מיועד</th><th>מצב</th><th>ניסיונות</th><th>מתי</th><th>הערה</th><th></th></tr></thead><tbody>' + r.referrals.map(function (x) { return refRow(x, true); }).join('') + '</tbody></table></div>' : '<p class="panel">עדיין לא הועברה אף פנייה.</p>');
       var stop = document.getElementById('refstop'); if (stop) stop.onclick = function () { stop.disabled = true; api('PUT', '/referrals/switch', { enabled: false }).then(function () { toast('השליחה נעצרה'); referrals(); }).catch(function (e) { stop.disabled = false; fail(e); }); };
       var self = document.getElementById('refself'); if (self) self.onclick = function () { self.disabled = true; api('POST', '/referrals/self-test', {}).then(function (o) { self.disabled = false; toast(o.mode === 'live' ? 'נשלחה אליך הודעת בדיקה אמיתית' : 'מצב בדיקה: ההודעה נשמרה בתיבת הבדיקות בלבד'); referrals(); }).catch(function (e) { self.disabled = false; fail(e); }); };
       var go1 = document.getElementById('refgo'); if (go1) go1.onclick = function () { if (!document.getElementById('refok').checked) { toast('יש לאשר את תיבת הסימון'); return; } api('PUT', '/referrals/switch', { enabled: true }).then(function () { toast('השליחה הופעלה'); referrals(); }).catch(fail); };
@@ -319,7 +324,7 @@
     var area = dr.querySelector('#refarea'); if (!area) return;
     api('GET', '/referrals/request/' + id).then(function (o) {
       if (!o.referrals.length) { area.innerHTML = '<p class="ia-small">אין הפנייה אוטומטית לבקשה הזו (ההעברה, אם נדרשת, ידנית).</p>'; return; }
-      area.innerHTML = '<div class="scroll"><table class="tbl"><thead><tr><th>בקשה</th><th>שירות</th><th>נותן שירות</th><th>מצב</th><th>ניסיונות</th><th>מתי</th><th>הערה</th><th></th></tr></thead><tbody>' + o.referrals.map(function (x) { return refRow(x, false); }).join('') + '</tbody></table></div>' +
+      area.innerHTML = '<div class="scroll"><table class="tbl"><thead><tr><th>בקשה</th><th>שירות</th><th>נותן שירות ונמען מיועד</th><th>מצב</th><th>ניסיונות</th><th>מתי</th><th>הערה</th><th></th></tr></thead><tbody>' + o.referrals.map(function (x) { return refRow(x, false); }).join('') + '</tbody></table></div>' +
         '<p class="ia-small">הסכמה: נוסח ' + esc(o.referrals[0].consent_version) + ', ' + fdate(o.referrals[0].consent_at) + '. הועברו: ' + esc((o.referrals[0].fields_sent || []).join(', ')) + '. לא הועברו מספר זהות, מסמכים ותשובות מלאות.</p>';
       wireRetry(area, function () { dr.remove(); detail(id); });
     }).catch(function () { area.innerHTML = '<p class="ia-small">לא ניתן לטעון את מצב ההפנייה.</p>'; });
@@ -522,6 +527,7 @@
             return '<div class="qcard"><h3>שאלה ' + (i + 1) + ' <small>(מזהה ' + esc(q.id) + ')</small></h3>' +
               '<label>נוסח השאלה</label><textarea data-f="text" data-q="' + i + '">' + esc(q.text) + '</textarea>' +
               '<div class="row"><div><label>הסבר קצר (רשות)</label><input type="text" data-f="help" data-q="' + i + '" value="' + esc(q.help || '') + '"></div><div><label>הודעת חיזוק אחרי התשובה</label><input type="text" data-f="encourage" data-q="' + i + '" value="' + esc(q.encourage || '') + '"></div></div>' +
+              '<label style="margin-top:.6rem">הסבר מפורט, נפתח ב״מה הכוונה?״ (רשות)</label><textarea data-f="explain" data-q="' + i + '">' + esc(q.explain || '') + '</textarea>' +
               '<label style="margin-top:.6rem">תשובות</label>' + qOptions(q) + '<button class="btn mini sec" data-a="oadd" data-q="' + i + '">הוספת תשובה</button>' +
               '<div style="margin-top:.7rem"><label>הצגת השאלה</label>' + (q.showIf ? condEditor(q.showIf, 's' + i, i) + '<button class="btn mini sec" data-a="sshow-off" data-q="' + i + '" style="margin-top:.4rem">להציג תמיד</button>' : '<span>תמיד </span><button class="btn mini sec" data-a="sshow-on" data-q="' + i + '">הצגה מותנית</button>') + '</div>' +
               '<div style="margin-top:.7rem"><button class="btn mini sec" data-a="qup" data-q="' + i + '"' + (i === 0 ? ' disabled' : '') + '>הזזה למעלה</button> <button class="btn mini sec" data-a="qdown" data-q="' + i + '"' + (i === cfg.questions.length - 1 ? ' disabled' : '') + '>הזזה למטה</button> <button class="btn mini danger" data-a="qdel" data-q="' + i + '">מחיקת שאלה</button></div></div>';
@@ -535,11 +541,11 @@
           '<h2 style="margin:1.5rem 0 .5rem">היסטוריית גרסאות</h2><table class="tbl"><tbody>' + versions.map(function (v) { return '<tr><td>v' + v.version + '</td><td>' + ({ draft: 'טיוטה', published: 'חי', archived: 'בארכיון' }[v.status]) + '</td><td>' + fdate(v.published_at || v.created_at) + '</td><td>' + (v.status === 'archived' ? '<button class="btn mini sec" data-a="rb" data-id="' + v.id + '">החזרה לגרסה זו</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table>';
         wire();
       }
-      function clean() { var c = JSON.parse(JSON.stringify(cfg)); c.questions.forEach(function (q) { delete q.__i; if (!q.help) delete q.help; if (!q.encourage) delete q.encourage; if (q.showIf && !q.showIf.q && !(q.showIf.all || q.showIf.any || q.showIf.not)) delete q.showIf; }); return c; }
+      function clean() { var c = JSON.parse(JSON.stringify(cfg)); c.questions.forEach(function (q) { delete q.__i; if (!q.help) delete q.help; if (!q.explain) delete q.explain; if (!q.encourage) delete q.encourage; if (q.showIf && !q.showIf.q && !(q.showIf.all || q.showIf.any || q.showIf.not)) delete q.showIf; }); return c; }
       function sync() { /* write inputs back to cfg */
         view.querySelectorAll('[data-f]').forEach(function (el) {
           var f = el.dataset.f, qi = el.dataset.q, ri = el.dataset.r;
-          if (f === 'text') cfg.questions[qi].text = el.value; else if (f === 'help') cfg.questions[qi].help = el.value; else if (f === 'encourage') cfg.questions[qi].encourage = el.value;
+          if (f === 'text') cfg.questions[qi].text = el.value; else if (f === 'help') cfg.questions[qi].help = el.value; else if (f === 'explain') cfg.questions[qi].explain = el.value; else if (f === 'encourage') cfg.questions[qi].encourage = el.value;
           else if (f === 'olabel') cfg.questions[qi].options[el.dataset.o].label = el.value;
           else if (f === 'ounk') { if (el.checked) cfg.questions[qi].options[el.dataset.o].unknown = true; else delete cfg.questions[qi].options[el.dataset.o].unknown; }
           else if (f === 'rtitle') cfg.rules[ri].finding.title = el.value; else if (f === 'rwhy') cfg.rules[ri].finding.why = el.value;

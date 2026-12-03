@@ -98,7 +98,7 @@ test('live: delivered through the transport when every condition holds; a failin
   await withEnv({ ...LIVE_ENV, KASPCHEM_PROVIDER_MAIL_TIMEOUT_MS: '60' }, async () => {
     const sent = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { sent.push(m); return { messageId: '<abc@mail>' }; } }));
     const r = await mailer.send(MSG, PROD);
-    assert.deepEqual(r, { mode: 'live', messageId: '<abc@mail>' }); assert.equal(sent.length, 1); assert.equal(sent[0].to, 'provider@example.test'); assert.equal(sent[0].from, 'sender@example.test'); assert.equal(sent[0].replyTo, 'family@example.test');
+    assert.deepEqual(r, { mode: 'live', messageId: '<abc@mail>' }); assert.equal(sent.length, 1); assert.equal(sent[0].to, 'provider@example.test'); assert.deepEqual(sent[0].from, { name: 'כספכם', address: 'sender@example.test' }); assert.equal(sent[0].replyTo, 'family@example.test');
     mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('Invalid login'), { code: 'EAUTH' }); } }));
     await assert.rejects(() => mailer.send(MSG, PROD), (e) => e.code === 'mail_failed' && e.cause.code === 'EAUTH', 'SMTP refusal');
     mailer.setLiveTransportFactory(() => ({ sendMail: () => new Promise(() => {}) }));
