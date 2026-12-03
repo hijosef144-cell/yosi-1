@@ -1,16 +1,19 @@
 'use strict';
 // Owner, 3.12.2026 (security): the results e-mail of the older calculators is switched off. These tests prove that the server address sends nothing whatever it is asked,
-// and that it never touches the mail account. Nothing here connects to a mail server or any other host.
+// that it never touches the mail account, and that no page offers or calls it. Nothing here connects to a mail server or any other host.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const net = require('net');
 const tls = require('tls');
 const Module = require('module');
 
 const ROOT = path.join(__dirname, '..');
 const FILE = path.join(ROOT, 'netlify', 'functions', 'send-results.js');
+const PAGES = ['pension-calc.html', 'מחשבון-אנונה.html', 'מחשבון-נדלן-מקצועי.html', 'מחשבון-עלות-דירה.html', 'מחשבון-שכר-ברוטו-נטו.html'];
+const NOTE = 'שליחת התוצאות במייל אינה זמינה כרגע';
 
 // Loads the function fresh and calls it while watching for module loads, environment reads and outgoing connections.
 async function call(events) {
@@ -53,4 +56,36 @@ test('the old results e-mail address answers "unavailable" to every method and b
 test('the function file holds no mail code, reads nothing from the request and no environment variable', () => {
   const src = fs.readFileSync(FILE, 'utf8').replace(/^\s*\/\/.*$/gm, '');
   for (const re of [/require\s*\(/, /import[\s(]/, /process\.env/, /\bevent\b/, /fetch\s*\(/, /nodemailer|createTransport|sendMail/]) assert.ok(!re.test(src), String(re));
+});
+
+test('no page of the site calls the old address', () => {
+  const hits = [];
+  (function walk(dir) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) { if (!['node_modules', '.git', 'docs', '.netlify', 'tests', 'scripts', 'test-results', 'playwright-report', 'netlify'].includes(e.name)) walk(full); continue; }
+      if (/\.(html|js|mjs)$/i.test(e.name) && fs.readFileSync(full, 'utf8').includes('send-results')) hits.push(path.relative(ROOT, full));
+    }
+  })(ROOT);
+  assert.deepEqual(hits, []);
+});
+
+test('the five calculators that offered the e-mail now say it is unavailable, keep printing, and their scripts still parse', () => {
+  for (const f of PAGES) {
+    const html = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    assert.ok(html.includes(NOTE), f + ': the notice');
+    assert.match(html, /\.mail-off-note\{display:none!important\}/, f + ': the notice is not printed');
+    assert.match(html, /onclick="(window\.print|printPensionReport)\(\)"/, f + ': printing');
+    for (const gone of ['openEmailModal', 'closeEmailModal', 'sendEmailResults', 'sendEmail(', 'id="emailModal"', 'id="emailInput"', 'id="emailSendBtn"']) assert.ok(!html.includes(gone), f + ': ' + gone);
+    let n = 0;
+    for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+      if (/\bsrc=|ld\+json|type="module"/.test(m[1])) continue;
+      assert.doesNotThrow(() => new vm.Script(m[2]), f + ': script ' + (++n));
+    }
+    // every function that a button or field of the page calls by name is still defined in it
+    for (const name of new Set([...html.matchAll(/\son(?:click|input|change|blur|keydown)="\s*([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]))) {
+      if (name === 'if') continue;
+      assert.ok(new RegExp('function\\s+' + name.replace('$', '\\$') + '\\b|window\\.' + name + '\\s*=|\\b(?:var|let|const)\\s+' + name + '\\s*=').test(html), f + ': ' + name + ' is called but not defined');
+    }
+  }
 });
