@@ -429,3 +429,62 @@ test('RETRY SAFETY: the stop pressed in the instant between the claim and the se
   });
   await w.pg.close();
 });
+
+// ---- ONE tick (DRAFT for the lawyer, version single-2026-12-v1): the browser says consentMode 'single'; a request without it comes from an older cached page that still shows two boxes ------------------------
+const single = (over) => Object.assign({}, form(), { consentMode: 'single' }, over || {});
+const consentRows = (w, rid) => w.owner('SELECT kind, granted, text_version FROM consents WHERE request_id = $1 ORDER BY id', [rid]);
+
+test('SINGLE TICK: consentMode single records the version single-2026-12-v1 in the consents row, in the ledger and in the provider message (with the one-tick consent line, text and html); the mode is kept', async () => {
+  const w = await world({ guard003: true }); await offered(w);
+  await withEnv({}, async () => {
+    mailer.setSink({}); const j = parse(await post(single())); assert.equal(j.ok, true); assert.equal(j.referral.status, 'sunk');
+    const rows = await consentRows(w, j.ref); assert.equal(rows.length, 1); assert.deepEqual([rows[0].kind, rows[0].granted, rows[0].text_version], ['contact', true, 'single-2026-12-v1']);
+    const [L] = await ledger(w); assert.deepEqual([L.v.consent_version, L.v.consent_mode], ['single-2026-12-v1', 'single']);
+    const m = mailer.sinkMessages()[0];
+    assert.match(m.text, /הפונה אישר\/ה במפורש בטופס באתר, בתיבת הסכמה אחת, ב־.* בשעה .* \(נוסח הסכמה single-2026-12-v1\), לשמירת פרטיו ולהעברתם אליך לצורך יצירת קשר בנושא השירות הזה בלבד\./);
+    assert.match(m.html, /בתיבת הסכמה אחת/); assert.match(m.html, /single-2026-12-v1/); assert.ok(!m.text.includes('להעביר אליך את הפרטים האלה'), 'not the two-box line');
+    assert.ok(!JSON.stringify(j).includes('@'), 'the answer to the browser still carries no address');
+  });
+  await w.pg.close();
+});
+
+test('OLDER CACHED PAGE: a request without consentMode (two boxes shown) is recorded with the wording of that page: consent-2026-12-v2 in the consents row, transfer-2026-12-v2 in the ledger, the two-box consent line in the message', async () => {
+  const w = await world({ guard003: true }); await offered(w);
+  await withEnv({}, async () => {
+    mailer.setSink({}); const j = parse(await post(form())); assert.equal(j.referral.status, 'sunk');
+    const rows = await consentRows(w, j.ref); assert.equal(rows.length, 1); assert.deepEqual([rows[0].kind, rows[0].text_version], ['contact', 'consent-2026-12-v2']);
+    const [L] = await ledger(w); assert.deepEqual([L.v.consent_version, L.v.consent_mode], ['transfer-2026-12-v2', 'two_boxes']);
+    const m = mailer.sinkMessages()[0]; assert.match(m.text, /\(נוסח הסכמה transfer-2026-12-v2\), להעביר אליך את הפרטים האלה לצורך יצירת קשר בנושא השירות הזה בלבד\./); assert.ok(!m.text.includes('בתיבת הסכמה אחת'));
+  });
+  await w.pg.close();
+});
+
+test('SINGLE TICK refusals, with NOTHING stored and nothing sent: no chosen service, the transfer consent not exactly true, the contact consent missing, a made-up mode; never inferred', async () => {
+  const w = await world({ guard003: true }); await offered(w);
+  await withEnv({}, async () => {
+    mailer.setSink({}); const before = await counts(w);
+    const refuse = async (over, status, code, why) => { const r = await post(single(over)); assert.equal(r.statusCode, status, why); assert.equal(parse(r).error, code, why); assert.deepEqual(await counts(w), before, why + ': nothing stored'); assert.equal(mailer.sinkMessages().length, 0, why + ': nothing sent'); };
+    await refuse({ pricingId: undefined }, 400, 'transfer_consent_required', 'single without a chosen service');
+    await refuse({ pricingId: null }, 400, 'transfer_consent_required', 'single with a null service');
+    await refuse({ consentTransfer: false }, 400, 'transfer_consent_required', 'single, transfer consent false');
+    await refuse({ consentTransfer: undefined }, 400, 'transfer_consent_required', 'single, transfer consent missing');
+    await refuse({ consentTransfer: 'true' }, 400, 'transfer_consent_required', 'single, only the boolean true counts');
+    await refuse({ consentContact: false }, 400, 'consent_required', 'single, contact consent false');
+    await refuse({ consentContact: undefined }, 400, 'consent_required', 'single, contact consent missing');
+    await refuse({ consentMode: 'double' }, 400, 'bad_consent_mode', 'a made-up mode');
+    await refuse({ consentMode: true }, 400, 'bad_consent_mode', 'a mode that is not a word');
+    // and the same request, complete, is accepted (so the refusals above prove something)
+    const ok = parse(await post(single())); assert.equal(ok.ok, true); assert.equal(mailer.sinkMessages().length, 1);
+  });
+  await w.pg.close();
+});
+
+test('SINGLE TICK and an administrator retry: a referral given with one tick, held for lack of a mailbox, is sent later with the one-tick consent line (the ledger remembers how the consent was given)', async () => {
+  const w = await world({ guard003: true }); await offered(w);
+  await withEnv({}, async () => {
+    mailer.setSink(null); const j = parse(await post(single())); assert.equal(j.referral.status, 'held'); assert.equal(mailer.sinkMessages().length, 0);
+    mailer.setSink({}); const out = await referral.retry(j.ref, 11, 'yosi@example.test', { headers: { host: 'localhost' } }); assert.equal(out.status, 'sunk'); assert.equal(out.consent_version, 'single-2026-12-v1');
+    assert.match(mailer.sinkMessages()[0].text, /בתיבת הסכמה אחת/);
+  });
+  await w.pg.close();
+});

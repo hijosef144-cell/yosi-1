@@ -560,3 +560,4 @@ details.fold .finds { margin-top: .8rem; }
 .tr-more > summary::after, details.fold > summary::after { content: '▾'; font-size: .85em; }
 .tr-more[open] > summary::after, details.fold[open] > summary::after { content: '▴'; }
 .tr-more ul { margin: .1rem 0 .4rem; padding-inline-start: 1.1rem; line-height: 1.55; }
+.consent-line { margin: .1rem 0 .3rem; padding-inline-start: 2.1rem; font-size: .92rem; line-height: 1.55; color: #3e5f63; text-align: start; }

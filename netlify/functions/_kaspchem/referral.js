@@ -19,6 +19,7 @@ const { opsAlert } = require('./ops-alert');
 
 const SWITCH_KEY = 'private.referral_email_enabled';
 const PREFIX = 'private.referral.';
+const SINGLE_CONSENT_VERSION = 'single-2026-12-v1';   // DRAFT (lawyer): ONE tick for the automatic route, wording pinned in kaspchem/assets/wizard.js (docs/research/legal/23). Not approved.
 const CONSENT_VERSION = 'transfer-2026-12-v2';   // bump whenever the transfer consent wording in kaspchem/assets/wizard.js changes (a test pins that wording)
 const MAX_ATTEMPTS = 3;                          // in all: the automatic ones at submit time plus the retries from the administration
 const AUTO_ATTEMPTS = 2;                         // at submit time: one immediate second try after a failure of the transport
@@ -69,6 +70,7 @@ const titlesOf = (topic, ids) => (ids || []).map((fid) => { const rule = (topic.
 function buildMessage(v, applicant, titles) {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(v.consent_at)).reduce((o, x) => { o[x.type] = x.value; return o; }, {});
   const dateS = parts.day + '.' + parts.month + '.' + parts.year, timeS = parts.hour + ':' + parts.minute;
+  const single = v.consent_mode === 'single';
   const when = ltr(dateS) + ' בשעה ' + ltr(timeS), whenHtml = '<span dir="ltr">' + dateS + '</span> בשעה <span dir="ltr">' + timeS + '</span>';
   const subject = 'פנייה חדשה מכספכם (מספר ' + v.request_id + '): ' + v.service_name;
   const lines = [
@@ -83,7 +85,8 @@ function buildMessage(v, applicant, titles) {
     '',
     titles.length ? 'נושאים שעלו בבדיקה (כותרות בלבד):\n' + titles.map((t) => '• ' + t).join('\n') : 'נושאים שעלו בבדיקה: לא צוינו.',
     '',
-    'הסכמה: הפונה אישר/ה במפורש בטופס באתר, ב־' + when + ' (נוסח הסכמה ' + v.consent_version + '), להעביר אליך את הפרטים האלה לצורך יצירת קשר בנושא השירות הזה בלבד.',
+    single ? 'הסכמה: הפונה אישר/ה במפורש בטופס באתר, בתיבת הסכמה אחת, ב־' + when + ' (נוסח הסכמה ' + v.consent_version + '), לשמירת פרטיו ולהעברתם אליך לצורך יצירת קשר בנושא השירות הזה בלבד.'
+      : 'הסכמה: הפונה אישר/ה במפורש בטופס באתר, ב־' + when + ' (נוסח הסכמה ' + v.consent_version + '), להעביר אליך את הפרטים האלה לצורך יצירת קשר בנושא השירות הזה בלבד.',
     'לא נמסרו: מספר זהות, מסמכים ותשובות הבדיקה המלאות. אם תזדקק להם, יש לאסוף אותם ישירות מהפונה בערוץ מאובטח שלך ובאישורו.',
     '',
     'בבקשה: ליצור קשר עם הפונה בהקדם; להשתמש בפרטים רק למטרה הזו; אם הפונה מבקש תיקון או מחיקה של פרטיו, ליישם זאת ולהודיע לכספכם.',
@@ -98,7 +101,7 @@ function buildMessage(v, applicant, titles) {
     '<p><b>שירות שנבחר:</b> ' + esc(v.service_name) + (v.price != null ? '<br>המחיר שהוצג למשפחה: ' + esc(shekel(v.price)) + ', המחיר המוסכם לשירות זה.' : '') + '<br>השירות נבחר על ידי הפונה. הבדיקה באתר היא כללית ואינה קובעת צורך או זכאות.</p>' +
     '<p><b>פרטי הפונה</b><br>שם: ' + esc(applicant.name) + '<br>טלפון: <span dir="ltr">' + esc(applicant.phone) + '</span><br>דוא״ל: <span dir="ltr">' + esc(applicant.email) + '</span></p>' +
     '<p><b>נושאים שעלו בבדיקה (כותרות בלבד)</b></p>' + (titles.length ? '<ul>' + titles.map(li).join('') + '</ul>' : '<p>לא צוינו.</p>') +
-    '<p style="background:#f6f1e4;padding:10px 12px;border-right:4px solid #c9a24b"><b>הסכמה:</b> הפונה אישר/ה במפורש בטופס באתר, ב־' + whenHtml + ' (נוסח הסכמה ' + esc(v.consent_version) + '), להעביר אליך את הפרטים האלה לצורך יצירת קשר בנושא השירות הזה בלבד.</p>' +
+    '<p style="background:#f6f1e4;padding:10px 12px;border-right:4px solid #c9a24b"><b>הסכמה:</b> הפונה אישר/ה במפורש בטופס באתר, ' + (single ? 'בתיבת הסכמה אחת, ' : '') + 'ב־' + whenHtml + ' (נוסח הסכמה ' + esc(v.consent_version) + '), ' + (single ? 'לשמירת פרטיו ולהעברתם אליך' : 'להעביר אליך את הפרטים האלה') + ' לצורך יצירת קשר בנושא השירות הזה בלבד.</p>' +
     '<p><b>לא נמסרו:</b> מספר זהות, מסמכים ותשובות הבדיקה המלאות. אם תזדקק להם, יש לאסוף אותם ישירות מהפונה בערוץ מאובטח שלך ובאישורו.</p>' +
     '<p>בבקשה: ליצור קשר עם הפונה בהקדם; להשתמש בפרטים רק למטרה הזו; אם הפונה מבקש תיקון או מחיקה של פרטיו, ליישם זאת ולהודיע לכספכם.<br>אפשר להשיב להודעה הזו: התשובה תגיע ישירות לפונה.</p>' +
     '<p style="color:#667">כספכם: ארגון חסד הפועל בשיתוף מצפן כלכלי</p></div>';
@@ -170,9 +173,10 @@ async function attempt(v, applicant, titles, ctx, opts) {
 // 2-4 together, called by the lead function right after the request was stored. Never throws: the family's request is already safe.
 async function refer(p) {
   const { rid, applicantId, offer, applicant, topic, findingIds, ipHash, ctx } = p;
+  const single = p.consentMode === 'single';
   const titles = titlesOf(topic, findingIds);
   const v = { v: 1, request_id: Number(rid), applicant_id: Number(applicantId), service_id: offer.service_id, service_name: offer.service_name, pricing_id: offer.pricing_id, price: offer.price, price_label: offer.label,
-    professional_id: offer.professional_id, provider_name: offer.provider_name, recipient: offer.provider_email, consent_version: CONSENT_VERSION, consent_at: new Date().toISOString(), consent_ip_hash: ipHash || null,
+    professional_id: offer.professional_id, provider_name: offer.provider_name, recipient: offer.provider_email, consent_version: single ? SINGLE_CONSENT_VERSION : CONSENT_VERSION, consent_mode: single ? 'single' : 'two_boxes', consent_at: new Date().toISOString(), consent_ip_hash: ipHash || null,
     fields_sent: FIELDS_SENT, finding_ids: findingIds || [], status: 'pending', attempts: 0, last_error: null, last_attempt_at: null, sent_at: null, mail_mode: null, message_id: null, created_at: new Date().toISOString() };
   let row;
   try {
@@ -262,4 +266,4 @@ async function retry(rid, sid, actor, event, opts) {
   return view(out || v, new Date().toISOString());
 }
 
-module.exports = { precheck, refer, mailContext, hostOf, list, forRequest, forApplicant, counts, setSwitch, retry, summary, titlesOf, buildMessage, keyOf, CONSENT_VERSION, SWITCH_KEY, PREFIX, MAX_ATTEMPTS, FIELDS_SENT };
+module.exports = { precheck, refer, mailContext, hostOf, list, forRequest, forApplicant, counts, setSwitch, retry, summary, titlesOf, buildMessage, keyOf, SINGLE_CONSENT_VERSION, CONSENT_VERSION, SWITCH_KEY, PREFIX, MAX_ATTEMPTS, FIELDS_SENT };

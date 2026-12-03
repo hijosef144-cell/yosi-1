@@ -273,7 +273,10 @@
       '<button type="button" class="btn" id="cta" aria-expanded="false" disabled>המשך לפרטים</button><p class="reassure">בחירת השירות והשארת הפרטים אינן מחייבות בתשלום. בשלב הבא תראו אילו פרטים יועברו ולמי, והם יישלחו רק אחרי שתאשרו.</p>';
   }
   /* CONSENT-TRANSFER-BEGIN (the wording is pinned by tests/referral-consent-pin.test.js: a change here needs a new version in referral.js and the lawyer's approval) */
-  function transferText(p) { return 'אני מאשר/ת שכספכם יעבירו אוטומטית, בדוא״ל, אל <b>' + esc(p.provider) + '</b> (נותן שירות עצמאי): שם, טלפון, דוא״ל, השירות שבחרתי (<b>' + esc(p.label) + '</b>) וכותרות הממצאים מהבדיקה בלבד. לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי. נותן השירות ייצור איתי קשר בנושא השירות הזה בלבד.'; }
+  /* DRAFT, version single-2026-12-v1: ONE tick for the automatic route (keeping the details and passing them to the named provider), a proposal for the lawyer (docs/research/legal/23). NOT approved. */
+  function singleConsentText(p) { return 'אני מאשר/ת שכספכם ישמרו את הפרטים שלי ויעבירו אותם אוטומטית, בדוא״ל, אל <b>' + esc(p.provider) + '</b> (נותן שירות עצמאי), כדי שייצור איתי קשר בנושא <b>' + esc(p.label) + '</b> בלבד, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.'; }
+  var CONSENT_LINE = 'יועברו: שם, טלפון, דוא״ל, השירות שבחרתי וכותרות הממצאים מהבדיקה בלבד. לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי.';
+  var CONSENT_ERR = 'כדי שנוכל להעביר את הפנייה לנותן השירות, יש לאשר את תיבת ההסכמה.';
   function priceNote(p) { return p && p.price != null ? 'המחיר שמוצג, ' + shekel(p.price) + ', הוא המחיר המוסכם לשירות הזה. התשלום הוא ישירות לנותן השירות ולא דרך כספכם.' : 'המחיר ייקבע מול נותן השירות, והתשלום הוא ישירות אליו ולא דרך כספכם.'; }
   function transferMore(p) { return '<li>' + priceNote(p) + '</li><li>אפשר לבקש תיקון או מחיקה בכל עת, ונודיע על כך לנותן השירות, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.</li>'; }
   var ABROAD = 'בשליחה אתם מסכימים שהמידע יישמר ויעובד גם מחוץ לישראל (אירופה וארצות הברית), כמפורט ב<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.';
@@ -306,11 +309,11 @@
     var go = document.getElementById('cta'); if (!go) return;
     [].forEach.call(box.querySelectorAll('input[name=svc]'), function (r) { r.addEventListener('change', function () { selected = topicPrices().filter(function (p) { return String(p.id) === r.value; })[0] || null; go.disabled = !selected; renderSelection(); }); });
   }
-  function transferBlock() { return '<label class="check"><input type="checkbox" id="c-transfer" aria-describedby="e-transfer"><span id="tr-text">' + (selected ? transferText(selected) : '') + '</span></label><details class="tr-more"><summary>מחיר, תשלום והזכויות שלי</summary><ul id="tr-more">' + (selected ? transferMore(selected) : '') + '</ul></details><p class="err" id="e-transfer"></p><p class="abroad">' + ABROAD + '</p>'; }
+  function singleConsentBlock() { return '<label class="check"><input type="checkbox" id="c-consent" aria-describedby="cs-line e-consent"><span id="cs-text">' + (selected ? singleConsentText(selected) : '') + '</span></label><p class="consent-line" id="cs-line">' + CONSENT_LINE + '</p><details class="tr-more"><summary>מחיר, תשלום והזכויות שלי</summary><ul id="tr-more">' + (selected ? transferMore(selected) : '') + '</ul></details><p class="err" id="e-consent"></p><p class="abroad">' + ABROAD + '</p>'; }
   function selectionSummary() { return selected ? '<b>השירות שבחרתם:</b> ' + esc(selected.label) + '<br><span>' + (selected.price != null ? '<span class="nowrap">' + esc(shekel(selected.price)) + ' (מחיר מוסכם)</span> · ' : '') + 'נותן השירות: ' + esc(selected.provider) + '</span>' : ''; }
-  function renderSelection() {   // a changed choice: the summary and the consent name the new provider, and the consent must be given again
-    var sum = document.getElementById('sel-sum'), tr = document.getElementById('tr-text'), mo = document.getElementById('tr-more'), ct = document.getElementById('c-transfer');
-    if (sum) sum.innerHTML = selectionSummary(); if (tr && selected) tr.innerHTML = transferText(selected); if (mo && selected) mo.innerHTML = transferMore(selected); if (ct) { ct.checked = false; setErr('e-transfer', '', ct); }
+  function renderSelection() {   // a changed choice: the summary and the consent name the new provider and service, and the tick must be given again
+    var sum = document.getElementById('sel-sum'), tx = document.getElementById('cs-text'), mo = document.getElementById('tr-more'), cc = document.getElementById('c-consent');
+    if (sum) sum.innerHTML = selectionSummary(); if (tx && selected) tx.innerHTML = singleConsentText(selected); if (mo && selected) mo.innerHTML = transferMore(selected); if (cc) { cc.checked = false; setErr('e-consent', '', cc); }
   }
   function pathsHtml() {
     if (referralMode()) return pathsChooseHtml();
@@ -427,13 +430,12 @@
       '<div class="field"><label for="f-email">דוא״ל</label><input id="f-email" name="email" type="email" autocomplete="email" dir="ltr" style="text-align:right" required aria-describedby="h-email e-email">' +
       '<p class="hint" id="h-email">נשתמש בכתובת האימייל רק לתקשורת הנוגעת לטיפול בבקשתכם ולנותן השירות שיטפל בה, ככל שתאשרו הפניה אליו. לא נשלח הודעות פרסומת או דיוור שיווקי.</p><p class="err" id="e-email"></p></div>' +
       '<div class="hp" aria-hidden="true"><label>אל תמלאו שדה זה<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
-      '<label class="check"><input type="checkbox" id="c-contact" aria-describedby="e-consent"><span>אני מאשר/ת שכספכם יחזרו אליי בנושא הבדיקה וישמרו את הפרטים שלי לצורך הטיפול בבקשה, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>. הפרטים שלי יועברו לנותן שירות רק אחרי שאאשר זאת.</span></label>' +
-      '<p class="err" id="e-consent"></p>' + (referralMode() ? transferBlock() : '') +
+      (referralMode() ? singleConsentBlock() : '<label class="check"><input type="checkbox" id="c-contact" aria-describedby="e-consent"><span>אני מאשר/ת שכספכם יחזרו אליי בנושא הבדיקה וישמרו את הפרטים שלי לצורך הטיפול בבקשה, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>. הפרטים שלי יועברו לנותן שירות רק אחרי שאאשר זאת.</span></label>' + '<p class="err" id="e-consent"></p>') +
       '<div id="form-err" role="alert"></div>' +
       '<button class="btn" type="submit" id="send">שליחה</button></form>';
     var cta = document.getElementById('cta'); if (cta) cta.setAttribute('aria-expanded', 'true');
     document.getElementById('lead').addEventListener('submit', submitLead);
-    [['f-name', 'e-name'], ['f-phone', 'e-phone'], ['f-email', 'e-email'], ['c-contact', 'e-consent'], ['c-transfer', 'e-transfer']].forEach(function (p) {
+    [['f-name', 'e-name'], ['f-phone', 'e-phone'], ['f-email', 'e-email'], ['c-contact', 'e-consent'], ['c-consent', 'e-consent']].forEach(function (p) {
       var el = document.getElementById(p[0]); if (!el) return;
       el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', function () { setErr(p[1], '', el); });
     });
@@ -449,15 +451,14 @@
     bad('e-name', name.length < 2 ? 'נא להזין שם' : '', f.name);
     bad('e-phone', !/^(\+?972|0)[\s-]?[2-9][\d\s-]{6,10}$/.test(phone) ? 'נא להזין מספר טלפון תקין, למשל \u2066050\u20111234567\u2069' : '', f.phone);   // the example is an isolated left-to-right run with a non-breaking hyphen: in right-to-left text a hyphen that wraps to the next line jumps to the edge
     bad('e-email', !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'נא להזין כתובת דוא״ל תקינה' : '', f.email);
-    var cc = document.getElementById('c-contact');
-    bad('e-consent', !cc.checked ? 'כדי שנוכל לחזור אליכם, יש לאשר את תיבת הסימון' : '', cc);
-    if (referralMode()) { var ct = document.getElementById('c-transfer'); bad('e-transfer', !selected ? 'יש לבחור שירות' : (!ct.checked ? 'כדי שנעביר את הפרטים לנותן השירות, יש לאשר את תיבת ההסכמה' : ''), ct || f.name); }
+    if (referralMode()) { var cs = document.getElementById('c-consent'); bad('e-consent', !selected ? 'יש לבחור שירות' : (!cs.checked ? CONSENT_ERR : ''), cs || f.name); }
+    else { var cc = document.getElementById('c-contact'); bad('e-consent', !cc.checked ? 'כדי שנוכל לחזור אליכם, יש לאשר את תיבת הסימון' : '', cc); }
     if (!ok) { first.focus(); return; }
     var btn = document.getElementById('send'); btn.disabled = true; btn.textContent = 'שולחים…';
     document.getElementById('form-err').innerHTML = '';
     fetch('/api/kaspchem/lead', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic: topic.id, answers: answers, name: name, phone: phone, email: email, website: f.website.value, consentContact: true, pricingId: referralMode() && selected ? selected.id : undefined, consentTransfer: referralMode() ? true : undefined })
+      body: JSON.stringify({ topic: topic.id, answers: answers, name: name, phone: phone, email: email, website: f.website.value, consentContact: true, pricingId: referralMode() && selected ? selected.id : undefined, consentTransfer: referralMode() ? true : undefined, consentMode: referralMode() ? 'single' : undefined })   // the one tick was given: both consents are true, and the mode says it was one tick
     }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (o) {
         if (o.j.ok) return thanks(o.j);
