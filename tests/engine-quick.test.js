@@ -204,7 +204,7 @@ test('the finding.topic extension is purely additive: findings and cards of the 
       GM.choices(q).forEach((c) => go(Object.assign({}, ans, { [q.id]: c })));
     })({});
   });
-  assert.equal(n, 937, 'all 937 answer paths of the ten topics');
+  assert.equal(n, 1015, 'all 1015 answer paths of the ten topics (937 before the revision of 3.12.2026, which added the answer both to two employment questions)');
 });
 
 test('the lead endpoint\'s stored shape: finding ids only (the topic comes from the rule), and they are all rule ids of the quick check', () => {

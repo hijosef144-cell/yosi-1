@@ -20,7 +20,9 @@ async function start(port, opts) {
   await pg.exec(fs.readFileSync(path.join(ROOT, 'db', 'kaspchem-schema.sql'), 'utf8'));
   await pg.exec("INSERT INTO settings (key, value, updated_by) VALUES ('public.legal_approved', 'true', 'test') ON CONFLICT DO NOTHING");
   db.setDriver(async (t, p) => (await pg.query(t, p)).rows);
-  if (process.env.TOPICS_FILE) { require('../netlify/functions/_kaspchem/content').setSeed(JSON.parse(fs.readFileSync(process.env.TOPICS_FILE, 'utf8'))); }
+  // The questionnaire seed is module state of the process: a spec that previewed another seed (multi.spec.js) must not leak it into the next in-process server of the same Playwright worker, so every start sets it
+  // explicitly: the fixture when TOPICS_FILE names one, the bundled published seed otherwise.
+  require('../netlify/functions/_kaspchem/content').setSeed(process.env.TOPICS_FILE ? JSON.parse(fs.readFileSync(process.env.TOPICS_FILE, 'utf8')) : require('../kaspchem/content/topics.json'));
   process.env.KASPCHEM_HASH_SALT = 'test-salt';
   if (process.env.PORT) { process.env.KASPCHEM_RATE_MAX = '1000'; process.env.KASPCHEM_RATE_GLOBAL = '100000'; } // e2e shares one IP and creates many test leads (the global flood cap would refuse them); backend tests (port 0) keep the real limits
   process.env.KASPCHEM_ADMIN_EMAILS = 'yosi@example.test,avi@example.test';

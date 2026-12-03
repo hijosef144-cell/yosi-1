@@ -4,7 +4,7 @@
   var view = document.getElementById('view'), tabsEl = document.getElementById('tabs');
   var LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   var TEST_USER = LOCAL ? new URLSearchParams(location.search).get('test') : null; // local dev/test only; the server ignores it in production
-  var TABS = [['dash', 'סקירה'], ['requests', 'בקשות טיפול'], ['impact', 'השפעה'], ['forms', 'שאלונים'], ['services', 'שירותים'], ['pricing', 'תמחור'], ['pros', 'בעלי מקצוע'], ['catalog', 'קטלוג ספקים'], ['settings', 'הגדרות'], ['audit', 'יומן שינויים']];
+  var TABS = [['dash', 'סקירה'], ['requests', 'בקשות טיפול'], ['referrals', 'הפניות לספקים'], ['impact', 'השפעה'], ['forms', 'שאלונים'], ['services', 'שירותים'], ['pricing', 'תמחור'], ['pros', 'בעלי מקצוע'], ['catalog', 'קטלוג ספקים'], ['settings', 'הגדרות'], ['audit', 'יומן שינויים']];
   var STATUS = { new: 'חדש', contacted: 'נוצר קשר', in_progress: 'בטיפול', awaiting_client: 'ממתין ללקוח', done: 'הושלם', cancelled: 'בוטל', not_relevant: 'לא רלוונטי', closed: 'סגור (ללא סיבה)', spam: 'ספאם' };
   var CLOSING = { cancelled: ['המשפחה ביטלה', 'לא ענו לטלפון', 'נותן השירות לא יכול לטפל', 'פנייה כפולה או בטעות'], not_relevant: ['הנושא לא רלוונטי למשפחה', 'מחוץ לתחום השירות', 'כבר טופל במקום אחר'] };   // suggestions for the written reason
   var pendingHandoff = null;   // the message of a hand-off just made, shown once when the request is re-opened
@@ -18,6 +18,11 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 2600); }
+  function fdate2(d) {   // date and time on two lines, left to right, in the Israeli format (display only; the stored timestamp is unchanged)
+    if (!d) return '';
+    var p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(d)).forEach(function (x) { p[x.type] = x.value; });
+    return '<span class="dt" dir="ltr">' + p.day + '.' + p.month + '.' + p.year + '<br>' + p.hour + ':' + p.minute + '</span>';
+  }
   function fdate(d) { return d ? new Date(d).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : ''; }
   function money(n) { return n == null || n === '' ? '' : Number(n).toLocaleString('he-IL') + ' ₪'; }
 
@@ -109,7 +114,7 @@
 
   function go(t) {
     [].forEach.call(tabsEl.querySelectorAll('button'), function (b) { b.setAttribute('aria-current', b.dataset.t === t ? 'page' : 'false'); });
-    ({ dash: dash, requests: requests, impact: impact, forms: forms, services: services, pricing: pricing, pros: pros, catalog: catalog, settings: settings, audit: audit })[t]();
+    ({ dash: dash, requests: requests, referrals: referrals, impact: impact, forms: forms, services: services, pricing: pricing, pros: pros, catalog: catalog, settings: settings, audit: audit })[t]();
     view.focus({ preventScroll: true });
   }
   var H = function (title, extra) { return '<div class="view-h"><h1>' + title + '</h1>' + (extra || '') + '</div>'; };
@@ -205,6 +210,7 @@
         '<div><label for="dp">בעל מקצוע</label><select id="dp"><option value="">—</option>' + a[2].professionals.map(function (s) { return '<option value="' + s.id + '"' + (String(r.professional_id) === String(s.id) ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></div></div>' +
         '<p><button class="btn" id="dsave" style="margin-top:.8rem">שמירה</button></p>' +
         '<h2 style="margin:1.2rem 0 .5rem">העברה לנותן שירות</h2><div id="hoarea" class="panel">' + (pendingHandoff && String(pendingHandoff.id) === String(id) ? handoffOut(pendingHandoff.message) : '<p class="ia-small">ההעברה נעשית ידנית: המערכת מכינה הודעה, ואתם שולחים אותה. לא נשלח דבר מכאן.</p><button class="btn sec" id="hocheck">בדיקה והכנת העברה</button>') + '</div>' +
+        '<h2 style="margin:1.2rem 0 .5rem">הפנייה האוטומטית לנותן שירות</h2><div id="refarea" class="panel"><p class="ia-small">טוען…</p></div>' +
         '<h2 style="margin:1.2rem 0 .5rem">ממצאים והפניה מוצעת</h2>' + (r.findingDetails && r.findingDetails.length ? '<ul>' + r.findingDetails.map(function (d) { return '<li>' + (d.tierLabel ? '<span class="pill">' + esc(d.tierLabel) + '</span> ' : '') + (d.subjectLabel ? '<span class="pill">עבור: ' + esc(d.subjectLabel) + '</span> ' : '') + '<b>' + esc(d.title) + '</b>' + (d.unverified ? ' <span class="pill">כלל לא מאומת</span>' : '') + (d.refer ? '<br><small>הפניה: ' + esc(d.refer) + '</small>' : '') + (d.serviceTag ? ' <span class="pill">' + esc(d.serviceTag) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : (r.findingTitles.length ? '<ul>' + r.findingTitles.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '<p>אין.</p>')) +
         '<h2 style="margin:1.2rem 0 .5rem">תשובות</h2>' + r.readable.map(function (x) { return '<div class="qa"><b>' + esc(x.question) + '</b>' + esc(x.answer) + '</div>'; }).join('') +
         '<h2 style="margin:1.2rem 0 .5rem">הסכמות</h2>' + d.consents.map(function (c) { return '<div class="qa">' + (c.kind === 'contact' ? 'חזרה בנושא הבדיקה' : 'תוכן שיווקי') + ': <b style="display:inline">' + (c.granted ? 'אושר' : 'לא אושר') + '</b> · ' + fdate(c.created_at) + ' · ' + esc(c.text_version) + '</div>'; }).join('') +
@@ -238,6 +244,7 @@
       var syncReason = function () { var k = dsSel.value; reasonW.hidden = !CLOSING[k]; reasonDl.innerHTML = (CLOSING[k] || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join(''); };
       dsSel.onchange = syncReason; syncReason();
       wireHandoff(dr, id, pendingHandoff && String(pendingHandoff.id) === String(id));
+      wireReferral(dr, id);
       if (pendingHandoff && String(pendingHandoff.id) === String(id)) pendingHandoff = null;
       dr.querySelector('#aexp').onclick = function () {
         api('GET', '/applicants/' + r.applicant_id + '/export').then(function (j) {
@@ -279,9 +286,54 @@
     if (a.draft > 0) return 'בטיוטה ב־' + a.draft + ' מתוך ' + a.total + ' שירותים';
     return 'עדיין לא נדון';
   }
+  /* ---------- automatic referral of requests to providers (3.12): follow-up, the immediate stop, retry. Nothing here sends on its own. ---------- */
+  var REF_STATUS = { pending: 'ממתינה', sending: 'בשליחה', sent: 'נמסרה לשירות הדואר', sunk: 'נשמרה בתיבת בדיקות (לא נשלחה לספק)', failed: 'נכשלה', held: 'מוחזקת, לא נשלחה' };
+  var REF_MODE = { live: 'שליחה אמיתית פעילה', sink: 'מצב בדיקה: תיבת בדיקות בלבד, שום הודעה לא נשלחת לספק', blocked: 'חסומה: אף הודעה לא תישלח' };
+  var REF_REASON = { all_conditions_met: 'כל התנאים לשליחה אמיתית מתקיימים', non_production: 'סביבת בדיקות', unknown_mail_mode: 'מצב הדואר אינו מוגדר נכון', production_database_from_non_production_host: 'כתובת שאינה ייצור מול מסד הייצור', test_context_on_production: 'הקשר בדיקה או Preview', live_mode_not_enabled: 'שליחה אמיתית לא הופעלה בהגדרות האתר', stop_switch_closed: 'מתג העצירה סגור', smtp_not_configured: 'חשבון הדואר אינו מוגדר', production_host_without_production_database: 'כתובת ייצור מול מסד שאינו ייצור', no_sink_configured: 'לא הוגדרה תיבת בדיקות' };
+  var REF_OFFER = { offer_unavailable: 'השירות או המחיר כבר אינם מוצעים, או שההתקשרות אינה פעילה', offer_ambiguous: 'למחיר מקושר יותר מנותן שירות פעיל אחד', provider_changed: 'נותן השירות או ההתקשרות השתנו מאז שהמשפחה אישרה', service_changed: 'השירות או המחיר המקושר השתנו מאז שהמשפחה אישרה', price_changed: 'המחיר השתנה מאז שהמשפחה אישרה', topic_changed: 'תחום השירות השתנה', bad_recipient: 'אין לנותן השירות כתובת דוא״ל תקינה' };
+  function refErr(code) { if (!code) return ''; var m = /^mail_blocked:(.+)$/.exec(code), o = /^offer_changed:(.+)$/.exec(code); return m ? 'לא נשלחה: ' + (REF_REASON[m[1]] || m[1]) : o ? 'לא נשלחה: ' + (REF_OFFER[o[1]] || o[1]) : code; }
+  function refRow(x, withReq) {
+    var can = (x.status === 'failed' || x.status === 'held' || x.stale) && x.attempts < x.max_attempts;
+    return '<tr><td>' + (withReq ? '<button class="btn mini sec" data-open="' + x.request_id + '">' + x.request_id + '</button>' : x.request_id) + '</td><td>' + esc(x.service) + '</td><td>' + esc(x.provider) + (x.recipient ? '<br><small class="recip" dir="ltr">' + esc(x.recipient) + '</small>' : '') + '</td>' +
+      '<td><span class="pill ref-' + esc(x.status) + '">' + esc(REF_STATUS[x.status] || x.status) + '</span>' + (x.stale ? ' <small>(תקועה)</small>' : '') + '</td><td>' + x.attempts + ' מתוך ' + x.max_attempts + '</td>' +
+      '<td>' + fdate2(x.sent_at || x.last_attempt_at || x.created_at) + '</td><td>' + esc(refErr(x.last_error)) + '</td>' +
+      '<td>' + (can ? '<button class="btn mini" data-retry="' + x.request_id + '/' + x.service_id + '"' + (x.stale ? ' data-stale="1"' : '') + '>ניסיון נוסף</button>' : '') + '</td></tr>';
+  }
+  function wireRetry(root, after) {
+    [].forEach.call(root.querySelectorAll('button[data-retry]'), function (b) {
+      b.onclick = function () { b.disabled = true; api('POST', '/referrals/' + b.dataset.retry + '/retry', { allow_stale: b.dataset.stale === '1' }).then(function (o) { toast('הניסיון בוצע: ' + (REF_STATUS[o.referral.status] || o.referral.status)); after(); }).catch(function (e) { b.disabled = false; fail(e); }); };
+    });
+  }
+  function referrals() {
+    api('GET', '/referrals').then(function (r) {
+      var c = r.counts, mode = r.mail.mode, on = r.enabled === true;
+      view.innerHTML = H('הפניות לספקים') +
+        '<section class="panel" id="refstate"><p><b>מצב השליחה האוטומטית:</b> <span class="pill ref-' + (on ? 'sent' : 'failed') + '">' + (on ? 'פתוחה' : 'עצורה') + '</span></p>' +
+        '<p class="ia-small">הפניה אוטומטית: משפחה בוחרת שירות ומאשרת בטופס את העברת הפרטים אל נותן השירות המסוים, וההודעה נשלחת אליו בדוא״ל בלי אישור מנהל. עצירה סוגרת את ההצעה באתר מיד ומחזיקה פניות שטרם נשלחו.</p>' +
+        '<p><b>מה ייעשה עם הודעה כאן:</b> ' + esc(REF_MODE[mode] || mode) + ' (' + esc(REF_REASON[r.mail.reason] || r.mail.reason) + ')' + (r.mail.sink_messages != null ? ' · בתיבת הבדיקות: ' + r.mail.sink_messages : '') + '</p>' +
+        (on ? '<p><button class="btn" id="refstop">עצירה מיידית של שליחת פניות לספקים</button></p>' : '<p><label class="chk"><input type="checkbox" id="refok"> נוסח ההסכמה להעברה אוטומטית אושר משפטית ואני מפעיל/ה את השליחה</label></p><p><button class="btn sec" id="refgo">הפעלת שליחת פניות לספקים</button></p>') + '<p><button class="btn sec" id="refself">שליחת בדיקת דואר אליי (לא לנותן שירות)</button> <span class="ia-small">נשלחת רק לכתובת שלך, בלי נותן שירות ובלי משפחה.</span></p></section>' +
+        '<p class="ia-small">ממתינות ' + (c.pending + c.sending) + ' · נמסרו לשירות הדואר ' + c.sent + ' · נשמרו בתיבת בדיקות ' + c.sunk + ' · נכשלו ' + c.failed + ' · מוחזקות ' + c.held + '</p>' +
+        (r.referrals.length ? '<div class="scroll"><table class="tbl" id="reftbl"><thead><tr><th>בקשה</th><th>שירות</th><th>נותן שירות ונמען מיועד</th><th>מצב</th><th>ניסיונות</th><th>מתי</th><th>הערה</th><th></th></tr></thead><tbody>' + r.referrals.map(function (x) { return refRow(x, true); }).join('') + '</tbody></table></div>' : '<p class="panel">עדיין לא הועברה אף פנייה.</p>');
+      var stop = document.getElementById('refstop'); if (stop) stop.onclick = function () { stop.disabled = true; api('PUT', '/referrals/switch', { enabled: false }).then(function () { toast('השליחה נעצרה'); referrals(); }).catch(function (e) { stop.disabled = false; fail(e); }); };
+      var self = document.getElementById('refself'); if (self) self.onclick = function () { self.disabled = true; api('POST', '/referrals/self-test', {}).then(function (o) { self.disabled = false; toast(o.mode === 'live' ? 'נשלחה אליך הודעת בדיקה אמיתית' : 'מצב בדיקה: ההודעה נשמרה בתיבת הבדיקות בלבד'); referrals(); }).catch(function (e) { self.disabled = false; fail(e); }); };
+      var go1 = document.getElementById('refgo'); if (go1) go1.onclick = function () { if (!document.getElementById('refok').checked) { toast('יש לאשר את תיבת הסימון'); return; } api('PUT', '/referrals/switch', { enabled: true }).then(function () { toast('השליחה הופעלה'); referrals(); }).catch(fail); };
+      [].forEach.call(view.querySelectorAll('button[data-open]'), function (b) { b.onclick = function () { detail(b.dataset.open); }; });
+      wireRetry(view, referrals);
+    }).catch(fail);
+  }
+  function wireReferral(dr, id) {
+    var area = dr.querySelector('#refarea'); if (!area) return;
+    api('GET', '/referrals/request/' + id).then(function (o) {
+      if (!o.referrals.length) { area.innerHTML = '<p class="ia-small">אין הפנייה אוטומטית לבקשה הזו (ההעברה, אם נדרשת, ידנית).</p>'; return; }
+      area.innerHTML = '<div class="scroll"><table class="tbl"><thead><tr><th>בקשה</th><th>שירות</th><th>נותן שירות ונמען מיועד</th><th>מצב</th><th>ניסיונות</th><th>מתי</th><th>הערה</th><th></th></tr></thead><tbody>' + o.referrals.map(function (x) { return refRow(x, false); }).join('') + '</tbody></table></div>' +
+        '<p class="ia-small">הסכמה: נוסח ' + esc(o.referrals[0].consent_version) + ', ' + fdate(o.referrals[0].consent_at) + '. הועברו: ' + esc((o.referrals[0].fields_sent || []).join(', ')) + '. לא הועברו מספר זהות, מסמכים ותשובות מלאות.</p>';
+      wireRetry(area, function () { dr.remove(); detail(id); });
+    }).catch(function () { area.innerHTML = '<p class="ia-small">לא ניתן לטעון את מצב ההפנייה.</p>'; });
+  }
+
   function pros() {
     api('GET', '/professionals').then(function (r) {
-      view.innerHTML = H('בעלי מקצוע') + '<p class="warn">הניתוב לבעלי מקצוע ידני בשלב זה. הפניה אוטומטית תופעל רק לאחר הסדרת הסכמים והרשאות.</p>' +
+      view.innerHTML = H('בעלי מקצוע') + '<p class="warn">ההפניה האוטומטית של בקשות לנותני שירות פועלת רק כשהמתג בלשונית ״הפניות לספקים״ פתוח, ורק לנותן שירות מופעל עם הסכם חתום. אחרת הניתוב ידני.</p>' +
         '<form class="panel row" id="pf"><div><label for="pn">שם</label><input id="pn" type="text" required></div><div><label for="pc">יצירת קשר</label><input id="pc" type="text"></div><div><label for="pt">תחומי התמחות</label><select id="pt" multiple size="4">' + topicOpts('') + '</select></div><div><label for="pa">סטטוס הסכם</label><select id="pa">' + Object.keys(AGR).map(function (k) { return '<option value="' + k + '">' + AGR[k] + '</option>'; }).join('') + '</select></div><div><button class="btn">הוספה</button></div></form>' +
         '<div class="scroll"><table class="tbl"><thead><tr><th>שם</th><th>קשר</th><th>תחומים</th><th>הסכם</th></tr></thead><tbody>' + r.professionals.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.contact || '') + '</td><td>' + (p.topics || []).map(function (t) { return esc(topicNames[t] || t); }).join(', ') + '</td><td>' + agreementCell(p) + '</td></tr>'; }).join('') + '</tbody></table></div>';
       document.getElementById('pf').onsubmit = function (e) { e.preventDefault(); api('POST', '/professionals', { name: pn.value, contact: pc.value, topics: [].map.call(pt.selectedOptions, function (o) { return o.value; }), agreement_status: pa.value }).then(function () { toast('נוסף'); pros(); }).catch(fail); };
@@ -476,6 +528,7 @@
             return '<div class="qcard"><h3>שאלה ' + (i + 1) + ' <small>(מזהה ' + esc(q.id) + ')</small></h3>' +
               '<label>נוסח השאלה</label><textarea data-f="text" data-q="' + i + '">' + esc(q.text) + '</textarea>' +
               '<div class="row"><div><label>הסבר קצר (רשות)</label><input type="text" data-f="help" data-q="' + i + '" value="' + esc(q.help || '') + '"></div><div><label>הודעת חיזוק אחרי התשובה</label><input type="text" data-f="encourage" data-q="' + i + '" value="' + esc(q.encourage || '') + '"></div></div>' +
+              '<label style="margin-top:.6rem">הסבר מפורט, נפתח ב״מה הכוונה?״ (רשות)</label><textarea data-f="explain" data-q="' + i + '">' + esc(q.explain || '') + '</textarea>' +
               '<label style="margin-top:.6rem">תשובות</label>' + qOptions(q) + '<button class="btn mini sec" data-a="oadd" data-q="' + i + '">הוספת תשובה</button>' +
               '<div style="margin-top:.7rem"><label>הצגת השאלה</label>' + (q.showIf ? condEditor(q.showIf, 's' + i, i) + '<button class="btn mini sec" data-a="sshow-off" data-q="' + i + '" style="margin-top:.4rem">להציג תמיד</button>' : '<span>תמיד </span><button class="btn mini sec" data-a="sshow-on" data-q="' + i + '">הצגה מותנית</button>') + '</div>' +
               '<div style="margin-top:.7rem"><button class="btn mini sec" data-a="qup" data-q="' + i + '"' + (i === 0 ? ' disabled' : '') + '>הזזה למעלה</button> <button class="btn mini sec" data-a="qdown" data-q="' + i + '"' + (i === cfg.questions.length - 1 ? ' disabled' : '') + '>הזזה למטה</button> <button class="btn mini danger" data-a="qdel" data-q="' + i + '">מחיקת שאלה</button></div></div>';
@@ -489,11 +542,11 @@
           '<h2 style="margin:1.5rem 0 .5rem">היסטוריית גרסאות</h2><table class="tbl"><tbody>' + versions.map(function (v) { return '<tr><td>v' + v.version + '</td><td>' + ({ draft: 'טיוטה', published: 'חי', archived: 'בארכיון' }[v.status]) + '</td><td>' + fdate(v.published_at || v.created_at) + '</td><td>' + (v.status === 'archived' ? '<button class="btn mini sec" data-a="rb" data-id="' + v.id + '">החזרה לגרסה זו</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table>';
         wire();
       }
-      function clean() { var c = JSON.parse(JSON.stringify(cfg)); c.questions.forEach(function (q) { delete q.__i; if (!q.help) delete q.help; if (!q.encourage) delete q.encourage; if (q.showIf && !q.showIf.q && !(q.showIf.all || q.showIf.any || q.showIf.not)) delete q.showIf; }); return c; }
+      function clean() { var c = JSON.parse(JSON.stringify(cfg)); c.questions.forEach(function (q) { delete q.__i; if (!q.help) delete q.help; if (!q.explain) delete q.explain; if (!q.encourage) delete q.encourage; if (q.showIf && !q.showIf.q && !(q.showIf.all || q.showIf.any || q.showIf.not)) delete q.showIf; }); return c; }
       function sync() { /* write inputs back to cfg */
         view.querySelectorAll('[data-f]').forEach(function (el) {
           var f = el.dataset.f, qi = el.dataset.q, ri = el.dataset.r;
-          if (f === 'text') cfg.questions[qi].text = el.value; else if (f === 'help') cfg.questions[qi].help = el.value; else if (f === 'encourage') cfg.questions[qi].encourage = el.value;
+          if (f === 'text') cfg.questions[qi].text = el.value; else if (f === 'help') cfg.questions[qi].help = el.value; else if (f === 'explain') cfg.questions[qi].explain = el.value; else if (f === 'encourage') cfg.questions[qi].encourage = el.value;
           else if (f === 'olabel') cfg.questions[qi].options[el.dataset.o].label = el.value;
           else if (f === 'ounk') { if (el.checked) cfg.questions[qi].options[el.dataset.o].unknown = true; else delete cfg.questions[qi].options[el.dataset.o].unknown; }
           else if (f === 'rtitle') cfg.rules[ri].finding.title = el.value; else if (f === 'rwhy') cfg.rules[ri].finding.why = el.value;

@@ -11,6 +11,8 @@ const catalogOwnedWrites = [['POST', /^\/services$/], ['PATCH', /^\/services\/\d
 const serviceGuard = require('./service-guard');
 const priceGuard = require('./catalog-price-guard');
 const closure = require('./request-closure');   // 2.12: "cancelled" / "not relevant" with a written reason
+const referralAdmin = require('./admin-referral-routes');   // 3.12: follow-up of the automatic referral to providers (list, immediate stop, retry)
+const referralLedger = require('./referral');
 const ops = require('./admin-ops-routes');   // 2.12: income per service and provider, hand-off of a request to a provider
 
 const STATUSES = ['new', 'contacted', 'in_progress', 'awaiting_client', 'done', 'closed', 'spam'];
@@ -153,7 +155,8 @@ on('GET', '/applicants/(\\d+)/export', async (c, id) => {
     db.query('SELECT v.request_id, v.amount, v.cost, v.status, v.created_at FROM revenues v JOIN treatment_requests r ON r.id = v.request_id WHERE r.applicant_id = $1 ORDER BY v.id', [aid])
   ]);
   await audit(c.me.email, 'applicant.export', 'applicant', aid, {});
-  return { exportedAt: new Date().toISOString(), applicant: a, requests, consents, notes, revenues };
+  const referrals = await referralLedger.forApplicant(aid);
+  return { exportedAt: new Date().toISOString(), applicant: a, requests, consents, notes, revenues, referrals };
 });
 on('PATCH', '/applicants/(\\d+)', async (c, id) => {
   const aid = idOf(id); const b = c.body; const sets = []; const p = []; const fields = [];
@@ -454,6 +457,7 @@ on('GET', '/audit', async () => ({ audit: await db.query('SELECT actor, action, 
 
 // ---- entry: caller (kaspchem-admin.mjs) has already authenticated and authorized `me` --------------------------------
 ops.register(on, { audit, idOf });
+referralAdmin.register(on, { audit, idOf });
 
 async function handle(event, me) {
   try {
@@ -466,7 +470,7 @@ async function handle(event, me) {
       const hit = re.exec(path.replace(/\/$/, '') || '/');
       if (!hit) continue;
       const body = method === 'GET' ? {} : parseBody(event, 150000);
-      const out = await fn({ me, body, query: event.queryStringParameters || {} }, ...hit.slice(1));
+      const out = await fn({ me, body, query: event.queryStringParameters || {}, event }, ...hit.slice(1));
       return json(200, Object.assign({ ok: true }, out));
     }
     return fail(404, 'not_found');

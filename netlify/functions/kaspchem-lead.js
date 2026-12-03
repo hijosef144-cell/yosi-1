@@ -5,6 +5,7 @@ const { normalizePhone, cleanText, cleanEmail } = require('./_kaspchem/validate'
 const content = require('./_kaspchem/content');
 const db = require('./_kaspchem/db');
 const { opsAlert } = require('./_kaspchem/ops-alert');
+const referral = require('./_kaspchem/referral');   // 3.12: the automatic referral of the request to the provider of the chosen service (see referral.js)
 const engine = require('../../kaspchem/assets/engine.js');
 
 const CONSENT_VERSION = 'consent-2026-12-v2'; // bump whenever the on-screen consent wording changes (v2: one consent for handling the request, no marketing box; e-mail required)
@@ -43,6 +44,14 @@ exports.handler = async (event) => {
     if (!phone) throw new HttpError(400, 'bad_phone', 'נא להזין מספר טלפון תקין');
     if (!email) throw new HttpError(400, 'bad_email', 'נא להזין כתובת דוא״ל תקינה'); // required since the owner's decision of 10.11 (decision 1)
     if (b.consentContact !== true) throw new HttpError(400, 'consent_required', 'נדרש אישור לחזרה אליכם בנושא הבדיקה');
+    // 3.12: the family chose one service (pricingId) and confirmed, in a separate box, that its details go to THAT provider. Checked before anything is stored: an offer that is gone (the stop switch,
+    // a paused provider, a price that changed) is refused with nothing saved, so a consent is never recorded for a transfer that cannot happen.
+    let offer = null, rctx = null;
+    if (b.pricingId !== undefined && b.pricingId !== null) {
+      if (b.consentTransfer !== true) throw new HttpError(400, 'transfer_consent_required', 'כדי להעביר את הפנייה לנותן השירות יש לאשר את תיבת ההסכמה להעברה');
+      if (topic.kind === 'deep' || topic.kind === 'router') throw new HttpError(400, 'bad_topic');
+      ({ offer, ctx: rctx } = await referral.precheck(event, b.pricingId, topic));
+    }
 
     // The outcome is recomputed here from the stored rules; whatever the browser claims is ignored.
     const answers = b.answers;
@@ -80,20 +89,23 @@ exports.handler = async (event) => {
          ON CONFLICT (phone) DO UPDATE SET email = COALESCE(applicants.email, EXCLUDED.email)
          RETURNING id),
        r AS (
-         INSERT INTO treatment_requests (applicant_id, topic, questionnaire_id, questionnaire_ver, answers, outcome, findings, consent_contact, consent_marketing)
-         SELECT id, $4, $5::bigint, $6, $7::jsonb, $8, $9::jsonb, true, $10::boolean FROM a
+         INSERT INTO treatment_requests (applicant_id, topic, questionnaire_id, questionnaire_ver, answers, outcome, findings, consent_contact, consent_marketing, service_id, professional_id)
+         SELECT id, $4, $5::bigint, $6, $7::jsonb, $8, $9::jsonb, true, $10::boolean, $13::bigint, $14::bigint FROM a
          RETURNING id, applicant_id),
        c AS (
          INSERT INTO consents (applicant_id, request_id, kind, granted, text_version, ip_hash)
          SELECT applicant_id, id, 'contact', true, $11, $12 FROM r
          RETURNING 1)
-       SELECT id FROM r`,
+       SELECT id, applicant_id FROM r`,
       [name, phone, email, topic.id, topic.questionnaireId, deep ? deep.versionLabel : topic.versionLabel, JSON.stringify(answers), outcome,
-        JSON.stringify(findingIds), false, CONSENT_VERSION, hash]); // no marketing consent is asked or recorded (decision 2); the column stays false
+        JSON.stringify(findingIds), false, CONSENT_VERSION, hash, offer ? offer.service_id : null, offer ? offer.professional_id : null]); // no marketing consent is asked or recorded (decision 2); the column stays false
 
     // Every successfully received lead alerts everyone in KASPCHEM_NOTIFY_EMAILS. Only a request number and the field of the check: no name, phone, e-mail or answers.
     await opsAlert('התקבלה פנייה חדשה', 'התקבלה פנייה חדשה בתחום "' + topic.name + '" (מספר פנייה ' + rows[0].id + '). הפרטים זמינים בדשבורד בלבד.');
-    return json(200, { ok: true, ref: Number(rows[0].id) });
+    // 3.12: the referral itself. It never throws (the request is stored); the answer says only what the family may know: the state in words and the names it already saw.
+    let referred = null;
+    if (offer) referred = await referral.refer({ rid: rows[0].id, applicantId: rows[0].applicant_id, offer, applicant: { name, phone, email }, topic, findingIds, ipHash: hash, ctx: rctx });
+    return json(200, referred ? { ok: true, ref: Number(rows[0].id), referral: referred } : { ok: true, ref: Number(rows[0].id) });
   } catch (e) {
     if (e instanceof HttpError) return fail(e.status, e.code, e.userMessage);
     logError('lead', e);

@@ -214,11 +214,11 @@ test('the existing tabs are untouched and the catalog tab can be left and entere
   await expect(page.locator('#ct-root .ct-ro')).toHaveText('צפייה ועריכה'); await expect(page.locator('#ct-root form:not(.ct-filters), #ct-root input[type=submit], #ct-root textarea')).toHaveCount(0);
 });
 
-test('smoke of the older admin screens: all nine open in order, each with its own heading and without a JavaScript error; the catalog tab sits between "pros" and "settings"', async ({ page }) => {
+test('smoke of the older admin screens: all ten open in order, each with its own heading and without a JavaScript error; the catalog tab sits between "pros" and "settings"', async ({ page }) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await open(page);
-  expect(await page.locator('#tabs button').evaluateAll((bs) => bs.map((b) => b.dataset.t))).toEqual(['dash', 'requests', 'impact', 'forms', 'services', 'pricing', 'pros', 'catalog', 'settings', 'audit', 'out']);
-  for (const [key, heading] of [['dash', 'סקירה'], ['requests', 'בקשות טיפול'], ['impact', 'השפעה'], ['forms', 'עריכת שאלונים'], ['services', 'קטלוג שירותים'], ['pricing', 'תמחור'], ['pros', 'בעלי מקצוע'], ['settings', 'הגדרות'], ['audit', 'יומן שינויים']]) {
+  expect(await page.locator('#tabs button').evaluateAll((bs) => bs.map((b) => b.dataset.t))).toEqual(['dash', 'requests', 'referrals', 'impact', 'forms', 'services', 'pricing', 'pros', 'catalog', 'settings', 'audit', 'out']);   // 3.12: the 'referrals' tab (automatic referral to providers) sits after 'requests'
+  for (const [key, heading] of [['dash', 'סקירה'], ['requests', 'בקשות טיפול'], ['referrals', 'הפניות לספקים'], ['impact', 'השפעה'], ['forms', 'עריכת שאלונים'], ['services', 'קטלוג שירותים'], ['pricing', 'תמחור'], ['pros', 'בעלי מקצוע'], ['settings', 'הגדרות'], ['audit', 'יומן שינויים']]) {
     await page.locator('#tabs button[data-t=' + key + ']').click();
     await expect(page.locator('#view h1').first(), key).toHaveText(heading); await expect(page.locator('#tabs button[aria-current=page]')).toHaveAttribute('data-t', key);
     await expect(page.locator('#view')).not.toContainText(/undefined|\[object|NaN/);

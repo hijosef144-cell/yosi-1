@@ -4,7 +4,7 @@
  *
  * Config shape (one per topic):
  * {
- *   topic, title, questions: [{ id, text, help?, encourage?, showIf?, options: [{ id, label, unknown? }] }],
+ *   topic, title, questions: [{ id, text, help?, explain?, encourage?, showIf?, options: [{ id, label, unknown? }] }],   // explain: a longer text behind "מה הכוונה?" (display only, never an answer)
  *   rules:  [{ id, when, finding: { title, why } }]
  * }
  * Condition: { q, in: [optionIds] } | { all: [cond] } | { any: [cond] } | { not: cond }

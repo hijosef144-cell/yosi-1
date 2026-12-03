@@ -4,7 +4,7 @@
   var app = document.getElementById('app');
   var main = document.getElementById('main');
   var topicId = (location.pathname.match(/\/kaspchem\/check\/([a-z-]+)/) || [])[1];
-  var settings = {}, prices = [], busy = false, topics = [], topic = null, answers = {}, order = [], enc = '', goingBack = false;
+  var settings = {}, prices = [], busy = false, topics = [], topic = null, answers = {}, order = [], enc = '', goingBack = false, selected = null;
   var dcfg = null, D = null; // the deep check (kind "deep") only: its composed config, and its screens (assets/deep.js, loaded on demand). Both stay null for every other check.
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var STORE = 'kaspchem:' + topicId;
@@ -118,9 +118,10 @@
     return h;
   }
 
+  var CHECK = '<svg class="ck" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 7.4l2.7 2.7L11 4.6"/></svg>';   // a finished step: a small check inside the step
   function segs(p) {
     var h = '';
-    for (var i = 0; i < p.total; i++) h += '<span class="' + (i < p.done ? 'done' : i === p.done ? 'cur' : '') + '"></span>';
+    for (var i = 0; i < p.total; i++) h += '<span class="' + (i < p.done ? 'done' + (i === p.done - 1 ? ' new' : '') : i === p.done ? 'cur' : '') + '">' + (i < p.done ? CHECK : '') + '</span>';
     return h;
   }
 
@@ -135,9 +136,10 @@
     app.innerHTML =
       crumb() +
       '<div class="progress segs" role="progressbar" aria-valuemin="0" aria-valuemax="' + p.total + '" aria-valuenow="' + p.done + '" aria-label="התקדמות בשאלון">' + segs(p) + '</div>' +
-      '<div class="pmeta"><span>שאלה ' + (p.done + 1) + ' מתוך ' + p.total + '</span><span class="enc" aria-live="polite">' + esc(enc) + '</span></div>' +
+      '<div class="pmeta"><span class="pct"><b>' + pct + '%</b> מהשאלון הושלם</span><span class="sr">שאלה ' + (p.done + 1) + ' מתוך ' + p.total + '</span><span class="enc" aria-live="polite">' + esc(enc) + '</span></div>' +
       '<section class="q ' + (reduce ? '' : 'slide-in') + '" aria-labelledby="qt">' + intro +
       '<h1 id="qt">' + esc(q.text) + '</h1>' + (q.help ? '<p class="help">' + esc(q.help) + '</p>' : '') +
+      (q.explain ? '<details class="explain"><summary>מה הכוונה?</summary><p>' + esc(q.explain) + '</p></details>' : '') +   // optional: a longer explanation behind one tap; it never answers the question ("I do not know" stays a separate answer)
       (q.multi ? '<p class="multihint">אפשר לבחור יותר מתשובה אחת</p>' : '') +
       '<div class="opts" role="' + (q.multi ? 'group' : 'radiogroup') + '" aria-labelledby="qt">' +
       q.options.map(function (o) {
@@ -222,16 +224,19 @@
       html += routerResult(res, m);
     } else if (res.outcome === 'found') {
       html += '<div class="head"><div class="big" id="num">' + (reduce ? n : 0) + '</div><div class="bigcap">נושאים שכדאי לברר</div><div class="goldline" aria-hidden="true"></div>' +
-        '<h1 id="rt">' + esc(n === 1 ? 'זיהינו נושא אחד שכדאי לבדוק' : m.found.replace('{n}', n)) + ' ב' + esc(topic.name) + '</h1>' +
+        (referralMode() ? warmHeadline(n) : '<h1 id="rt">' + esc(n === 1 ? 'זיהינו נושא אחד שכדאי לבדוק' : m.found.replace('{n}', n)) + ' ב' + esc(topic.name) + '</h1>') +
         PRELIM + '</div>' +
-        '<ul class="finds">' + (res.cards || res.findings).map(function (f, i) {
+        '';
+      var cards = res.cards || res.findings;
+      var list = '<ul class="finds">' + cards.map(function (f, i) {
           var body = f.parts
-            ? '<span>' + esc(f.intro || '') + '</span>' + f.parts.map(function (p) { return '<span class="fx part"><b>' + esc(p.section || p.title) + '</b> ' + esc(p.why) + (p.step ? ' ' + esc(p.step) : '') + '</span>'; }).join('') + findingExtras({ step: f.step, official: f.official, refer: f.refer })
-            : '<span>' + esc(f.why) + '</span>' + findingExtras(f);
+            ? '<span>' + esc(f.intro || '') + '</span>' + f.parts.map(function (p) { return '<span class="fx part"><b>' + esc(p.section || p.title) + '</b> ' + esc(p.why) + (p.step ? ' ' + esc(p.step) : '') + '</span>'; }).join('') + findingExtras({ step: f.step, official: f.official, refer: f.refer }, referralMode())
+            : '<span>' + esc(f.why) + '</span>' + findingExtras(f, referralMode());
           return '<li class="find" style="animation-delay:' + (reduce ? 0 : 500 + i * 220) + 'ms"><i class="mk" aria-hidden="true"></i><div><b>' + esc(f.title) + '</b>' + body + '</div></li>';
-        }).join('') + '</ul>' +
-        (referralReady() ? pathsHtml() + '<div class="cta-row"><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>'
-          : '<div class="cta-row"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a></div>');
+        }).join('') + '</ul>';
+      var pathsPart = referralReady() ? pathsHtml() : '';
+      var ctaRow = referralReady() ? '<div class="cta-row"><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>' : '<div class="cta-row"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a></div>';
+      html += referralMode() ? summaryFirst(cards, list, pathsPart, ctaRow) : list + pathsPart + ctaRow;   // 3.12: with the automatic route the screen is short: what came up, the way on, and the long explanations folded below
     } else if (res.outcome === 'insufficient') {
       html += '<div class="head"><h1 id="rt">' + esc(m.insufficient) + '</h1><p class="sub">' + esc(m.insufficientBody) + '</p>' + PRELIM + '</div>' +
         '<div class="cta-row" style="margin-top:1.6rem"><button type="button" class="btn ghost" id="fix" style="color:#fff">לחזור ולתקן תשובות</button><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>';
@@ -246,6 +251,7 @@
     document.getElementById('rt').setAttribute('tabindex', '-1'); document.getElementById('rt').focus({ preventScroll: true });
     if (routerTwoTier) wireRouter();
     var cta = document.getElementById('cta'); if (cta) cta.addEventListener('click', openForm);
+    wireChooser(box);
     var fix = document.getElementById('fix'); if (fix) fix.addEventListener('click', function () { var last = order.pop(); delete answers[last]; save(); goingBack = true; step(); });
   }
 
@@ -257,7 +263,57 @@
   function topicPrices() { return prices.filter(function (p) { return p && p.topic === topic.id; }); }   // approved AND public rows only (the config returns nothing else)
   function referralReady() { return leadOpen() && topicPrices().length > 0; }
   function shekel(n) { var v = Number(n); return isFinite(v) ? v.toLocaleString('he-IL', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ₪' : ''; }   // an approved 250.50 is shown as 250.50, never rounded
+  /* ---- 3.12: the automatic route. When every offered service of this topic carries its provider and the automatic referral is open (private.referral_email_enabled), the family CHOOSES one service,
+     confirms in the form that its details go to THAT provider, and the request is e-mailed to the provider with no administrator in between. Otherwise the card is exactly the one that was approved before. ---- */
+  function referralMode() { var tp = topicPrices(); return tp.length > 0 && tp.every(function (p) { return p.referral === true && p.service_id && p.provider; }); }
+  function pathsChooseHtml() {   // the content of the second way (a professional): the services of the topic, the price statement, the next step
+    var opts = topicPrices().map(function (p) { return '<label class="svc"><input type="radio" name="svc" value="' + esc(p.id) + '"><span class="svc-t"><b>' + esc(p.label) + '</b><small>נותן השירות: ' + esc(p.provider) + '</small></span><span class="svc-p">' + (p.price != null ? esc(shekel(p.price)) : '') + '</span></label>'; }).join('');
+    return '<p>מעדיפים שבעל מקצוע עצמאי יטפל בזה? זו בחירה שלכם, והבדיקה אינה קובעת שאתם זקוקים לשירות מסוים. ' + payLine() + '</p>' +
+      '<fieldset class="svc-list"><legend class="sr">בחירת שירות</legend>' + opts + '</fieldset>' +
+      '<button type="button" class="btn" id="cta" aria-expanded="false" disabled>המשך לפרטים</button><p class="reassure">בחירת השירות והשארת הפרטים אינן מחייבות בתשלום. בשלב הבא תראו אילו פרטים יועברו ולמי, והם יישלחו רק אחרי שתאשרו.</p>';
+  }
+  /* CONSENT-TRANSFER-BEGIN (the wording is pinned by tests/referral-consent-pin.test.js: a change here needs a new version in referral.js and the lawyer's approval) */
+  function transferText(p) { return 'אני מאשר/ת שכספכם יעבירו אוטומטית, בדוא״ל, אל <b>' + esc(p.provider) + '</b> (נותן שירות עצמאי): שם, טלפון, דוא״ל, השירות שבחרתי (<b>' + esc(p.label) + '</b>) וכותרות הממצאים מהבדיקה בלבד. לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי. נותן השירות ייצור איתי קשר בנושא השירות הזה בלבד.'; }
+  function priceNote(p) { return p && p.price != null ? 'המחיר שמוצג, ' + shekel(p.price) + ', הוא המחיר המוסכם לשירות הזה. התשלום הוא ישירות לנותן השירות ולא דרך כספכם.' : 'המחיר ייקבע מול נותן השירות, והתשלום הוא ישירות אליו ולא דרך כספכם.'; }
+  function transferMore(p) { return '<li>' + priceNote(p) + '</li><li>אפשר לבקש תיקון או מחיקה בכל עת, ונודיע על כך לנותן השירות, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.</li>'; }
+  var ABROAD = 'בשליחה אתם מסכימים שהמידע יישמר ויעובד גם מחוץ לישראל (אירופה וארצות הברית), כמפורט ב<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.';
+  /* CONSENT-TRANSFER-END */
+  function payLine() { return topicPrices().every(function (p) { return p.price != null; }) ? 'המחיר שמוצג הוא המחיר המוסכם לשירות, והתשלום הוא ישירות אליו.' : 'המחיר נקבע מול נותן השירות, והתשלום הוא ישירות אליו.'; }
+  // 3.12 (owner's review of the screens): the headline is warm but hedged ("it may be"), and the chip under it still says the results are preliminary.
+  function warmHeadline(n) { return '<h1 id="rt">' + esc(n === 1 ? 'יפה! מצאנו נושא אחד שכדאי לכם לבדוק' : 'יפה! מצאנו ' + n + ' נושאים שכדאי לכם לבדוק') + '</h1><p class="warm">ייתכן שמגיעים לכם כספים או הטבות שלא ניצלתם!</p>'; }
+  // The result screen of the automatic route: what came up (titles only) with one honest line, then TWO ways on. Neither is open at first, so nothing long is forced on the family:
+  // the first opens every next step and official link, the second opens the services, the prices and the way to the form.
+  function summaryFirst(cards, list, pathsPart, ctaRow) {
+    return '<section class="summary" aria-labelledby="sum-h"><h2 id="sum-h">בקצרה: מה עלה בבדיקה</h2><ul class="sumlist">' + cards.map(function (f) { return '<li>' + esc(f.title) + '</li>'; }).join('') + '</ul>' +
+      '<p class="sum-note">אלה ממצאים כלליים מתוך התשובות שלכם. הם אינם אבחון, ואינם קובעים זכאות או צורך בשירות.</p></section>' +
+      '<section class="paths ways" aria-labelledby="paths-h"><h2 id="paths-h">איך תרצו להמשיך?</h2><div class="way-btns">' +
+      '<button type="button" class="way" id="wb-self" aria-expanded="false" aria-controls="way-self"><b>אני רוצה לבדוק ולטפל בעצמי</b><small>הצעדים הבאים והקישורים הרשמיים</small></button>' +
+      '<button type="button" class="way way-pro" id="wb-pro" aria-expanded="false" aria-controls="way-pro"><b>אני רוצה עזרה מנותן שירות מקצועי</b><small>השירותים, המחירים וההמשך לטופס</small></button></div>' +
+      '<div class="way-panel" id="way-self" role="region" aria-labelledby="wb-self" hidden>' + list + '</div>' +
+      '<div class="way-panel path-pro" id="way-pro" role="region" aria-labelledby="wb-pro" hidden>' + pathsPart + '</div></section>' + ctaRow;
+  }
+  function wireChooser(box) {   // the chooser's own wiring: the two ways on; choosing a service enables the next step and names the provider in the consent
+    if (!referralMode()) return;
+    var ways = [['wb-self', 'way-self'], ['wb-pro', 'way-pro']];
+    ways.forEach(function (w) {
+      var b = document.getElementById(w[0]); if (!b) return;
+      b.addEventListener('click', function () {
+        var wasOpen = b.getAttribute('aria-expanded') === 'true';
+        ways.forEach(function (x) { var xb = document.getElementById(x[0]), xp = document.getElementById(x[1]), on = x === w && !wasOpen; if (xb) { xb.setAttribute('aria-expanded', String(on)); xp.hidden = !on; } });
+        if (!wasOpen) document.getElementById(w[1]).scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+      });
+    });
+    var go = document.getElementById('cta'); if (!go) return;
+    [].forEach.call(box.querySelectorAll('input[name=svc]'), function (r) { r.addEventListener('change', function () { selected = topicPrices().filter(function (p) { return String(p.id) === r.value; })[0] || null; go.disabled = !selected; renderSelection(); }); });
+  }
+  function transferBlock() { return '<label class="check"><input type="checkbox" id="c-transfer" aria-describedby="e-transfer"><span id="tr-text">' + (selected ? transferText(selected) : '') + '</span></label><details class="tr-more"><summary>מחיר, תשלום והזכויות שלי</summary><ul id="tr-more">' + (selected ? transferMore(selected) : '') + '</ul></details><p class="err" id="e-transfer"></p><p class="abroad">' + ABROAD + '</p>'; }
+  function selectionSummary() { return selected ? '<b>השירות שבחרתם:</b> ' + esc(selected.label) + '<br><span>' + (selected.price != null ? '<span class="nowrap">' + esc(shekel(selected.price)) + ' (מחיר מוסכם)</span> · ' : '') + 'נותן השירות: ' + esc(selected.provider) + '</span>' : ''; }
+  function renderSelection() {   // a changed choice: the summary and the consent name the new provider, and the consent must be given again
+    var sum = document.getElementById('sel-sum'), tr = document.getElementById('tr-text'), mo = document.getElementById('tr-more'), ct = document.getElementById('c-transfer');
+    if (sum) sum.innerHTML = selectionSummary(); if (tr && selected) tr.innerHTML = transferText(selected); if (mo && selected) mo.innerHTML = transferMore(selected); if (ct) { ct.checked = false; setErr('e-transfer', '', ct); }
+  }
   function pathsHtml() {
+    if (referralMode()) return pathsChooseHtml();
     var list = topicPrices().map(function (p) { return '<li><span>' + esc(p.label) + '</span><b>' + (p.price != null ? esc(shekel(p.price)) : 'המחיר נקבע לאחר בדיקה') + '</b></li>'; }).join('');
     return '<section class="paths" aria-labelledby="paths-h"><h2 id="paths-h">איך ממשיכים מכאן?</h2><div class="paths-grid">' +
       '<div class="path"><b>לפעול בעצמכם</b><p>בכל נושא שלמעלה מופיעים הצעד הבא וקישור לאתר הרשמי, כדי שתוכלו להתחיל כבר עכשיו.</p></div>' +
@@ -330,11 +386,27 @@
       return '<span class="fx-line">' + (m ? '<b>' + esc(m[1]) + ':</b> ' + esc(m[2]) : esc(p)) + '</span>';
     }).join('') + '</span>';
   }
-  function findingExtras(f) {
+  // The simple way to show the official links (the automatic route): one clear action per link, e.g. "לבדיקה באתר רשות המסים". The long label (with form numbers) and the date the link was checked are kept, in a details block below.
+  function authorityOf(label) { var m = /\s*\(([^()]+)\)\s*$/.exec(label || ''); return m && !/^(gov\.il|[\d.\/]+|כרטיסי אשראי)$/.test(m[1]) ? m[1] : ''; }
+  function linkSimple(o, multi) {
+    var url = o && safeUrl(o.url); if (!url) return '';
+    var label = String(o.label || ''), who = label.replace(/\s*\([^()]+\)\s*$/, '');
+    return '<span class="fx"><a class="go-official" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc('לבדיקה באתר ' + (authorityOf(label) || 'הרשמי')) + '</a>' + (multi && who ? ' <small class="go-who">' + esc(who) + '</small>' : '') + '</span>';
+  }
+  function linksDetail(list) {
+    return '<details class="fx fxd links-more"><summary>פרטי הקישורים והטפסים</summary><ul>' + list.map(function (o) { return '<li>' + esc(o.label || '') + (o.checked ? ' <small>(הקישור נבדק ' + esc(heDate(o.checked)) + ')</small>' : '') + '</li>'; }).join('') + '</ul></details>';
+  }
+  function findingExtras(f, simple) {
     var h = '';
     if (f.step) h += stepHtml(f.step);
-    h += linkHtml(f.official, true);
-    (f.officialMore || []).forEach(function (o) { h += linkHtml(o, false); });
+    if (simple) {
+      var all = [f.official].concat(f.officialMore || []).filter(function (o) { return o && safeUrl(o.url); });
+      all.forEach(function (o) { h += linkSimple(o, all.length > 1); });
+      if (all.length) h += linksDetail(all);
+    } else {
+      h += linkHtml(f.official, true);
+      (f.officialMore || []).forEach(function (o) { h += linkHtml(o, false); });
+    }
     if (f.refer) h += '<details class="fx fxd"><summary>להמשך טיפול ועלויות</summary>' + esc(f.refer) + '</details>';
     return h;
   }
@@ -344,24 +416,25 @@
      nothing is sent for marketing); the family's details go to a provider only after the family agrees to that referral. The summary e-mail (decision 3)
      is not built yet, so the form does not promise one. */
   function openForm() {
+    if (referralMode() && !selected) return;   // the chooser: a service must be chosen first
     var slot = document.getElementById('lead-slot'); if (!slot) return;
     if (slot.firstChild) { var i = slot.querySelector('input'); if (i) i.focus(); return; }
     slot.innerHTML =
       '<form class="lead" id="lead" novalidate aria-labelledby="lt"><h2 id="lt">נחזור אליכם בנושא הבדיקה</h2>' +
-      '<p class="lead-sub">השאירו שם, טלפון ודוא״ל. נשתמש בהם רק לטיפול בבקשה שלכם.</p>' +
+      '<p class="lead-sub">השאירו שם, טלפון ודוא״ל. נשתמש בהם רק לטיפול בבקשה שלכם.</p>' + (referralMode() ? '<div class="sel-sum" id="sel-sum">' + selectionSummary() + '</div>' : '') +
       '<div class="field"><label for="f-name">שם מלא</label><input id="f-name" name="name" type="text" autocomplete="name" required aria-describedby="e-name"><p class="err" id="e-name"></p></div>' +
       '<div class="field"><label for="f-phone">טלפון</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" required aria-describedby="e-phone"><p class="err" id="e-phone"></p></div>' +
       '<div class="field"><label for="f-email">דוא״ל</label><input id="f-email" name="email" type="email" autocomplete="email" dir="ltr" style="text-align:right" required aria-describedby="h-email e-email">' +
       '<p class="hint" id="h-email">נשתמש בכתובת האימייל רק לתקשורת הנוגעת לטיפול בבקשתכם ולנותן השירות שיטפל בה, ככל שתאשרו הפניה אליו. לא נשלח הודעות פרסומת או דיוור שיווקי.</p><p class="err" id="e-email"></p></div>' +
       '<div class="hp" aria-hidden="true"><label>אל תמלאו שדה זה<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
       '<label class="check"><input type="checkbox" id="c-contact" aria-describedby="e-consent"><span>אני מאשר/ת שכספכם יחזרו אליי בנושא הבדיקה וישמרו את הפרטים שלי לצורך הטיפול בבקשה, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>. הפרטים שלי יועברו לנותן שירות רק אחרי שאאשר זאת.</span></label>' +
-      '<p class="err" id="e-consent"></p>' +
+      '<p class="err" id="e-consent"></p>' + (referralMode() ? transferBlock() : '') +
       '<div id="form-err" role="alert"></div>' +
       '<button class="btn" type="submit" id="send">שליחה</button></form>';
     var cta = document.getElementById('cta'); if (cta) cta.setAttribute('aria-expanded', 'true');
     document.getElementById('lead').addEventListener('submit', submitLead);
-    [['f-name', 'e-name'], ['f-phone', 'e-phone'], ['f-email', 'e-email'], ['c-contact', 'e-consent']].forEach(function (p) {
-      var el = document.getElementById(p[0]);
+    [['f-name', 'e-name'], ['f-phone', 'e-phone'], ['f-email', 'e-email'], ['c-contact', 'e-consent'], ['c-transfer', 'e-transfer']].forEach(function (p) {
+      var el = document.getElementById(p[0]); if (!el) return;
       el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', function () { setErr(p[1], '', el); });
     });
     document.getElementById('f-name').focus();
@@ -378,15 +451,16 @@
     bad('e-email', !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'נא להזין כתובת דוא״ל תקינה' : '', f.email);
     var cc = document.getElementById('c-contact');
     bad('e-consent', !cc.checked ? 'כדי שנוכל לחזור אליכם, יש לאשר את תיבת הסימון' : '', cc);
+    if (referralMode()) { var ct = document.getElementById('c-transfer'); bad('e-transfer', !selected ? 'יש לבחור שירות' : (!ct.checked ? 'כדי שנעביר את הפרטים לנותן השירות, יש לאשר את תיבת ההסכמה' : ''), ct || f.name); }
     if (!ok) { first.focus(); return; }
     var btn = document.getElementById('send'); btn.disabled = true; btn.textContent = 'שולחים…';
     document.getElementById('form-err').innerHTML = '';
     fetch('/api/kaspchem/lead', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic: topic.id, answers: answers, name: name, phone: phone, email: email, website: f.website.value, consentContact: true })
+      body: JSON.stringify({ topic: topic.id, answers: answers, name: name, phone: phone, email: email, website: f.website.value, consentContact: true, pricingId: referralMode() && selected ? selected.id : undefined, consentTransfer: referralMode() ? true : undefined })
     }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (o) {
-        if (o.j.ok) return thanks();
+        if (o.j.ok) return thanks(o.j);
         throw new Error(o.j.message || 'לא הצלחנו לקלוט את הפנייה. נסו שוב.');
       })
       .catch(function (e) {
@@ -395,17 +469,34 @@
         document.getElementById('form-err').innerHTML = '<div class="formerr">' + esc(msg) + '</div>';
       });
   }
-  function thanks() {
+  function thanks(res) {
     try { sessionStorage.removeItem(STORE); } catch (e) {}
     var others = topics.filter(function (t) { return t.id !== topic.id && t.kind !== 'router' && t.kind !== 'deep'; });
     var slot = document.getElementById('lead-slot');
     slot.innerHTML = '<div class="lead done" id="done" tabindex="-1"><div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>' +
-      '<h2>הפנייה התקבלה, תודה</h2><p>נחזור אליכם בנושא <strong>' + esc(topic.name) + '</strong>. בינתיים אפשר להמשיך לבדוק תחומים נוספים:</p>' +
+      coinPile() + '<h2>הפנייה התקבלה, תודה</h2>' + doneText(res) + '<p>בינתיים אפשר להמשיך לבדוק תחומים נוספים:</p>' +
       '<div class="more">' + others.map(function (t) { return '<a href="/kaspchem/check/' + t.id + '">' + KaspIcon(t.icon, 26) + '<span>' + esc(t.name) + '</span></a>'; }).join('') + '</div></div>';
     var d = document.getElementById('done'); d.focus({ preventScroll: true }); d.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
     var cta = document.getElementById('cta'); if (cta) cta.hidden = true;
   }
 
+  // Six gold coins fall one after the other and settle in a small pile (CSS only, once). aria-hidden: it is decoration for "your request was completed".
+  function coinPile() {
+    var pos = [[38, 58], [60, 58], [82, 58], [49, 47], [71, 47], [60, 36]];
+    return '<div class="coinpile" aria-hidden="true"><svg viewBox="0 0 120 70" focusable="false">' + pos.map(function (p, i) {
+      return '<g transform="translate(' + p[0] + ' ' + p[1] + ')"><g class="cp" style="--i:' + i + '"><ellipse rx="13" ry="5" fill="url(#kp-coin)" stroke="#b98417" stroke-width="1.2"/><ellipse rx="7.5" ry="2.5" fill="none" stroke="#b98417" stroke-width="1"/></g></g>';
+    }).join('') + '</svg></div>';
+  }
+  // What the family is told after sending: the request number, and, for the automatic route, the truth about the transfer (sent, or saved and not yet passed on). A test mailbox is said to be one.
+  function doneText(res) {
+    var rf = res && res.referral, num = res && res.ref ? '<p class="refno">מספר פנייה: <strong dir="ltr">' + esc(res.ref) + '</strong></p>' : '';
+    if (!rf) return num + '<p>נחזור אליכם בנושא <strong>' + esc(topic.name) + '</strong>.</p>';
+    var pr = '<strong>' + esc(rf.provider) + '</strong>', line;
+    if (rf.mail_mode === 'sink') line = '<p class="testmode"><b>מצב הדגמה:</b> הפנייה נשמרה, וההודעה אל ' + pr + ' נשמרה בתיבת בדיקות בלבד. לא נשלח דבר לנותן שירות אמיתי.</p>';
+    else if (rf.status === 'sent') line = '<p>הפנייה נשמרה, והפרטים והשירות שבחרתם (<strong>' + esc(rf.service) + '</strong>) נמסרו לשירות הדואר בדרכם אל ' + pr + '. אין לנו אישור שההודעה הגיעה אליו או שנקראה. נותן השירות אמור ליצור איתכם קשר בטלפון או בדוא״ל שמסרתם.</p>';
+    else line = '<p>הפנייה נשמרה אצלנו, אך ההעברה אל ' + pr + ' טרם הושלמה, ופרטיכם לא הועברו לאף גורם אחר. אין צורך למלא את הטופס שוב. נטפל בהעברה.</p>';
+    return num + line;
+  }
   function countUp(el, n) {
     var t0 = performance.now(), dur = 700;
     (function f(t) { var k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);
