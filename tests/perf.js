@@ -46,14 +46,14 @@ const PAGES = ['/kaspchem/', '/kaspchem/check/mortgage', '/kaspchem/privacy.html
   }
   console.log((broken ? '✘ ' : '✔ ') + seen.size + ' distinct internal links checked, ' + broken + ' broken'); bad += broken;
 
-  // the existing site must be untouched in behaviour: homepage loads, no new errors, banner + nav link present, old function intact
+  // the existing site must be untouched in behaviour: homepage loads, no new errors, banner + nav link present
   console.log('\n== existing site');
   const errs = []; p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 80)); }); p.on('pageerror', (e) => errs.push(e.message));
   const resp = await p.goto(BASE + '/'); await p.waitForTimeout(2500);
   const info = await p.evaluate(() => ({ banner: !!document.querySelector('a[href="/kaspchem"][aria-label]'), navLinks: document.querySelectorAll('a[href="/kaspchem"]').length, title: document.title.slice(0, 40) }));
   console.log((resp.status() === 200 && info.banner && info.navLinks >= 3 ? '✔ ' : '✘ ') + 'homepage ' + resp.status() + ' ' + JSON.stringify(info) + (errs.length ? ' errors: ' + errs.join(' | ') : ' no console errors'));
-  const old = await ctx.request.post(BASE + '/.netlify/functions/send-results', { data: {} });
-  console.log((old.status() === 400 ? '✔ ' : '✘ ') + 'existing send-results function still answers (' + old.status() + '; production answers 400 for an empty body)');
+  const old = await ctx.request.get(BASE + '/.netlify/functions/send-results');
+  if (old.status() !== 410) bad++; console.log((old.status() === 410 ? '✔ ' : '✘ ') + 'old results e-mail function is switched off (' + old.status() + ', expected 410; GET only, nothing is posted)');
   await browser.close();
   console.log(bad ? '\n' + bad + ' problem(s)' : '\nall performance/integrity checks passed'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });
