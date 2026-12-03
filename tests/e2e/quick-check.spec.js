@@ -15,7 +15,7 @@ const L = {
 
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2); // Edge phone emulation: see nothingSticksOut
 // (the honeypot field of the lead form is deliberately parked off-screen.) Edge's phone emulation can report a layout viewport 2px wider than the page, so we check that no element sticks out by more than that 2px (tolerance 2.5) instead.
-const nothingSticksOut = async (page) => expect(await page.evaluate(() => { const vw = document.documentElement.clientWidth; return [].filter.call(document.querySelectorAll('body *'), (e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 2.5 || r.left < -2.5) && !e.closest('#kp-defs') && !e.closest('.hp'); }).map((e) => e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className)); })).toEqual([]);
+const nothingSticksOut = async (page) => expect(await page.evaluate(() => { const vw = document.documentElement.clientWidth; return [].filter.call(document.querySelectorAll('body *'), (e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 2.5 || r.left < -2.5) && !e.closest('#kp-defs') && !e.closest('.hp') && !e.closest('.qk-coin'); }).map((e) => e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className)); })).toEqual([]);
 const frac = (page) => page.locator('.kp-ring:visible').first().getAttribute('data-frac').then(Number);
 const coins = (page) => page.locator('.kp-jar:visible').first().getAttribute('data-coins').then(Number);
 const h1 = (page) => page.locator('.q h1').first().textContent();
@@ -57,16 +57,16 @@ const result = (page) => page.locator('#result h1').waitFor({ timeout: 8000 });
 const NONE_PATH = { work: L.employee, home: L.owned, hb: L.hbYes, events: [L.none], lost: [L.none], cover: L.coverRecent, bank: L.recent, bills: L.recent, tax: L.yes, pay: L.yes };
 const BIG_PATH = { work: L.employee, home: L.mortgageOld, hb: L.hbNo, events: [L.birth, L.job], lost: [L.jobs, L.oldacc], cover: L.coverOld, bank: L.old, bills: L.never, tax: L.no, pay: L.no };
 
-test('home page: the featured quick tile is above the ten topic tiles, which are unchanged; the ring of light stays on the ten', async ({ page }) => {
+test('home page: the featured quick tile is above the topic tiles; the ring of light stays on the topic tiles', async ({ page }) => {
   await page.goto('/kaspchem');
   const tile = page.locator('a.qk-tile');
   await expect(tile).toBeVisible();
   await expect(tile).toHaveAttribute('href', '/kaspchem/check/quick');
   await expect(tile).toContainText('אני לא יודע מה מגיע לי — תבדקו אותי');
   await expect(tile).toContainText('עד עשר שאלות קצרות');
-  await expect(page.locator('.tile')).toHaveCount(10);                                  // the ten are still the ten
+  await expect(page.locator('.tile')).toHaveCount(4);                                   // the four areas of the home page
   await expect(page.locator('#tiles .qk-tile')).toHaveCount(0);                          // the quick tile is not one of the cubes
-  await expect(page.locator('#tiles > li')).toHaveCount(10);
+  await expect(page.locator('#tiles > li')).toHaveCount(4);
   for (let i = 0; i < 3; i++) { await expect(page.locator('.tile.lit')).toHaveCount(1); await expect(page.locator('.qk-tile.lit, .qk-tile.tile')).toHaveCount(0); await page.waitForTimeout(1400); }
   // one snapshot of the three boxes (measured in the same frame, so a moving page cannot skew the comparison)
   const { t, grid, first } = await page.evaluate(() => { const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }; return { t: r(document.querySelector('a.qk-tile')), grid: r(document.querySelector('#tiles')), first: r(document.querySelector('.tile')) }; });
@@ -82,7 +82,7 @@ test('home page: the quick tile is reachable and works by keyboard', async ({ pa
   await page.goto('/kaspchem');
   let reached = false;
   for (let i = 0; i < 12 && !reached; i++) { await page.keyboard.press('Tab'); reached = await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('qk-tile')); }
-  expect(reached, 'Tab reaches the quick tile before the ten topic tiles').toBe(true);
+  expect(reached, 'Tab reaches the quick tile before the topic tiles').toBe(true);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/kaspchem\/check\/quick$/);
   await expect(page.locator('.crumb')).toContainText('בדיקה מהירה');

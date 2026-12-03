@@ -56,7 +56,9 @@ test('what speaks of leaving a request is hidden unless requests are really open
 test('the headings, the steps, the providers section and the link to the quick check', () => {
   assert.ok(home.includes('<h2 id="how-h">מה כספכם עושה? זה מסובך? ממש לא!</h2>'));
   assert.ok(home.includes('או את <a href="/kaspchem/check/quick">השאלון המהיר שלנו</a>'));
-  assert.ok(text(home).includes('זו אינה זכאות מאומתת.'));
+  assert.ok(home.includes('<li><b>עונים על שאלות ממוקדות</b><span>ובסיום יופיע לכם סיכום ראשוני בלבד.</span></li>'));
+  assert.doesNotMatch(home.slice(home.indexOf('<ol class="steps">'), home.indexOf('</ol>', home.indexOf('<ol class="steps">'))), /ייעוץ/);
+  assert.ok(text(home).includes('היא אינה ייעוץ פיננסי'), 'the longer disclaimer of the page stays');
   assert.ok(home.includes('<h2 id="prov-h">מי נותני השירות שלנו ואיך נבחרו?</h2>'));
   const providers = text(home.slice(home.indexOf('<section class="section providers"'), home.indexOf('</section>', home.indexOf('<section class="section providers"'))));
   assert.ok(providers.includes('שירות מקצועי, כשיוצע דרך כספכם, יינתן על ידי בעל מקצוע עצמאי.') && providers.includes('אנחנו שואפים להתאמה ולאיכות'));
@@ -66,11 +68,36 @@ test('the headings, the steps, the providers section and the link to the quick c
   assert.ok(text(home).includes('רוצים עזרה מהירה ויעילה? מלאו שאלון חכם ודיסקרטי. נבדוק אילו זכויות וכספים כדאי לכם לברר'));
 });
 
-test('only topics with a usable questionnaire and results that point to an official source have a tile, and each of them has one', () => {
+test('the home page shows the four areas the owner focuses on, each button leading to a questionnaire that exists and points to official sources; nothing was deleted', () => {
   const topics = JSON.parse(read('kaspchem/content/topics.json')).topics;
   const ready = (t) => (t.questions || []).length > 0 && (t.rules || []).some((r) => r.finding && r.finding.official && /^https:\/\//.test(r.finding.official.url));
-  const tiles = [...home.slice(home.indexOf('<!--tiles:start-->'), home.indexOf('<!--tiles:end-->')).matchAll(/href="\/kaspchem\/check\/([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tiles, topics.filter(ready).map((t) => t.id));
+  const baked = home.slice(home.indexOf('<!--tiles:start-->'), home.indexOf('<!--tiles:end-->'));
+  assert.deepEqual([...baked.matchAll(/<h3[^>]*>(.*?)<\/h3>/g)].map((m) => m[1]), ['דיור ורכישת דירה', 'מיסים והחזרים', 'מענקים ומלגות', 'ביטוחים ופנסיה']);
+  const links = [...baked.matchAll(/href="\/kaspchem\/check\/([a-z-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(links, ['housing', 'mortgage', 'tax-refunds', 'education-work', 'insurance-pension']);
+  for (const id of links) assert.ok(ready(topics.find((t) => t.id === id)), id);
+  assert.deepEqual([...baked.matchAll(/<a class="tile-go"[^>]*>(.*?)<\/a>/g)].map((m) => m[1]), ['ארנונה ושכירות', 'משכנתה'], 'the two housing buttons say what each really checks');
+  assert.doesNotMatch(baked, /סיוע/, 'no questionnaire about help with buying a home exists, so none is promised');
+  assert.equal(topics.filter((t) => t.kind !== 'router' && t.kind !== 'deep').length, 10, 'the other topics stay in the system');
+});
+
+test('the generator of the tiles gives exactly what is baked into the page', () => {
+  const before = read('kaspchem/index.html'), copy = require('os').tmpdir();
+  const dir = fs.mkdtempSync(path.join(copy, 'kasp-tiles-'));
+  for (const f of ['scripts/render-tiles.js', 'kaspchem/index.html', 'kaspchem/assets/icons.js', 'kaspchem/content/topics.json']) { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), path.join(dir, f)); }
+  require('child_process').execFileSync(process.execPath, [path.join(dir, 'scripts/render-tiles.js')]);
+  assert.equal(fs.readFileSync(path.join(dir, 'kaspchem/index.html'), 'utf8').split('\r\n').join('\n'), before);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the coin beside the quick-questionnaire sentence: loaded from this site on the home page only, sends nothing, and the sentence stays in the page', () => {
+  const js = read('kaspchem/assets/coin-lead.js');
+  assert.equal(home.split('<script src="/kaspchem/assets/coin-lead.js"></script>').length - 1, 1);
+  for (const f of PAGES.slice(1)) assert.ok(!read(f).includes('coin-lead.js'), f);
+  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage/.test(js));
+  assert.ok(js.includes("matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('a11y-still')) return;"), 'no motion for those who asked for less');
+  assert.ok(js.includes('setTimeout(release, 4000)'), 'the sentence is never left hidden');
+  assert.ok(home.indexOf('class="qk-coin"') < home.indexOf('class="qk-lead"'), 'the coin is first, so in a right-to-left row it stands on the right');
 });
 
 test('the helpers are loaded from this site on every Kaspchem page; the arrow is not on the question screens; no inline script was added', () => {

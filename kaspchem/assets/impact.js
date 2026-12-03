@@ -35,17 +35,34 @@
     box.querySelector('.imp-fin').textContent = finalText;
     box.querySelector('.imp-v').textContent = finalText;
   }
-  function countUp(box, value, dec, render) {
-    var el = box.querySelector('.imp-v'), t0 = null, dur = 1400;
-    function f(t) {
-      if (t0 === null) t0 = t;
-      var k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
-      el.textContent = render(k >= 1 ? value : Math.round(value * e * Math.pow(10, dec)) / Math.pow(10, dec));
-      if (k < 1) requestAnimationFrame(f);
-    }
-    el.textContent = render(0);
-    requestAnimationFrame(f);
+  // Rolling digits: every digit of the final text becomes a small window with a reel that turns from 0 and stops on that digit, each a little after the one before it.
+  // The reel is a pseudo-element that CSS draws from an attribute of the window, so the text of the element (also as copied) is exactly the final figure all the time.
+  var STEP = 1.1; // em, the height of one digit window (see .od in the stylesheet)
+  function span(cls, textValue) { var n = document.createElement('span'); n.className = cls; if (textValue != null) n.textContent = textValue; return n; }
+  function buildReels(box, finalText) {
+    var el = box.querySelector('.imp-v'), m = /^([\d.,]+)(.*)$/.exec(finalText), reels = [];
+    if (!m) return null;
+    var run = span('od-run'), i = 0;
+    Array.from(m[1]).forEach(function (ch) {
+      if (!/\d/.test(ch)) { run.appendChild(span('od-s', ch)); return; }
+      var cell = span('od'), seq = [], turns = i === 0 ? 1 : 2, last = 10 * turns + Number(ch);
+      for (var k = 0; k <= last; k++) seq.push(String(k % 10));
+      cell.setAttribute('data-reel', seq.join('\n'));
+      cell.style.setProperty('--od-t', (1.15 + i * 0.16).toFixed(2) + 's');
+      cell.appendChild(span('od-real', ch)); run.appendChild(cell);
+      reels.push({ cell: cell, to: '-' + (last * STEP).toFixed(2) + 'em' }); i++;
+    });
+    el.textContent = ''; el.appendChild(run); if (m[2]) el.appendChild(span('od-cur', m[2]));
+    return { reels: reels, ms: (1.15 + Math.max(i - 1, 0) * 0.16) * 1000 };
   }
+  function roll(box, built) {
+    var fig = box.parentNode;
+    fig.classList.add('imp-go');
+    void box.offsetHeight; // the reels are drawn at 0 before they are told to turn
+    built.reels.forEach(function (r) { r.cell.style.setProperty('--od-y', r.to); });
+    setTimeout(function () { fig.classList.add('imp-done'); }, built.ms);
+  }
+  function rest(box) { box.parentNode.classList.add('imp-done'); }
 
   function render(d) {
     var jobs = [];
@@ -55,13 +72,13 @@
       put(box, rf(n));
       fam.querySelector('.imp-cap').textContent = n === 1 ? 'משפחה נעזרה' : 'משפחות נעזרו';
       fam.hidden = false;
-      jobs.push({ box: box, run: function () { countUp(box, n, 0, rf); } });
+      jobs.push({ box: box, text: rf(n) });
     } else fam.hidden = true;
     if (d.amount > 0) {
       var v = d.amount, dec = decimals(v), mbox = money.querySelector('.imp-num'), rm = function (x) { return fmt(x, dec) + ' ₪'; };
       put(mbox, rm(v));
       money.hidden = false;
-      jobs.push({ box: mbox, run: function () { countUp(mbox, v, dec, rm); } });
+      jobs.push({ box: mbox, text: rm(v) });
     } else money.hidden = true;
 
     var upd = document.getElementById('imp-upd');
@@ -72,11 +89,12 @@
     sec.classList.remove('imp-off');
     // measured once the web fonts are in, so the remembered height is the settled one
     (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(function () { requestAnimationFrame(function () { remember(true); }); });
-    if (reduce || !jobs.length) return; // no motion: the final figures are already in place
-    // Each figure counts up when it itself scrolls into view (so a tall section on a phone never animates out of sight).
-    if (!('IntersectionObserver' in window)) { jobs.forEach(function (j) { j.run(); }); return; }
+    // no motion (the system asks for less, or the visitor stopped animations): the final figures are already in place
+    if (reduce || document.documentElement.classList.contains('a11y-still') || !('IntersectionObserver' in window)) { jobs.forEach(function (j) { rest(j.box); }); return; }
+    jobs.forEach(function (j) { j.built = buildReels(j.box, j.text); if (j.built) j.box.parentNode.classList.add('imp-ready'); });
+    // Each figure rolls when it itself scrolls into view (so a tall section on a phone never animates out of sight).
     var io = new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); jobs.filter(function (j) { return j.box === e.target; }).forEach(function (j) { j.run(); }); } });
+      es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); jobs.filter(function (j) { return j.box === e.target; }).forEach(function (j) { if (j.built) roll(j.box, j.built); else rest(j.box); }); } });
     }, { threshold: 0.6 });
     jobs.forEach(function (j) { io.observe(j.box); });
   }

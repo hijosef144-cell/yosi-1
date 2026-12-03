@@ -27,10 +27,10 @@ const noHelpOffer = async (page) => {
   expect((await other.boundingBox()).height).toBeGreaterThanOrEqual(44);
 };
 
-test('landing: ten tiles, RTL, no horizontal scroll, light travels clockwise', async ({ page }, ti) => {
+test('landing: four tiles, RTL, no horizontal scroll, light travels clockwise (in one row: right to left)', async ({ page }, ti) => {
   await page.goto('/kaspchem');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.locator('.tile')).toHaveCount(10);
+  await expect(page.locator('.tile')).toHaveCount(4);
   await noHScroll(page);
   // collect the sequence of lit tiles and verify angles advance clockwise
   const seq = [];
@@ -38,7 +38,11 @@ test('landing: ten tiles, RTL, no horizontal scroll, light travels clockwise', a
     seq.push(await page.evaluate(() => { const l = document.querySelector('.tile.lit'); const r = l.getBoundingClientRect(); const all = [...document.querySelectorAll('.tile')].map((t) => t.getBoundingClientRect()); const cx = all.reduce((s, b) => s + b.left + b.width / 2, 0) / all.length, cy = all.reduce((s, b) => s + b.top + b.height / 2, 0) / all.length; return Math.atan2(r.top + r.height / 2 - cy, r.left + r.width / 2 - cx); }));
     await page.waitForTimeout(1350);
   }
-  for (let i = 1; i < seq.length; i++) {
+  if (page.viewportSize().width >= 900) {   // one row: no ring, the light moves from the right to the left and starts again
+    const lit = [];
+    for (let i = 0; i < 5; i++) { lit.push(await page.evaluate(() => [].indexOf.call(document.querySelectorAll('.tile'), document.querySelector('.tile.lit')))); await page.waitForTimeout(1300); }
+    for (let i = 1; i < lit.length; i++) expect(lit[i]).toBe((lit[i - 1] + 1) % 4);
+  } else for (let i = 1; i < seq.length; i++) {
     let d = seq[i] - seq[i - 1]; if (d < -Math.PI) d += 2 * Math.PI;
     expect(d, 'clockwise step').toBeGreaterThan(0);
   }
@@ -48,7 +52,7 @@ test('landing: ten tiles, RTL, no horizontal scroll, light travels clockwise', a
 test('landing: reduced motion keeps tiles static', async ({ browser, baseURL }, ti) => {
   const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: ti.project.use.viewport });
   const page = await ctx.newPage(); await page.goto(baseURL + '/kaspchem');
-  await expect(page.locator('.tile')).toHaveCount(10);
+  await expect(page.locator('.tile')).toHaveCount(4);
   await page.waitForTimeout(1600);
   await expect(page.locator('.tile.lit')).toHaveCount(0);
   await ctx.close();

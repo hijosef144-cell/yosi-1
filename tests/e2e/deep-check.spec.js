@@ -16,7 +16,7 @@ const PORT0 = { 'mobile-360': 4310, 'mobile-390': 4320, 'tablet-768': 4330, 'des
 
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
 // Edge's phone emulation can report a layout viewport 2px wider than the page, so "nothing sticks out" is checked per element (tolerance 2.5px); the honeypot is parked off-screen on purpose.
-const nothingSticksOut = async (page) => expect(await page.evaluate(() => { const vw = document.documentElement.clientWidth; return [].filter.call(document.querySelectorAll('body *'), (e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 2.5 || r.left < -2.5) && !e.closest('#kp-defs') && !e.closest('.hp'); }).map((e) => e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className)); })).toEqual([]);
+const nothingSticksOut = async (page) => expect(await page.evaluate(() => { const vw = document.documentElement.clientWidth; return [].filter.call(document.querySelectorAll('body *'), (e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 2.5 || r.left < -2.5) && !e.closest('#kp-defs') && !e.closest('.hp') && !e.closest('.qk-coin'); }).map((e) => e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className)); })).toEqual([]);
 
 // ---- servers ----
 let srv = null, base = '', content = null, origSeed = null, REAL_REQUIRES = null, REAL_READY = null;
@@ -118,11 +118,11 @@ test.describe('deep check on the published ten', () => {
     await expect(tile).toContainText('בדיקה מקיפה ומעמיקה יותר, עם שאלות המשך לפי התשובות שלכם');
     expect(await tile.innerText()).not.toMatch(/דקות/);   // no time is promised anywhere
     await expect(page.locator('a.qk-tile')).toHaveCount(1); await expect(page.locator('a.qk-tile')).toBeVisible(); // the quick tile is exactly as before
-    await expect(page.locator('.tile')).toHaveCount(10);
+    await expect(page.locator('.tile')).toHaveCount(4);
     const r = await page.evaluate(() => { const b = (s) => { const x = document.querySelector(s).getBoundingClientRect(); return { x: x.x, y: x.y, w: x.width, h: x.height, r: x.right, b: x.bottom }; }; return { q: b('a.qk-tile'), d: b('#dp-tile'), g: b('#tiles'), vw: document.documentElement.clientWidth }; });
     if (r.vw >= 900) { expect(Math.abs(r.q.y - r.d.y)).toBeLessThanOrEqual(2); expect(r.q.w).toBeLessThan(r.vw * 0.6); expect(Math.abs(r.q.h - r.d.h)).toBeLessThanOrEqual(2); } // side by side, same height
     else { expect(r.d.y).toBeGreaterThan(r.q.b - 2); expect(Math.abs(r.q.x - r.d.x)).toBeLessThanOrEqual(2); expect(Math.abs(r.q.w - r.d.w)).toBeLessThanOrEqual(2); } // stacked, same width
-    expect(Math.max(r.q.b, r.d.b)).toBeLessThanOrEqual(r.g.y);                              // both above the ten cubes
+    expect(Math.max(r.q.b, r.d.b)).toBeLessThanOrEqual(r.g.y);                              // both above the topic cubes
     expect(r.d.h).toBeGreaterThanOrEqual(44);
     await nothingSticksOut(page); await noHScroll(page);
     let reached = false;

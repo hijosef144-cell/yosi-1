@@ -3,10 +3,11 @@
   var list = document.getElementById('tiles');
 
   // Clockwise ring of light. Order is derived from the tiles' real on-screen positions (angle around the grid centre),
-  // so it stays clockwise whether the grid is 2 columns or 5, and in RTL.
+  // so it stays clockwise whatever the number of columns, and in RTL. Where all the tiles stand in one row there is no ring: the light moves in reading order.
   var timer = null, lastCols = 0;
   function ringOrder(tiles) {
     var boxes = tiles.map(function (el) { var r = el.getBoundingClientRect(); return { el: el, x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    if (boxes.every(function (b) { return Math.abs(b.y - boxes[0].y) < 4; })) return boxes.sort(function (p, q) { return q.x - p.x; }).map(function (b) { return b.el; });
     var cx = boxes.reduce(function (s, b) { return s + b.x; }, 0) / boxes.length;
     var cy = boxes.reduce(function (s, b) { return s + b.y; }, 0) / boxes.length;
     boxes.forEach(function (b) { b.a = Math.atan2(b.y - cy, b.x - cx); }); // screen y points down → increasing angle is clockwise
