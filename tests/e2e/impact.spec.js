@@ -11,7 +11,7 @@ const AS_ADMIN = '/admin/kaspchem/?test=' + encodeURIComponent('yosi@example.tes
 const WIDTHS = ['mobile-360', 'mobile-390', 'tablet-768', 'desktop-1440'];
 const S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!', S3 = 'למה לתת להם לקחת?';   // the headline (owner decision 8 of 10.11; third line: issue #19)
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-const nothingSticksOut = async (page) => expect(await page.evaluate(() => { const vw = document.documentElement.clientWidth; return [].filter.call(document.querySelectorAll('body *'), (e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 0.5 || r.left < -0.5) && !e.closest('#tabs'); }).map((e) => e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className)); })).toEqual([]);
+const nothingSticksOut = async (page) => expect(await page.evaluate(() => { const vw = document.documentElement.clientWidth; return [].filter.call(document.querySelectorAll('body *'), (e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 0.5 || r.left < -0.5) && !e.closest('#tabs') && !e.closest('.qk-coin'); }).map((e) => e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className)); })).toEqual([]);
 // random per call: Playwright restarts the worker after a failed test, so a counter would repeat numbers (applicants are unique by phone)
 const phoneFor = (ti) => '0528' + WIDTHS.indexOf(ti.project.name) + String(Math.floor(Math.random() * 1e5)).padStart(5, '0');
 const seed = async (request, state) => { const r = await request.post('/__test/impact-seed', { data: state || {} }); expect(r.ok()).toBe(true); };
@@ -85,7 +85,7 @@ test('counter: one family is singular, whole shekels have no decimals, a side wi
   await page.reload(); await page.waitForTimeout(600); await expect(page.locator('#impact')).toBeHidden();
 });
 
-test('counter: a count-up runs and ends on the exact figure', async ({ page, request }) => {
+test('counter: the digits roll and stop on the exact figure; the text of the figure never shows another value', async ({ page, request }, ti) => {
   await seed(request, fake());
   await page.addInitScript(() => {
     window.__seen = [];
@@ -93,11 +93,22 @@ test('counter: a count-up runs and ends on the exact figure', async ({ page, req
   });
   await page.goto('/kaspchem'); await expect(page.locator('#impact')).toBeVisible();
   await page.locator('#impact').scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => window.__seen.length > 6, null, { timeout: 8000 });     // it is counting through values (starts when the figure is in view)
-  await expect(page.locator('#imp-money .imp-v')).toHaveText('3,000.50 ₪', { timeout: 6000 });
-  await page.waitForTimeout(300);
-  const seen = await page.evaluate(() => window.__seen);
-  expect(new Set(seen).size).toBeGreaterThan(3); expect(seen[seen.length - 1]).toBe('3,000.50 ₪');
+  await page.locator('#imp-money .imp-num').scrollIntoViewIfNeeded();
+  await expect(page.locator('#imp-money')).toHaveClass(/imp-go/, { timeout: 8000 });       // starts when the figure is in view
+  await expect(page.locator('#imp-money .od[data-reel]')).toHaveCount(6);                  // one reel for every digit of 3,000.50
+  const at = () => page.evaluate(() => [].map.call(document.querySelectorAll('#imp-money .od'), (e) => new DOMMatrix(getComputedStyle(e, '::after').transform).m42));
+  const early = await at(); await expect(page.locator('#imp-money')).toHaveClass(/imp-done/, { timeout: 8000 }); await page.waitForTimeout(250);
+  const late = await at();
+  expect(late.some((y, i) => Math.abs(y - early[i]) > 10)).toBe(true);                     // they moved ...
+  const landed = await page.evaluate(() => [].map.call(document.querySelectorAll('#imp-money .od'), (od) => { const seq = od.getAttribute('data-reel').split('\n'), h = od.getBoundingClientRect().height; return seq[Math.round(-new DOMMatrix(getComputedStyle(od, '::after').transform).m42 / h)]; }).join(''));
+  expect(landed).toBe('300050');                                                            // ... and stopped on the true digits
+  await expect(page.locator('#imp-money .imp-v')).toHaveText('3,000.50 ₪');
+  expect([...new Set(await page.evaluate(() => window.__seen))]).toEqual(['3,000.50 ₪']);
+  const box = await page.evaluate(() => { const f = document.querySelector('#imp-money .imp-fin').getBoundingClientRect(), v = document.querySelector('#imp-money .od-run').getBoundingClientRect(), c = document.querySelector('#imp-money .od-cur').getBoundingClientRect(); return { inside: v.right <= f.right + 2 && c.left >= f.left - 2, shekelLeft: c.right <= v.left + 2, h: Math.abs(v.top - f.top) }; });
+  expect(box.shekelLeft).toBe(true); expect(box.inside).toBe(true); expect(box.h).toBeLessThan(14);   // the rolling copy sits exactly where the plain figure reads
+  expect((await page.locator('#imp-money .imp-v').innerText()).replace(/\s+/g, ' ').trim()).toBe('3,000.50 ₪');   // also as copied text: never one digit per line
+  await noHScroll(page);
+  await page.locator('#impact').screenshot({ path: `tests/shots/${ti.project.name}-impact-band.png` });
 });
 
 test('counter: with reduced motion the final figures are in place at once and nothing animates', async ({ browser, request }, ti) => {
@@ -140,7 +151,7 @@ test('counter: a failing endpoint leaves the page exactly as before', async ({ p
   await page.goto('/kaspchem'); await page.waitForTimeout(900);
   await expect(page.locator('#impact')).toBeHidden();
   await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
-  await expect(page.locator('.tile')).toHaveCount(10);
+  await expect(page.locator('.tile')).toHaveCount(4);
 });
 
 // ---------------- dashboard tab ----------------

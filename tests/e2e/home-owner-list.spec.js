@@ -16,6 +16,7 @@ test('requests closed: the page promises nothing; the truthful sentences are sho
     await page.unrouteAll(); await fakeConfig(page, settings, prices);
     const got = configArrived(page); await page.goto('/kaspchem'); await got;
     await openQuestions(page);
+    await expect(page.locator('.qk-ghost')).toHaveCount(0, { timeout: 12000 });
     await expect(page.locator('.faq .when-closed')).toHaveCount(2);
     for (const n of [0, 1]) await expect(page.locator('.faq .when-closed').nth(n)).toBeVisible();
     for (const n of [0, 1, 2]) await expect(page.locator('.when-open').nth(n)).toBeHidden();
@@ -28,6 +29,7 @@ test('requests open (legal approval and a price with an active provider): the ga
   await fakeConfig(page, { legal_approved: true }, [{ topic: 'tax-refunds', id: 1 }]);
   const got = configArrived(page); await page.goto('/kaspchem'); await got;
   await openQuestions(page);
+  await expect(page.locator('.qk-ghost')).toHaveCount(0, { timeout: 12000 });   // the typed copy is gone once the sentence has been typed
   for (const n of [0, 1, 2]) await expect(page.locator('.when-open').nth(n)).toBeVisible();
   for (const n of [0, 1]) await expect(page.locator('.when-closed').nth(n)).toBeHidden();
   await expect(page.locator('.qk-lead')).toContainText('ונוכל לחבר אתכם לנותני שירות רלוונטיים — לבחירתכם ובכפוף להסכמתכם.');
@@ -68,10 +70,86 @@ test('back to the top: hidden at first, appears after scrolling, works from the 
   await expect(page.locator('#to-top')).toBeHidden();
 });
 
-test('accessibility tools: beside the statement link, usable from the keyboard, remembered, and no overflow with large text', async ({ page }) => {
+test('the two floating buttons: accessibility is a small round button at the lower left, the arrow stands at the lower right, and neither covers the end of the page', async ({ page }, ti) => {
+  await page.goto('/kaspchem');
+  const vw = await page.evaluate(() => document.documentElement.clientWidth), vh = page.viewportSize().height;
+  const a = await page.locator('#a11y-btn').boundingBox();
+  expect(a.x).toBeLessThan(24); expect(a.y + a.height).toBeGreaterThan(vh - 24);
+  expect(a.width).toBeGreaterThanOrEqual(34); expect(a.width).toBeLessThanOrEqual(46); expect(Math.round(a.width)).toBe(Math.round(a.height));
+  if (vw < 1260) expect(a.x + a.width).toBeLessThanOrEqual(40);   // on the very edge: clear of the text inside the cards (which starts at about 32px)
+  expect(await page.locator('#a11y-btn').evaluate((e) => getComputedStyle(e).borderRadius)).toBe('50%');
+  await expect(page.locator('.foot #a11y-btn')).toHaveCount(0);
+  await page.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; window.scrollTo(0, document.documentElement.scrollHeight); });
+  await expect(page.locator('#to-top')).toBeVisible();
+  const t = await page.locator('#to-top').boundingBox();
+  expect(vw - (t.x + t.width)).toBeLessThan(24); expect(t.x).toBeGreaterThan(vw / 2);
+  const covered = await page.evaluate(() => ['a11y-btn', 'to-top'].flatMap((id) => { const b = document.getElementById(id).getBoundingClientRect(); return [].filter.call(document.querySelectorAll('.foot a, .foot p'), (e) => [].some.call(e.getClientRects(), (r) => r.width && r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom)).map((e) => id + ': ' + e.textContent.trim().slice(0, 30)); }));
+  expect(covered).toEqual([]);
+  await page.locator('#a11y-btn').click();
+  const p = await page.locator('#a11y-panel').boundingBox();
+  expect(p.x).toBeGreaterThanOrEqual(0); expect(p.x + p.width).toBeLessThanOrEqual(vw); expect(p.y).toBeGreaterThanOrEqual(0); expect(p.y + p.height).toBeLessThanOrEqual(a.y + 1);
+  await page.screenshot({ path: `tests/shots/${ti.project.name}-home-floating.png` });
+  await page.locator('#faq-h').click({ position: { x: 5, y: 5 }, force: true }).catch(() => {});
+  await page.mouse.click(vw / 2, 100);
+  await expect(page.locator('#a11y-panel')).toBeHidden();
+});
+
+test('the four areas: two columns on a phone, one row on a wide screen, every button opens its questionnaire', async ({ page }) => {
+  await page.goto('/kaspchem');
+  await expect(page.locator('#tiles > li')).toHaveCount(4);
+  await expect(page.locator('#tiles h3')).toHaveText(['דיור ורכישת דירה', 'מיסים והחזרים', 'מענקים ומלגות', 'ביטוחים ופנסיה']);
+  await expect(page.locator('#tiles p').first()).toBeVisible();
+  const boxes = await page.evaluate(() => [].map.call(document.querySelectorAll('#tiles .tile'), (e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y) }; }));
+  expect(new Set(boxes.map((b) => b.y)).size).toBe(page.viewportSize().width >= 900 ? 1 : 2);
+  expect(boxes[0].x).toBeGreaterThan(boxes[1].x);   // right to left
+  for (const b of await page.locator('.tile-go').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await noHScroll(page);
+  for (const id of ['housing', 'mortgage', 'tax-refunds', 'education-work', 'insurance-pension']) {
+    await page.goto('/kaspchem');
+    await page.locator(`#tiles a[href="/kaspchem/check/${id}"]`).click();
+    await expect(page).toHaveURL(new RegExp('/kaspchem/check/' + id + '$'));
+    await expect(page.locator('.opt').first()).toBeVisible();
+  }
+});
+
+test('the coin: it comes from the right, the sentence is typed beside it, and soon only the real sentence is left; never a sideways scroll', async ({ page }, ti) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => { window.__coin = []; window.__wide = 0; const look = () => { const c = document.querySelector('.qk-coin'); if (c && document.querySelector('.qk-go')) window.__coin.push(c.getBoundingClientRect().width); window.__wide = Math.max(window.__wide, window.scrollX ? Math.abs(window.scrollX) : 0, document.documentElement ? document.documentElement.scrollWidth - document.documentElement.clientWidth : 0); requestAnimationFrame(look); }; requestAnimationFrame(look); });
+  await page.goto('/kaspchem');
+  await expect(page.locator('.qk-ghost')).toHaveCount(1);
+  await expect(page.locator('.qk-ghost')).toHaveAttribute('aria-hidden', 'true');
+  await page.waitForFunction(() => document.querySelectorAll('.qk-ghost .qk-ch.on').length > 20);
+  await page.screenshot({ path: `tests/shots/${ti.project.name}-home-coin-typing.png` });
+  await expect(page.locator('.qk-ghost')).toHaveCount(0, { timeout: 9000 });
+  await expect(page.locator('.qk-lead')).toHaveCSS('opacity', '1');
+  const seen = await page.evaluate(() => ({ max: Math.max(...window.__coin), end: document.querySelector('.qk-coin').getBoundingClientRect().width, wide: window.__wide }));
+  expect(seen.max).toBeGreaterThan(seen.end * 1.5);       // it started big
+  expect(seen.wide).toBeLessThanOrEqual(0);
+  const r = await page.evaluate(() => ({ c: document.querySelector('.qk-coin').getBoundingClientRect().left, t: document.querySelector('.qk-lead').getBoundingClientRect().right }));
+  expect(r.c).toBeGreaterThanOrEqual(r.t);                // the coin rests to the right of the sentence
+  await page.screenshot({ path: `tests/shots/${ti.project.name}-home-coin-rest.png` });
+  expect(errors).toEqual([]);
+});
+
+test('the coin: no motion with the system setting or with animations stopped here, and without the script the sentence is simply there', async ({ browser }, ti) => {
+  for (const o of [{ reducedMotion: 'reduce' }, { still: true }, { noScript: true }]) {
+    const ctx = await browser.newContext({ baseURL: ti.project.use.baseURL, viewport: ti.project.use.viewport, locale: 'he-IL', reducedMotion: o.reducedMotion || 'no-preference' });
+    const page = await ctx.newPage();
+    if (o.still) await page.addInitScript(() => localStorage.setItem('kasp:a11y', JSON.stringify({ still: true })));
+    if (o.noScript) await page.route('**/coin-lead.js', (r) => r.abort());
+    await page.goto('/kaspchem');
+    await expect(page.locator('.qk-lead')).toHaveCSS('opacity', '1');
+    await expect(page.locator('.qk-ghost')).toHaveCount(0);
+    await expect(page.locator('.qk-coin')).toBeVisible();
+    expect(await page.locator('.qk-coin').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
+    await ctx.close();
+  }
+});
+
+test('accessibility tools: a floating button, usable from the keyboard, remembered, and no overflow with large text', async ({ page }) => {
   await page.goto('/kaspchem');
   const btn = page.getByRole('button', { name: 'כלי נגישות' });
-  expect(await page.evaluate(() => document.getElementById('a11y-btn').previousElementSibling.getAttribute('href'))).toBe('/accessibility.html');
+  expect(await page.evaluate(() => document.getElementById('a11y-btn').previousElementSibling.className)).toBe('skip');
   await expect(btn).toHaveAttribute('aria-expanded', 'false');
   await btn.focus(); await page.keyboard.press('Enter');
   await expect(btn).toHaveAttribute('aria-expanded', 'true');
@@ -84,6 +162,7 @@ test('accessibility tools: beside the statement link, usable from the keyboard, 
   await expect(page.locator('#h')).toHaveClass(/tw-done/);
   await page.waitForTimeout(1500);
   await expect(page.locator('.tile.lit')).toHaveCount(0);
+  await expect(page.locator('.qk-ghost')).toHaveCount(0);
   await noHScroll(page);
   await page.keyboard.press('Escape');
   await expect(btn).toBeFocused(); await expect(page.locator('#a11y-panel')).toBeHidden();
@@ -99,7 +178,8 @@ test('accessibility tools: beside the statement link, usable from the keyboard, 
 test('accessibility tools also appear where the host serves the footer link without ".html" (Netlify rewrites it)', async ({ page }) => {
   await page.route(/\/kaspchem$/, async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, body: (await r.text()).replace('href="/accessibility.html"', "href='/accessibility'") }); });
   await page.goto('/kaspchem');
-  await expect(page.locator('.foot a[href="/accessibility"] + #a11y-btn')).toBeVisible();
+  await expect(page.locator('.foot a[href="/accessibility"]')).toHaveCount(1);
+  await expect(page.locator('.skip + #a11y-btn')).toBeVisible();
 });
 
 test('reduced motion: nothing glides back to the top, nothing is typed', async ({ browser }, ti) => {

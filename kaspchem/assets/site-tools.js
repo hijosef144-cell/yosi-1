@@ -1,8 +1,9 @@
 /*
  * Two small helpers of the Kaspchem pages (owner list, issue #19):
- *  1. Accessibility tools: a small button beside the link to the accessibility statement. It opens a short list of display choices (larger text,
- *     underlined links, no animations). The choices are kept in this browser only. These tools are an addition; they do not replace accessible pages.
- *  2. An arrow back to the top of the page, shown after scrolling. Only on pages whose script tag carries data-totop (not on the question screens,
+ *  1. Accessibility tools: a small round button floating at the lower LEFT corner, on the pages whose footer links to the accessibility statement. It opens a
+ *     short list of display choices (larger text, underlined links, no animations). The choices are kept in this browser only. These tools are an addition; they
+ *     do not replace accessible pages.
+ *  2. An arrow back to the top of the page, floating at the lower RIGHT corner, shown after scrolling. Only on pages whose script tag carries data-totop (not on the question screens,
  *     where nothing should float over the answer buttons).
  * Loaded in <head> so that saved display choices apply before the first paint. No personal data, no requests.
  */
@@ -22,9 +23,11 @@
     // Netlify serves this link without ".html" (it rewrites internal links when it deploys), so only the start of the address is matched
     var statement = document.querySelector('.foot a[href^="/accessibility"]');
     if (!statement || document.getElementById('a11y-btn')) return;
-    var btn = el('button', { type: 'button', id: 'a11y-btn', class: 'a11y-btn', 'aria-expanded': 'false', 'aria-controls': 'a11y-panel' }, 'כלי נגישות');
+    var btn = el('button', { type: 'button', id: 'a11y-btn', class: 'a11y-btn', 'aria-expanded': 'false', 'aria-controls': 'a11y-panel', 'aria-label': 'כלי נגישות', title: 'כלי נגישות' });
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="4" r="2" fill="currentColor" stroke="none"/><path d="M4.5 8.4c2.4.8 4.9 1.2 7.5 1.2s5.1-.4 7.5-1.2M12 9.6v5M12 14.6L8.7 21M12 14.6l3.3 6.4"/></svg>';
     var panel = el('div', { id: 'a11y-panel', class: 'a11y-panel', role: 'group', 'aria-label': 'כלי נגישות' });
     panel.hidden = true;
+    panel.appendChild(el('p', { class: 'a11y-title', 'aria-hidden': 'true' }, 'כלי נגישות'));
     CHOICES.forEach(function (c) {
       var label = el('label', {}), box = el('input', { type: 'checkbox', id: 'a11y-' + c[0] });
       box.checked = saved[c[0]] === true;
@@ -44,8 +47,12 @@
     });
     panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(true); });
     btn.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(false); });
-    statement.insertAdjacentElement('afterend', btn);
-    statement.parentNode.insertAdjacentElement('afterend', panel);
+    document.addEventListener('click', function (e) { if (!panel.hidden && !panel.contains(e.target) && !btn.contains(e.target)) close(false); });
+    // right after the skip link: floating on screen, and early in the keyboard order, where someone who needs it will meet it first
+    var skip = document.querySelector('.skip');
+    if (skip) skip.insertAdjacentElement('afterend', btn); else document.body.insertBefore(btn, document.body.firstChild);
+    btn.insertAdjacentElement('afterend', panel);
+    root.classList.add('has-fab');
   }
 
   function buildToTop() {
