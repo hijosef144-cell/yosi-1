@@ -20,7 +20,7 @@ nm.createTransport = (o) => { created.push(o); return realCreate.call(nm, o); };
 test.after(() => { nm.createTransport = realCreate; closeAll(); });
 test.after(() => assert.ok(created.every((o) => o && o.jsonTransport === true), 'no SMTP transport was created in any referral test: ' + JSON.stringify(created.filter((o) => !(o && o.jsonTransport)))));
 
-const ENV_KEYS = ['KASPCHEM_PROVIDER_MAIL_MODE', 'NODE_ENV', 'NETLIFY_DEV', 'CONTEXT', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'KASPCHEM_MAIL_SINK_DIR', 'KASPCHEM_PROVIDER_MAIL_TIMEOUT_MS', 'KASPCHEM_RATE_MAX', 'KASPCHEM_RATE_GLOBAL'];
+const ENV_KEYS = ['KASPCHEM_PROVIDER_MAIL_MODE', 'NODE_ENV', 'NETLIFY_DEV', 'CONTEXT', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'KASPCHEM_MAIL_SINK_DIR', 'KASPCHEM_PROVIDER_MAIL_TIMEOUT_MS', 'KASPCHEM_RATE_MAX', 'KASPCHEM_RATE_GLOBAL', 'KASPCHEM_HASH_SALT'];
 async function withEnv(vars, fn) {
   const saved = {}; for (const k of ENV_KEYS) { saved[k] = process.env[k]; delete process.env[k]; }
   process.env.KASPCHEM_RATE_MAX = '1000'; process.env.KASPCHEM_RATE_GLOBAL = '100000';
@@ -139,7 +139,7 @@ test('the older route is unchanged: a request without a service is stored as bef
 
 test('SAFETY NET: a Deploy Preview or a local server in front of the PRODUCTION database creates no referral and sends nothing; production without live mode holds the referral and sends nothing', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
-  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x' }, async () => {
+  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_HASH_SALT: 'a-real-salt-for-tests' }, async () => {
     mailer.setSink({}); let sends = 0; mailer.setLiveTransportFactory(() => ({ sendMail: async () => { sends++; return { messageId: 'x' }; } }));
     const before = await counts(w);
     for (const host of ['deploy-preview-13--matzpenkalkali.netlify.app', 'main--matzpenkalkali.netlify.app', 'localhost', 'kaspchem.com.evil.example', '']) {
@@ -149,7 +149,7 @@ test('SAFETY NET: a Deploy Preview or a local server in front of the PRODUCTION 
     // a preview whose Host and URL disagree is treated as unknown, never as production
     assert.equal(referral.hostOf({ headers: { host: 'kaspchem.com' }, rawUrl: 'https://deploy-preview-1--x.netlify.app/api' }), '');
   });
-  await withEnv({ GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x' }, async () => {   // production host, production database, but the live mode variable is not set
+  await withEnv({ GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_HASH_SALT: 'a-real-salt-for-tests' }, async () => {   // production host, production database, but the live mode variable is not set
     mailer.setSink({}); let sends = 0; mailer.setLiveTransportFactory(() => ({ sendMail: async () => { sends++; return {}; } }));
     const r = await post(form(), 'kaspchem.com'); const j = parse(r); assert.equal(r.statusCode, 200); assert.equal(j.referral.status, 'held');
     assert.equal(sends, 0); assert.equal(mailer.sinkMessages().length, 0, 'no sink on production data either');
@@ -161,7 +161,7 @@ test('SAFETY NET: a Deploy Preview or a local server in front of the PRODUCTION 
 
 test('LIVE path (a fake SMTP, production host and database, every condition met): delivered once, ledger says sent/live; then the same request can never be sent again', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
-  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x' }, async () => {
+  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_HASH_SALT: 'a-real-salt-for-tests' }, async () => {
     const sent = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { sent.push(m); return { messageId: '<m1@mail>' }; } }));
     const r = await post(form(), 'kaspchem.com'); const j = parse(r); assert.equal(j.referral.status, 'sent'); assert.equal(j.referral.mail_mode, 'live');
     assert.equal(sent.length, 1); assert.equal(sent[0].to, PROVIDER_EMAIL); assert.equal(sent[0].replyTo, FAMILY.email); assert.deepEqual(sent[0].from, { name: 'כספכם', address: 'sender@example.test' });
@@ -181,15 +181,15 @@ test('DUPLICATES: the same request and service is created once and sent once, ev
     const results = await Promise.all([referral.refer(args), referral.refer(args), referral.refer(args)]);
     assert.ok(results.every((x) => x.status === 'sunk'), 'every caller sees the one that exists'); assert.equal(mailer.sinkMessages().length, 1, 'still one message');
     assert.equal((await ledger(w)).length, 1);
-    // a second request of the same family is a new request with its own referral and message
-    const j2 = parse(await post(form())); assert.notEqual(j2.ref, j.ref); assert.equal(mailer.sinkMessages().length, 2); assert.equal((await ledger(w)).length, 2);
+    // a second request of ANOTHER family is a new request with its own referral and message (the same family asking for the same service again gets the existing request: tests/referral-hardening.test.js)
+    const j2 = parse(await post(form({ name: 'אבי כהן', phone: '0527654321', email: 'avi.cohen@example.test' }))); assert.notEqual(j2.ref, j.ref); assert.equal(mailer.sinkMessages().length, 2); assert.equal((await ledger(w)).length, 2);
   });
   await w.pg.close();
 });
 
 test('FAILURES: a refusing SMTP ends as "failed" (two tries at submit time), the family is told the truth, an administrator retry succeeds once the fault is gone, and attempts are capped at 3', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
-  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x' }, async () => {
+  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_HASH_SALT: 'a-real-salt-for-tests' }, async () => {
     let mode = 'fail', calls = 0; mailer.setLiveTransportFactory(() => ({ sendMail: async () => { calls++; if (mode === 'fail') throw Object.assign(new Error('Invalid login'), { code: 'EAUTH' }); return { messageId: '<ok@mail>' }; } }));
     const j = parse(await post(form(), 'kaspchem.com'));
     assert.equal(j.referral.status, 'failed'); assert.equal(calls, 2, 'one immediate second try'); assert.ok(!JSON.stringify(j).includes('EAUTH'), 'no technical detail for the family');
@@ -200,32 +200,33 @@ test('FAILURES: a refusing SMTP ends as "failed" (two tries at submit time), the
     assert.deepEqual([view.status, view.attempts, view.mail_mode], ['sent', 3, 'live']); assert.equal(calls, 3);
     assert.deepEqual((await w.audits("action LIKE 'referral.%'")).map((a) => a.action), ['referral.created', 'referral.failed', 'referral.failed', 'referral.retry', 'referral.sent']);
     // a request that keeps failing stops at 3 attempts
-    mode = 'fail'; calls = 0; const j2 = parse(await post(form(), 'kaspchem.com')); assert.equal(calls, 2);
+    mode = 'fail'; calls = 0; const j2 = parse(await post(form({ name: 'אבי כהן', phone: '0527654321', email: 'avi.cohen@example.test' }), 'kaspchem.com')); assert.equal(calls, 2);   // another family: the same family asking for the same service again would get the existing request
     await referral.retry(j2.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }); assert.equal(calls, 3);
     await assert.rejects(() => referral.retry(j2.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }), (e) => e.status === 409 && e.code === 'attempts_exhausted'); assert.equal(calls, 3, 'the cap is final');
   });
   await w.pg.close();
 });
 
-test('A HANGING SMTP never holds the family: the timeout turns it into "failed" quickly; and a crashed attempt ("sending" for minutes) is retried only on purpose', async () => {
+test('A HANGING SMTP never holds the family: the timeout answers quickly as "unconfirmed", with no automatic second send; and a crashed attempt ("sending" for minutes) is sent again only on purpose and after the confirmation', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
-  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_PROVIDER_MAIL_TIMEOUT_MS: '40' }, async () => {
-    mailer.setLiveTransportFactory(() => ({ sendMail: () => new Promise(() => {}) }));
+  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_PROVIDER_MAIL_TIMEOUT_MS: '40', KASPCHEM_HASH_SALT: 'a-real-salt-for-tests' }, async () => {
+    let hung = 0; mailer.setLiveTransportFactory(() => ({ sendMail: () => { hung++; return new Promise(() => {}); } }));
     const t0 = Date.now(); const j = parse(await post(form(), 'kaspchem.com')); assert.ok(Date.now() - t0 < 3000, 'answered in time');
-    assert.equal(j.referral.status, 'failed'); assert.match((await ledger(w))[0].v.last_error, /ETIMEDOUT/);
+    assert.equal(j.referral.status, 'unconfirmed'); assert.match((await ledger(w))[0].v.last_error, /ETIMEDOUT/); assert.equal(hung, 1, 'a message that may be on its way is not sent again by itself');
     // simulate a function that died mid-send: "sending", attempt 1, started 20 minutes ago
     await w.owner("UPDATE settings SET value = jsonb_set(jsonb_set(value, '{status}', '\"sending\"'), '{last_attempt_at}', to_jsonb((now() - interval '20 minutes')::text)) || '{\"attempts\":1}'::jsonb WHERE key LIKE 'private.referral.%'");
     let sent = 0; mailer.setLiveTransportFactory(() => ({ sendMail: async () => { sent++; return { messageId: '<m>' }; } }));
     const v1 = await referral.retry(j.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }); assert.equal(v1.status, 'sending', 'without the explicit flag a stale "sending" is not touched'); assert.equal(sent, 0);
-    const v2 = await referral.retry(j.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }, { allowStale: true }); assert.equal(v2.status, 'sent'); assert.equal(sent, 1);
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }, { allowStale: true }), (e) => e.status === 409 && e.code === 'confirm_required'); assert.equal(sent, 0, 'a crashed attempt may have sent: not without the confirmation');
+    const v2 = await referral.retry(j.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }, { allowStale: true, confirmResend: true }); assert.equal(v2.status, 'sent'); assert.equal(sent, 1);
   });
   await w.pg.close();
 });
 
 test('RACE: two administrators press retry together on a failed referral: exactly one message goes out', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
-  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x' }, async () => {
-    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw new Error('down'); } })); const j = parse(await post(form(), 'kaspchem.com'));
+  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_HASH_SALT: 'a-real-salt-for-tests' }, async () => {
+    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('down'), { code: 'ECONNREFUSED' }); } })); const j = parse(await post(form(), 'kaspchem.com'));
     let sent = 0; mailer.setLiveTransportFactory(() => ({ sendMail: async () => { await new Promise((r) => setTimeout(r, 60)); sent++; return { messageId: '<m>' }; } }));
     const ev = { headers: { host: 'kaspchem.com' } };
     const out = await Promise.allSettled([referral.retry(j.ref, 11, 'a@example.test', ev), referral.retry(j.ref, 11, 'b@example.test', ev), referral.retry(j.ref, 11, 'c@example.test', ev)]);
@@ -237,7 +238,7 @@ test('RACE: two administrators press retry together on a failed referral: exactl
 
 test('THE STOP: closing the switch ends the offer at once (no new referral), and a referral that was created but not yet sent is held, not sent', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
-  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x' }, async () => {
+  await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_HASH_SALT: 'a-real-salt-for-tests' }, async () => {
     let sent = 0; mailer.setLiveTransportFactory(() => ({ sendMail: async () => { sent++; return { messageId: '<m>' }; } }));
     await referral.setSwitch(false, 'yosi@example.test');
     assert.equal((await post(form(), 'kaspchem.com')).statusCode, 409); assert.equal(sent, 0);
@@ -251,7 +252,7 @@ test('the lead function and the mailer never expose or log an address: logs hold
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
   const logged = []; const orig = console.error; console.error = (...a) => logged.push(a.join(' '));
   try {
-    await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x' }, async () => {
+    await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_HASH_SALT: 'a-real-salt-for-tests' }, async () => {
       mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('550 rejected ' + PROVIDER_EMAIL + ' for ' + FAMILY.email), { code: 'EENVELOPE' }); } }));
       const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'failed');
       const L = await ledger(w); assert.equal(L[0].v.last_error, 'mail_failed:EENVELOPE', 'only the code is kept, not the server text with addresses');
@@ -322,11 +323,11 @@ test('RIGHT OF ACCESS: the applicant export lists the referrals (provider, servi
 });
 
 // ---- RETRY SAFETY (owner's review of PR #15): a retry is a new decision to send, so the catalog is checked again NOW and the stop is honoured; nothing goes to an address the ledger merely remembers ------------------
-const LIVE = { KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x' };
+const LIVE = { KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_HASH_SALT: 'a-real-salt-for-tests' };
 const EV = { headers: { host: 'kaspchem.com' } };
 const NEW_ADDRESS = 'new-address@example.test';
 // a referral whose two automatic attempts failed (the SMTP was down), on the production host and database with every live condition met
-async function failedReferral() { mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw new Error('down'); } })); const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'failed'); return j; }
+async function failedReferral() { mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('down'), { code: 'ECONNREFUSED' }); } })); const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'failed'); return j; }
 function counting() { const sent = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { sent.push(m); return { messageId: '<m>' }; } })); return sent; }
 const refused = (reason) => (e) => e.status === 409 && e.code === 'offer_changed' && e.userMessage.startsWith('ההפניה לא נשלחה');
 async function ledgerRow(w) { return (await ledger(w))[0].v; }
@@ -375,15 +376,17 @@ test('RETRY SAFETY: another provider is now the active one on the same price, or
   await w.pg.close();
 });
 
-test('RETRY SAFETY: the same provider with a new address: the message goes to the CURRENT address, never the remembered one, and the journal says so without writing an address', async () => {
+test('RETRY SAFETY: the same provider with a new address: nothing is sent, neither to the new address nor to the old one; the referral is held for handling by hand and no address reaches the journal', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
   await withEnv(LIVE, async () => {
     const j = await failedReferral(); assert.equal((await ledgerRow(w)).recipient, PROVIDER_EMAIL);
     await w.owner("UPDATE provider_profiles SET contact_email = '" + NEW_ADDRESS + "' WHERE professional_id = 21"); const sent = counting();
-    const out = await referral.retry(j.ref, 11, 'yosi@example.test', EV);
-    assert.equal(out.status, 'sent'); assert.equal(sent.length, 1); assert.equal(sent[0].to, NEW_ADDRESS, 'sent to the current address'); assert.notEqual(sent[0].to, PROVIDER_EMAIL, 'never to the old one');
-    assert.equal((await ledgerRow(w)).recipient, NEW_ADDRESS); const aud = await w.audits("action = 'referral.recipient_updated'"); assert.equal(aud.length, 1);
-    assert.ok(!JSON.stringify(aud).includes(NEW_ADDRESS) && !JSON.stringify(aud).includes(PROVIDER_EMAIL), 'no address in the journal');
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), refused('recipient_changed')); assert.equal(sent.length, 0);
+    const row = await ledgerRow(w); assert.deepEqual([row.status, row.last_error, row.recipient, row.attempts], ['held', 'offer_changed:recipient_changed', PROVIDER_EMAIL, 2], 'the ledger keeps the address that stood behind the request');
+    const aud = await w.audits("action = 'referral.retry_refused'"); assert.equal(aud.length, 1); assert.ok(!JSON.stringify(aud).includes(NEW_ADDRESS) && !JSON.stringify(aud).includes(PROVIDER_EMAIL), 'no address in the journal');
+    // the address put back as it was: the retry goes to it
+    await w.owner("UPDATE provider_profiles SET contact_email = '" + PROVIDER_EMAIL + "' WHERE professional_id = 21");
+    assert.equal((await referral.retry(j.ref, 11, 'yosi@example.test', EV)).status, 'sent'); assert.equal(sent.length, 1); assert.equal(sent[0].to, PROVIDER_EMAIL);
   });
   // and a provider left without an address (the database already refuses a malformed one): refused
   const w2 = await world({ guard003: true }); await offered(w2, { dbEnv: 'production' });
@@ -410,8 +413,9 @@ test('RETRY SAFETY: while the stop is on nothing is retried (409 stopped, the re
     // a stale one that the administrator knowingly reclaims is checked like any other: here the engagement was paused meanwhile, so it is refused
     await w.owner("UPDATE settings SET value = jsonb_set(value, '{last_attempt_at}', to_jsonb((now() - interval '20 minutes')::text)) WHERE key LIKE 'private.referral.%'");
     await w.owner("UPDATE provider_services SET activation = 'paused' WHERE professional_id = 21 AND service_id = 11");
-    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { allowStale: true }), refused('offer_unavailable')); assert.equal(sent.length, 0);
-    assert.equal((await ledgerRow(w)).status, 'held');
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { allowStale: true }), (e) => e.code === 'confirm_required', 'a crashed attempt may have sent'); assert.equal(sent.length, 0);
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { allowStale: true, confirmResend: true }), refused('offer_unavailable')); assert.equal(sent.length, 0);
+    assert.deepEqual([(await ledgerRow(w)).status, (await ledgerRow(w)).maybe_delivered], ['held', true]);
   });
   await w.pg.close();
 });
@@ -428,4 +432,73 @@ test('RETRY SAFETY: the stop pressed in the instant between the claim and the se
     const row = await ledgerRow(w); assert.deepEqual([row.status, row.attempts, row.last_error], ['held', 2, 'mail_blocked:stop_switch_closed'], 'the attempt was given back');
   });
   await w.pg.close();
+});
+
+// ---- MAIL OUTCOME (owner, 3.12): the mail service may take a message and the answer be lost. Such a message is never called failed, never re-sent by itself, and the family is promised nothing about it. --------
+test('MAIL OUTCOME: only failures where SMTP guarantees that nothing was taken count as not sent; everything else is unknown', () => {
+  for (const e of [{ code: 'EAUTH' }, { code: 'EDNS' }, { code: 'EENVELOPE', responseCode: 550 }, { code: 'EMESSAGE', responseCode: 554 }, { code: 'ECONNECTION', responseCode: 421 }, { code: 'ECONNREFUSED' }, { code: 'ENOTFOUND' }, { code: 'ESOCKET', syscall: 'connect' }, { code: 'ESOCKET', syscall: 'getaddrinfo' }]) assert.equal(mailer.delivery(e), 'not_sent', JSON.stringify(e));
+  for (const e of [{ code: 'ETIMEDOUT' }, { code: 'ECONNECTION' }, { code: 'ECONNECTION', responseCode: 250 }, { code: 'ESOCKET', syscall: 'read' }, { code: 'ECONNRESET' }, { code: 'EPROTOCOL' }, { code: 'ESTREAM' }, {}, null, new Error('anything')]) assert.equal(mailer.delivery(e), 'unknown', String(e && e.code));
+});
+
+test('MAIL OUTCOME: the service took the message and the answer was lost: one message only, "unconfirmed" and never "failed", the administrators are told where to look, and a second send needs their confirmation', async () => {
+  const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    const taken = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { taken.push(m); throw Object.assign(new Error('Connection closed unexpectedly'), { code: 'ECONNECTION' }); } }));
+    const j = parse(await post(form(), 'kaspchem.com'));
+    assert.equal(taken.length, 1, 'no automatic second send'); assert.equal(j.referral.status, 'unconfirmed');
+    let row = await ledgerRow(w); assert.deepEqual([row.status, row.maybe_delivered, row.attempts, row.last_error], ['unconfirmed', true, 1, 'mail_failed:ECONNECTION']);
+    assert.ok(w.alerts.some((a) => /ייתכן שפנייה נמסרה לספק/.test(a.subject) && a.text.includes(taken[0].subject)), 'the alert names the subject to look for');
+    assert.ok((await w.owner('SELECT body FROM request_notes WHERE request_id = $1', [j.ref])).some((n) => /ייתכן שנמסרה/.test(n.body)));
+    assert.equal((await referral.counts()).unconfirmed, 1);
+    const seen = (await referral.forRequest(j.ref))[0]; assert.deepEqual([seen.needs_confirm, seen.subject], [true, taken[0].subject]);
+    const sent = counting();
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), (e) => e.status === 409 && e.code === 'confirm_required' && e.userMessage.includes(taken[0].subject));
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { allowStale: true }), (e) => e.code === 'confirm_required');
+    assert.equal(sent.length, 0, 'nothing without the confirmation'); assert.equal((await ledgerRow(w)).attempts, 1);
+    const out = await referral.retry(j.ref, 11, 'yosi@example.test', EV, { confirmResend: true });
+    assert.deepEqual([out.status, out.attempts, out.needs_confirm, out.maybe_delivered], ['sent', 2, false, true]); assert.equal(sent.length, 1);
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { confirmResend: true }), (e) => e.code === 'already_sent'); assert.equal(sent.length, 1);
+  });
+  await w.pg.close();
+});
+
+test('MAIL OUTCOME: the mark "it may have arrived" survives a hold, and two confirmed retries at once still send one message', async () => {
+  const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('Timeout'), { code: 'ETIMEDOUT', command: 'CONN' }); } }));
+    const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'unconfirmed');
+    await referral.setSwitch(false, 'yosi@example.test');
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { confirmResend: true }), (e) => e.code === 'stopped');
+    await referral.setSwitch(true, 'yosi@example.test');
+    await w.owner("UPDATE pricing SET public = false WHERE id = 7"); const sent = counting();
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { confirmResend: true }), refused('offer_unavailable'));
+    let row = await ledgerRow(w); assert.deepEqual([row.status, row.maybe_delivered], ['held', true]);
+    await w.owner("UPDATE pricing SET public = true WHERE id = 7");
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), (e) => e.code === 'confirm_required', 'held, and still not without the confirmation');
+    mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { await new Promise((r) => setTimeout(r, 60)); sent.push(m); return { messageId: '<m>' }; } }));
+    await Promise.allSettled([referral.retry(j.ref, 11, 'a@example.test', EV, { confirmResend: true }), referral.retry(j.ref, 11, 'b@example.test', EV, { confirmResend: true })]);
+    assert.equal(sent.length, 1, 'one message'); assert.equal((await ledgerRow(w)).status, 'sent');
+  });
+  await w.pg.close();
+});
+
+test('MAIL OUTCOME: the message was taken but the record could not be saved: not "failed", not sent again, the family is told it was handed over, the administrators are told not to resend', async () => {
+  const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    await w.owner("CREATE FUNCTION zz_no_sent() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'simulated outage while recording'; END $f$");
+    await w.owner("CREATE TRIGGER zz_no_sent BEFORE UPDATE ON settings FOR EACH ROW WHEN (NEW.key LIKE 'private.referral.%' AND NEW.value->>'status' = 'sent') EXECUTE FUNCTION zz_no_sent()");
+    const sent = counting(); const j = parse(await post(form(), 'kaspchem.com'));
+    assert.equal(sent.length, 1); assert.equal(j.referral.status, 'sent');
+    const row = await ledgerRow(w); assert.deepEqual([row.status, row.maybe_delivered, row.last_error, row.attempts], ['unconfirmed', true, 'record_failed_after_send', 1]);
+    assert.ok(w.alerts.some((a) => /נשלחה לספק אך לא נרשמה/.test(a.subject) && /אין לשלוח שוב/.test(a.text)));
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), (e) => e.code === 'confirm_required'); assert.equal(sent.length, 1);
+  });
+  await w.pg.close();
+});
+
+test('MAIL OUTCOME: what the family and the administration are shown: no promise that nothing was passed on, and a confirmation before a second send', () => {
+  const read = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8');
+  const wizard = read('kaspchem/assets/wizard.js'), admin = read('admin/kaspchem/admin.js'), routes = read('netlify/functions/_kaspchem/admin-referral-routes.js');
+  assert.ok(!wizard.includes('לא הועברו לאף גורם')); assert.ok(wizard.includes('לא קיבלנו אישור שההודעה אל '));
+  assert.ok(admin.includes('לא אושרה: ייתכן שנמסרה')); assert.ok(admin.includes('data-confirm')); assert.ok(admin.includes('confirm_resend')); assert.ok(routes.includes('confirmResend: c.body.confirm_resend === true'));
 });

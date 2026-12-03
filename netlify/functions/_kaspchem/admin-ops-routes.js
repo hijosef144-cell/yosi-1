@@ -5,6 +5,7 @@
 const { HttpError } = require('./http');
 const db = require('./db');
 const content = require('./content');
+const contactNote = require('./contact-note');
 const engagement = require('./catalog-engagement-check');
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,12 +32,13 @@ async function findingTitles(r) {
 // Everything that must hold before a request may be handed over. Returns the list of what is missing (an empty list = ready) plus the names involved.
 async function readiness(rid) {
   const [r] = await db.query(
-    `SELECT r.id, r.topic, r.status, r.findings, r.consent_contact, r.service_id, r.professional_id, a.name, a.phone, a.email, s.name AS service_name, p.name AS professional_name
+    `SELECT r.id, r.topic, r.status, r.findings, r.consent_contact, r.service_id, r.professional_id, a.name, a.phone, a.email, s.name AS service_name, p.name AS professional_name, ${contactNote.FLAG('r')} AS other_contact
      FROM treatment_requests r JOIN applicants a ON a.id = r.applicant_id LEFT JOIN services s ON s.id = r.service_id LEFT JOIN professionals p ON p.id = r.professional_id WHERE r.id = $1`, [rid]);
   if (!r) throw new HttpError(404, 'not_found');
   const missing = [];
   if (!OPEN_STATUSES.includes(r.status)) missing.push('request_not_open');
   if (r.consent_contact !== true) missing.push('no_contact_consent');
+  if (r.other_contact) missing.push('contact_mismatch');   // shared phone: a message built from the record could carry another person's name and e-mail
   if (!r.service_id) missing.push('no_service');
   if (!r.professional_id) missing.push('no_provider');
   if (r.service_id && r.professional_id) {
@@ -51,7 +53,8 @@ async function readiness(rid) {
 const REASONS = {
   request_not_open: 'הבקשה כבר סגורה או הועברה לסטטוס סופי', no_contact_consent: 'אין הסכמה לחזרה בנושא הבדיקה', no_service: 'לא נבחר שירות', no_provider: 'לא נבחר נותן שירות',
   activation_closed: 'הפעלת נותני שירות סגורה (מתג נפרד, באישור הבעלים)', engagement_not_active: 'נותן השירות אינו מופעל לשירות הזה בקטלוג',
-  provider_unavailable: 'נותן השירות מושהה, בארכיון או ללא קיבולת פנויה'
+  provider_unavailable: 'נותן השירות מושהה, בארכיון או ללא קיבולת פנויה',
+  contact_mismatch: 'השם והדוא״ל ברשומה אינם של מי שהגיש את הפנייה (טלפון משותף, ראו את הערת המערכת). לא תיבנה הודעה מהרשומה: טיפול ידני אחרי אימות מול הפונה'
 };
 
 function register(on, deps) {

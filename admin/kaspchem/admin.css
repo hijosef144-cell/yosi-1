@@ -122,6 +122,6 @@
 .ia-prevbox .imp-cap { font-size: 1rem; }
 .ia-prevbox .imp-upd { margin: .9rem 0 0; }
 /* automatic referral to providers (3.12): state pills */
-.pill.ref-sent, .pill.ref-sunk { background: #d6efdc; } .pill.ref-failed { background: #f6d6d1; } .pill.ref-held { background: #ffe9b8; } .pill.ref-pending, .pill.ref-sending { background: #e1eeec; }
+.pill.ref-sent, .pill.ref-sunk { background: #d6efdc; } .pill.ref-failed { background: #f6d6d1; } .pill.ref-held, .pill.ref-unconfirmed { background: #ffe9b8; } .pill.ref-pending, .pill.ref-sending { background: #e1eeec; }
 .dt { white-space: nowrap; line-height: 1.4; }
 .recip { color: #5a6f73; }

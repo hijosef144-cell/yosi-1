@@ -161,7 +161,8 @@ test('the form: two separate consents, the transfer consent short and complete, 
 
 for (const [status, must, mustNot] of [
   ['sent', ['נמסרו לשירות הדואר', 'אין לנו אישור שההודעה הגיעה אליו או שנקראה', 'אמור ליצור איתכם קשר', 'מספר פנייה'], ['נשלחו אל', 'והוא יפנה', 'מצב הדגמה']],
-  ['failed', ['ההעברה אל', 'טרם הושלמה', 'לא הועברו לאף גורם אחר', 'אין צורך למלא את הטופס שוב'], ['נשלחו אל', 'נמסרו לשירות הדואר']]
+  ['failed', ['הפנייה נשמרה אצלנו', 'לא קיבלנו אישור שההודעה אל', 'אין צורך למלא את הטופס שוב'], ['נשלחו אל', 'נמסרו לשירות הדואר', 'לא הועברו']],
+  ['unconfirmed', ['הפנייה נשמרה אצלנו', 'לא קיבלנו אישור שההודעה אל', 'נבדוק ונטפל בהעברה'], ['נשלחו אל', 'נמסרו לשירות הדואר', 'לא הועברו']]
 ]) {
   test('the message after sending says what is true when the state is "' + status + '" (handed to the mail service is not delivered; a failure is not hidden)', async ({ page }) => {
     await page.route('**/api/kaspchem/lead', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ref: 7, referral: { status, provider: 'נותן שירות לדוגמה', service: 'תיאום מס', mail_mode: status === 'sent' ? 'live' : null } }) }));   // the answer only: no request reaches the server, no message anywhere
@@ -172,3 +173,59 @@ for (const [status, must, mustNot] of [
     for (const m of mustNot) await expect(page.locator('#done')).not.toContainText(m);
   });
 }
+
+// ---- audit F2 (3.12): the same details asking for the same service again are told only that such a request was already received (the server found it; nothing new was created or sent) --------------------------------
+const DUPLICATE_SAYS = ['פנייה עם אותם פרטים לשירות הזה כבר התקבלה לאחרונה', 'לא יצרנו פנייה נוספת', 'לא שלחנו הודעה נוספת', 'אין צורך למלא את הטופס שוב'];
+test('a duplicate answer shows no request number and nothing about the state of the earlier request, even if the answer carried them, and promises no time', async ({ page }) => {
+  await page.route('**/api/kaspchem/lead', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ref: 7, duplicate: true, referral: { status: 'sent', provider: 'נותן שירות לדוגמה', service: 'תיאום מס', mail_mode: 'live' } }) }));   // the answer only: no request reaches the server
+  await toForm(page);
+  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email); await page.check('#c-contact'); await page.check('#c-transfer');
+  await page.click('#send'); await page.waitForSelector('#done');
+  const done = page.locator('#done');
+  for (const m of DUPLICATE_SAYS) await expect(done).toContainText(m);
+  await expect(done.locator('.refno')).toHaveCount(0);
+  for (const m of ['מספר פנייה', 'נמסרו לשירות הדואר', 'טרם הושלמה', 'נותן שירות לדוגמה']) await expect(done).not.toContainText(m);
+  expect((await done.innerText())).not.toMatch(/מיד|בקרוב|תוך d|עוד היום|שעות/);
+});
+
+test('on the real route: a repeat of the same details for the same service is not saved or sent again; another service, and another person on the same phone, are new requests', async ({ page, request }) => {
+  test.setTimeout(200000);   // four full paths in one test (about 12 s each)
+  await demo.pg.query('DELETE FROM rate_limits');   // the server of this spec keeps the real limit of 5 requests an hour per address, and the tests above have used most of it
+  const DUP = { name: 'יעל ברק', phone: '0503339911', email: 'yael.barak@example.test' };
+  const SIBLING = { name: 'עומר ברק', phone: DUP.phone, email: 'omer.barak@example.test' };
+  const before = (await sink(request)).length;
+  const submit = async (who, service) => {
+    await toForm(page, service);
+    await page.fill('#f-name', who.name); await page.fill('#f-phone', who.phone); await page.fill('#f-email', who.email); await page.check('#c-contact'); await page.check('#c-transfer');
+    await page.click('#send'); await page.waitForSelector('#done');
+    const no = page.locator('#done .refno strong');
+    return { text: await page.locator('#done').innerText(), no: (await no.count()) ? await no.innerText() : null };
+  };
+  const first = await submit(DUP, 'בדיקת והגשת החזר מס'); expect(first.text).not.toContain('כבר התקבלה לאחרונה'); expect(first.no).toBeTruthy(); expect((await sink(request)).length).toBe(before + 1);
+  const second = await submit(DUP, 'בדיקת והגשת החזר מס');
+  for (const m of DUPLICATE_SAYS) expect(second.text).toContain(m);
+  expect(second.no).toBeNull();
+  expect((await sink(request)).length).toBe(before + 1);   // still one message
+  // another service for the same person is a new request
+  const other = await submit(DUP, 'תיאום מס'); expect(other.text).not.toContain('כבר התקבלה לאחרונה'); expect((await sink(request)).length).toBe(before + 2);
+  // another person with the same phone number, the same service: a new request, told nothing about the first person's request
+  const sib = await submit(SIBLING, 'בדיקת והגשת החזר מס');
+  expect(sib.text).not.toContain('כבר התקבלה לאחרונה'); expect(sib.text).not.toContain(DUP.name); expect(sib.no).toBeTruthy(); expect(sib.no).not.toBe(first.no);
+  expect((await sink(request)).length).toBe(before + 3);
+  const last = (await sink(request)).slice(-1)[0], all = JSON.stringify(last);
+  expect(all).toContain(SIBLING.email); expect(all).not.toContain(DUP.email);
+});
+
+// ---- audit F3 (3.12): a referral held because the details on the applicant record differ from the confirmed ones is explained in Hebrew; there is nothing to retry ----------------------------------------------
+test('the administration explains a referral held for different contact details (contact_changed) and offers no retry for it, while an ordinary hold still offers one', async ({ page }) => {
+  const row = (rid, why) => JSON.stringify({ v: 1, request_id: rid, applicant_id: 1, service_id: 502, service_name: '[דמו] תיאום מס', pricing_id: 602, price: 80, professional_id: 701, provider_name: '[דמו] נותן שירות לדוגמה', recipient: 'demo-provider@example.test', consent_version: 'x', consent_at: new Date().toISOString(), fields_sent: [], status: 'held', attempts: 0, last_error: why, created_at: new Date().toISOString() });
+  for (const [rid, why] of [[9001, 'contact_changed'], [9002, 'contact_unverified'], [9003, 'mail_blocked:stop_switch_closed']]) await demo.pg.query("INSERT INTO settings (key, value, updated_by) VALUES ($1, $2::jsonb, 'test')", ['private.referral.' + rid + '.502', row(rid, why)]);
+  try {
+    await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await page.getByRole('button', { name: 'הפניות לספקים', exact: true }).click(); await page.waitForSelector('#reftbl');
+    const tr = (rid) => page.locator('#reftbl tbody tr', { has: page.locator('button[data-open="' + rid + '"]') });
+    await expect(tr(9001)).toContainText('לא נשלחה: פרטי הפונה ברשומה (שם או דוא״ל) שונים מהפרטים שהפונה אישר'); await expect(tr(9001).locator('button[data-retry]')).toHaveCount(0);
+    await expect(tr(9002)).toContainText('לא נשלחה: אי אפשר לאמת שפרטי הפונה ברשומה הם אלה שאושרו'); await expect(tr(9002).locator('button[data-retry]')).toHaveCount(0);
+    await expect(tr(9003)).toContainText('מתג העצירה סגור'); await expect(tr(9003).locator('button[data-retry]')).toHaveCount(1);
+    for (const rid of [9001, 9002]) await expect(tr(rid).locator('.pill')).toContainText('מוחזקת, לא נשלחה');
+  } finally { await demo.pg.query("DELETE FROM settings WHERE key LIKE 'private.referral.900_.502'"); }
+});

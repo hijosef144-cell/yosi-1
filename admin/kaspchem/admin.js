@@ -151,7 +151,7 @@
       api('GET', '/requests' + (qs ? '?' + qs : '')).then(function (r) {
         document.getElementById('rlist').innerHTML = r.requests.length ?
           '<table class="tbl req"><thead><tr><th>#</th><th>שם</th><th>טלפון</th><th>תחום</th><th>תוצאה</th><th>סטטוס</th><th>שיוך</th><th>אחראי</th><th>תאריך</th></tr></thead><tbody>' + r.requests.map(function (x) {
-            return '<tr class="click" tabindex="0" data-id="' + x.id + '"><td>' + x.id + '</td><td>' + esc(x.name) + (x.applicant_requests > 1 ? ' <span class="pill">' + x.applicant_requests + ' בקשות</span>' : '') + '</td><td dir="ltr">' + esc(x.phone) + '</td><td>' + esc(topicNames[x.topic] || x.topic) + '</td><td>' + ({ found: 'זוהה נושא', insufficient: 'חסר מידע', none: 'לא זוהה' }[x.outcome]) + '</td><td><span class="pill ' + x.status + '">' + STATUS[x.status] + '</span></td><td>' + (x.service_name || x.provider_name ? esc(x.service_name || '') + (x.provider_name ? '<br><small>' + esc(x.provider_name) + (x.handed_off ? ' · הועבר' : '') + '</small>' : '') : '<small>לא שויך</small>') + '</td><td>' + esc(x.assignee || '') + '</td><td>' + fdate(x.created_at) + '</td></tr>';
+            return '<tr class="click" tabindex="0" data-id="' + x.id + '"><td>' + x.id + '</td><td>' + esc(x.name) + (x.applicant_requests > 1 ? ' <span class="pill">' + x.applicant_requests + ' בקשות</span>' : '') + (x.other_contact ? ' <span class="pill ref-held other-contact">פרטים אחרים בפנייה</span>' : '') + '</td><td dir="ltr">' + esc(x.phone) + '</td><td>' + esc(topicNames[x.topic] || x.topic) + '</td><td>' + ({ found: 'זוהה נושא', insufficient: 'חסר מידע', none: 'לא זוהה' }[x.outcome]) + '</td><td><span class="pill ' + x.status + '">' + STATUS[x.status] + '</span></td><td>' + (x.service_name || x.provider_name ? esc(x.service_name || '') + (x.provider_name ? '<br><small>' + esc(x.provider_name) + (x.handed_off ? ' · הועבר' : '') + '</small>' : '') : '<small>לא שויך</small>') + '</td><td>' + esc(x.assignee || '') + '</td><td>' + fdate(x.created_at) + '</td></tr>';
           }).join('') + '</tbody></table>' : '<p class="panel">אין בקשות שמתאימות לסינון.</p>';
         [].forEach.call(document.querySelectorAll('tr.click'), function (tr) { tr.onclick = function () { detail(tr.dataset.id, load); }; tr.onkeydown = function (e) { if (e.key === 'Enter') detail(tr.dataset.id, load); }; });
       }).catch(fail);
@@ -202,6 +202,7 @@
       var d = a[0], r = d.request;
       var dr = document.createElement('div'); dr.className = 'drawer'; dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true'); dr.setAttribute('aria-label', 'פרטי בקשה');
       dr.innerHTML = '<div><div class="view-h"><h1>בקשה ' + r.id + '</h1><button class="btn sec" id="x">סגירה</button></div>' +
+        (r.contact_warning ? '<p class="warn" id="contactwarn" role="alert">' + esc(r.contact_warning) + ' אל תתקנו את הרשומה לפי הפנייה הזו: התיקון משנה את כל הפניות של מספר הטלפון.</p>' : '') +
         '<p><strong>' + esc(r.name) + '</strong> · <span dir="ltr">' + esc(r.phone) + '</span>' + (r.email ? ' · <span dir="ltr">' + esc(r.email) + '</span>' : '') + '<br>' + esc(topicNames[r.topic] || r.topic) + ' · גרסת שאלון ' + esc(r.questionnaire_ver) + ' · ' + fdate(r.created_at) + '</p>' +
         '<div class="row"><div><label for="ds">סטטוס</label><select id="ds">' + Object.keys(STATUS).filter(function (k) { return k !== 'closed' || r.status === 'closed'; }).map(function (k) { return '<option value="' + k + '"' + (r.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('') + '</select></div>' +
         '<div id="dreasonw"' + (CLOSING[r.status] ? '' : ' hidden') + '><label for="dreason">סיבה (חובה)</label><input id="dreason" type="text" maxlength="300" list="dreasons" value="' + esc(r.closure_reason || '') + '"><datalist id="dreasons"></datalist></div>' +
@@ -250,7 +251,7 @@
         api('GET', '/applicants/' + r.applicant_id + '/export').then(function (j) {
           var url = URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' }));
           var a = document.createElement('a'); a.href = url; a.download = 'applicant-' + r.applicant_id + '.json'; document.body.appendChild(a); a.click(); a.remove();
-          setTimeout(function () { URL.revokeObjectURL(url); }, 2000); toast('הקובץ ירד. הייצוא נרשם ביומן');
+          setTimeout(function () { URL.revokeObjectURL(url); }, 2000); toast(j.warnings && j.warnings.length ? j.warnings[0] : 'הקובץ ירד. הייצוא נרשם ביומן');
         }).catch(fail);
       };
       dr.querySelector('#aedit').onclick = function () { var f = dr.querySelector('#afix'); f.hidden = !f.hidden; this.setAttribute('aria-expanded', String(!f.hidden)); if (!f.hidden) dr.querySelector('#an').focus(); };
@@ -287,21 +288,26 @@
     return 'עדיין לא נדון';
   }
   /* ---------- automatic referral of requests to providers (3.12): follow-up, the immediate stop, retry. Nothing here sends on its own. ---------- */
-  var REF_STATUS = { pending: 'ממתינה', sending: 'בשליחה', sent: 'נמסרה לשירות הדואר', sunk: 'נשמרה בתיבת בדיקות (לא נשלחה לספק)', failed: 'נכשלה', held: 'מוחזקת, לא נשלחה' };
+  var REF_STATUS = { pending: 'ממתינה', sending: 'בשליחה', sent: 'נמסרה לשירות הדואר', sunk: 'נשמרה בתיבת בדיקות (לא נשלחה לספק)', failed: 'נכשלה, לא נשלחה', unconfirmed: 'לא אושרה: ייתכן שנמסרה', held: 'מוחזקת, לא נשלחה' };
   var REF_MODE = { live: 'שליחה אמיתית פעילה', sink: 'מצב בדיקה: תיבת בדיקות בלבד, שום הודעה לא נשלחת לספק', blocked: 'חסומה: אף הודעה לא תישלח' };
   var REF_REASON = { all_conditions_met: 'כל התנאים לשליחה אמיתית מתקיימים', non_production: 'סביבת בדיקות', unknown_mail_mode: 'מצב הדואר אינו מוגדר נכון', production_database_from_non_production_host: 'כתובת שאינה ייצור מול מסד הייצור', test_context_on_production: 'הקשר בדיקה או Preview', live_mode_not_enabled: 'שליחה אמיתית לא הופעלה בהגדרות האתר', stop_switch_closed: 'מתג העצירה סגור', smtp_not_configured: 'חשבון הדואר אינו מוגדר', production_host_without_production_database: 'כתובת ייצור מול מסד שאינו ייצור', no_sink_configured: 'לא הוגדרה תיבת בדיקות' };
-  var REF_OFFER = { offer_unavailable: 'השירות או המחיר כבר אינם מוצעים, או שההתקשרות אינה פעילה', offer_ambiguous: 'למחיר מקושר יותר מנותן שירות פעיל אחד', provider_changed: 'נותן השירות או ההתקשרות השתנו מאז שהמשפחה אישרה', service_changed: 'השירות או המחיר המקושר השתנו מאז שהמשפחה אישרה', price_changed: 'המחיר השתנה מאז שהמשפחה אישרה', topic_changed: 'תחום השירות השתנה', bad_recipient: 'אין לנותן השירות כתובת דוא״ל תקינה' };
-  function refErr(code) { if (!code) return ''; var m = /^mail_blocked:(.+)$/.exec(code), o = /^offer_changed:(.+)$/.exec(code); return m ? 'לא נשלחה: ' + (REF_REASON[m[1]] || m[1]) : o ? 'לא נשלחה: ' + (REF_OFFER[o[1]] || o[1]) : code; }
+  var REF_OFFER = { offer_unavailable: 'השירות או המחיר כבר אינם מוצעים, או שההתקשרות אינה פעילה', offer_ambiguous: 'למחיר מקושר יותר מנותן שירות פעיל אחד', provider_changed: 'נותן השירות או ההתקשרות השתנו מאז שהמשפחה אישרה', service_changed: 'השירות או המחיר המקושר השתנו מאז שהמשפחה אישרה', price_changed: 'המחיר השתנה מאז שהמשפחה אישרה', recipient_changed: 'כתובת הדוא״ל של נותן השירות השתנתה מאז שהפנייה התקבלה', topic_changed: 'תחום השירות השתנה', bad_recipient: 'אין לנותן השירות כתובת דוא״ל תקינה' };
+  /* F3: the details on the applicant record are not the ones the family confirmed for this request (another name or e-mail on the same phone), or cannot be verified: held, nothing sent, handled by hand. A retry would always be refused, so there is no retry button. */
+  var REF_CONTACT = { contact_changed: 'פרטי הפונה ברשומה (שם או דוא״ל) שונים מהפרטים שהפונה אישר להעברה בפנייה הזו. נדרש טיפול ידני מול הפונה ונותן השירות', contact_unverified: 'אי אפשר לאמת שפרטי הפונה ברשומה הם אלה שאושרו להעברה. נדרש טיפול ידני', salt_missing: 'מפתח הגיבוב אינו מוגדר, ולכן אי אפשר לאמת את פרטי הפונה', salt_changed: 'מפתח הגיבוב הוחלף מאז שהפנייה התקבלה, ולכן אי אפשר לאמת את פרטי הפונה. נדרש טיפול ידני' };
+  function refErr(code) { if (!code) return ''; if (code === 'record_failed_after_send') return 'ההודעה נמסרה לשירות הדואר אך רישום המצב נכשל. אין לשלוח שוב'; var m = /^mail_blocked:(.+)$/.exec(code), o = /^offer_changed:(.+)$/.exec(code); return m ? 'לא נשלחה: ' + (REF_REASON[m[1]] || m[1]) : o ? 'לא נשלחה: ' + (REF_OFFER[o[1]] || o[1]) : REF_CONTACT[code] ? 'לא נשלחה: ' + REF_CONTACT[code] : code; }
   function refRow(x, withReq) {
-    var can = (x.status === 'failed' || x.status === 'held' || x.stale) && x.attempts < x.max_attempts;
+    var can = (x.status === 'failed' || x.status === 'unconfirmed' || x.status === 'held' || x.stale) && x.attempts < x.max_attempts && !REF_CONTACT[x.last_error];
     return '<tr><td>' + (withReq ? '<button class="btn mini sec" data-open="' + x.request_id + '">' + x.request_id + '</button>' : x.request_id) + '</td><td>' + esc(x.service) + '</td><td>' + esc(x.provider) + (x.recipient ? '<br><small class="recip" dir="ltr">' + esc(x.recipient) + '</small>' : '') + '</td>' +
-      '<td><span class="pill ref-' + esc(x.status) + '">' + esc(REF_STATUS[x.status] || x.status) + '</span>' + (x.stale ? ' <small>(תקועה)</small>' : '') + '</td><td>' + x.attempts + ' מתוך ' + x.max_attempts + '</td>' +
+      '<td><span class="pill ref-' + esc(x.status) + '">' + esc(REF_STATUS[x.status] || x.status) + '</span>' + (x.stale ? ' <small>(תקועה)</small>' : '') + (x.status === 'held' && x.maybe_delivered ? ' <small>(ייתכן שכבר נמסרה)</small>' : '') + '</td><td>' + x.attempts + ' מתוך ' + x.max_attempts + '</td>' +
       '<td>' + fdate2(x.sent_at || x.last_attempt_at || x.created_at) + '</td><td>' + esc(refErr(x.last_error)) + '</td>' +
-      '<td>' + (can ? '<button class="btn mini" data-retry="' + x.request_id + '/' + x.service_id + '"' + (x.stale ? ' data-stale="1"' : '') + '>ניסיון נוסף</button>' : '') + '</td></tr>';
+      '<td>' + (can ? '<button class="btn mini" data-retry="' + x.request_id + '/' + x.service_id + '"' + (x.stale ? ' data-stale="1"' : '') + (x.needs_confirm ? ' data-confirm="' + esc(x.subject) + '"' : '') + '>ניסיון נוסף</button>' : '') + '</td></tr>';
   }
   function wireRetry(root, after) {
     [].forEach.call(root.querySelectorAll('button[data-retry]'), function (b) {
-      b.onclick = function () { b.disabled = true; api('POST', '/referrals/' + b.dataset.retry + '/retry', { allow_stale: b.dataset.stale === '1' }).then(function (o) { toast('הניסיון בוצע: ' + (REF_STATUS[o.referral.status] || o.referral.status)); after(); }).catch(function (e) { b.disabled = false; fail(e); }); };
+      b.onclick = function () {
+        var sure = b.dataset.confirm;   // the earlier message may have arrived: a second one goes out only after a person looked in the sent mail
+        if (sure && !confirm('לא ידוע אם ההודעה הקודמת נמסרה לנותן השירות.\nבדקתם בתיבת "נשלחו" של חשבון הדואר שאין הודעה עם הנושא "' + sure + '"?\nאישור ישלח אליו הודעה נוספת.')) return;
+        b.disabled = true; api('POST', '/referrals/' + b.dataset.retry + '/retry', { allow_stale: b.dataset.stale === '1', confirm_resend: !!sure }).then(function (o) { toast('הניסיון בוצע: ' + (REF_STATUS[o.referral.status] || o.referral.status)); after(); }).catch(function (e) { b.disabled = false; fail(e); }); };
     });
   }
   function referrals() {
@@ -312,7 +318,7 @@
         '<p class="ia-small">הפניה אוטומטית: משפחה בוחרת שירות ומאשרת בטופס את העברת הפרטים אל נותן השירות המסוים, וההודעה נשלחת אליו בדוא״ל בלי אישור מנהל. עצירה סוגרת את ההצעה באתר מיד ומחזיקה פניות שטרם נשלחו.</p>' +
         '<p><b>מה ייעשה עם הודעה כאן:</b> ' + esc(REF_MODE[mode] || mode) + ' (' + esc(REF_REASON[r.mail.reason] || r.mail.reason) + ')' + (r.mail.sink_messages != null ? ' · בתיבת הבדיקות: ' + r.mail.sink_messages : '') + '</p>' +
         (on ? '<p><button class="btn" id="refstop">עצירה מיידית של שליחת פניות לספקים</button></p>' : '<p><label class="chk"><input type="checkbox" id="refok"> נוסח ההסכמה להעברה אוטומטית אושר משפטית ואני מפעיל/ה את השליחה</label></p><p><button class="btn sec" id="refgo">הפעלת שליחת פניות לספקים</button></p>') + '<p><button class="btn sec" id="refself">שליחת בדיקת דואר אליי (לא לנותן שירות)</button> <span class="ia-small">נשלחת רק לכתובת שלך, בלי נותן שירות ובלי משפחה.</span></p></section>' +
-        '<p class="ia-small">ממתינות ' + (c.pending + c.sending) + ' · נמסרו לשירות הדואר ' + c.sent + ' · נשמרו בתיבת בדיקות ' + c.sunk + ' · נכשלו ' + c.failed + ' · מוחזקות ' + c.held + '</p>' +
+        '<p class="ia-small">ממתינות ' + (c.pending + c.sending) + ' · נמסרו לשירות הדואר ' + c.sent + ' · נשמרו בתיבת בדיקות ' + c.sunk + ' · נכשלו ' + c.failed + ' · לא אושרו ' + c.unconfirmed + ' · מוחזקות ' + c.held + '</p>' +
         (r.referrals.length ? '<div class="scroll"><table class="tbl" id="reftbl"><thead><tr><th>בקשה</th><th>שירות</th><th>נותן שירות ונמען מיועד</th><th>מצב</th><th>ניסיונות</th><th>מתי</th><th>הערה</th><th></th></tr></thead><tbody>' + r.referrals.map(function (x) { return refRow(x, true); }).join('') + '</tbody></table></div>' : '<p class="panel">עדיין לא הועברה אף פנייה.</p>');
       var stop = document.getElementById('refstop'); if (stop) stop.onclick = function () { stop.disabled = true; api('PUT', '/referrals/switch', { enabled: false }).then(function () { toast('השליחה נעצרה'); referrals(); }).catch(function (e) { stop.disabled = false; fail(e); }); };
       var self = document.getElementById('refself'); if (self) self.onclick = function () { self.disabled = true; api('POST', '/referrals/self-test', {}).then(function (o) { self.disabled = false; toast(o.mode === 'live' ? 'נשלחה אליך הודעת בדיקה אמיתית' : 'מצב בדיקה: ההודעה נשמרה בתיבת הבדיקות בלבד'); referrals(); }).catch(function (e) { self.disabled = false; fail(e); }); };
