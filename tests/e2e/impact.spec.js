@@ -9,7 +9,7 @@ const ADM = { 'x-test-user': 'yosi@example.test|admin', 'x-kaspchem': '1' };
 const A = '/api/kaspchem/admin';
 const AS_ADMIN = '/admin/kaspchem/?test=' + encodeURIComponent('yosi@example.test|admin');
 const WIDTHS = ['mobile-360', 'mobile-390', 'tablet-768', 'desktop-1440'];
-const S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!';   // the headline since the launch (owner decision 8 of 10.11)
+const S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!', S3 = 'למה לתת להם לקחת?';   // the headline (owner decision 8 of 10.11; third line: issue #19)
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 const nothingSticksOut = async (page) => expect(await page.evaluate(() => { const vw = document.documentElement.clientWidth; return [].filter.call(document.querySelectorAll('body *'), (e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 0.5 || r.left < -0.5) && !e.closest('#tabs'); }).map((e) => e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className)); })).toEqual([]);
 // random per call: Playwright restarts the worker after a failed test, so a counter would repeat numbers (applicants are unique by phone)
@@ -36,7 +36,7 @@ test('counter: absent while switched off, even with data; the headline stays as 
   await page.goto('/kaspchem'); await page.waitForTimeout(500);
   await expect(page.locator('#impact')).toBeHidden();
   expect(await page.evaluate(() => document.body.innerText)).not.toContain('₪');
-  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2);
+  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
   await noHScroll(page);
   expect(await (await request.get('/api/kaspchem/impact')).json()).toEqual({ ok: true, enabled: false });
 });
@@ -48,7 +48,7 @@ test('counter: shows exactly two figures, families and shekels (agorot only when
   expect(Object.keys(api).sort()).toEqual(['amount', 'as_of', 'enabled', 'families', 'ok']);
   const sec = page.locator('#impact');
   await expect(sec).toBeVisible();
-  await expect(sec.locator('h2')).toHaveText('מה כבר קרה בפועל');
+  await expect(sec.locator('h2')).toHaveText('שנגלה לכם כמה עזרנו עד היום?...');
   await expect(sec.locator('#imp-fam .imp-fin')).toHaveText('7');
   await expect(sec.locator('#imp-fam .imp-cap')).toHaveText('משפחות נעזרו');
   await expect(sec.locator('#imp-money .imp-fin')).toHaveText('3,000.50 ₪');
@@ -62,6 +62,8 @@ test('counter: shows exactly two figures, families and shekels (agorot only when
   expect(await sec.locator('.imp-v').first().getAttribute('aria-hidden')).toBe('true');         // the animated copy is decoration; the real text is read once
   await expect(sec).toHaveAttribute('aria-labelledby', 'imp-h');
   await expect(sec.locator('.imp-fine')).toContainText('אין בנתונים הבטחה');
+  const air = await page.evaluate(() => { const s = document.getElementById('providers'); return s.querySelector('h2').getBoundingClientRect().top - s.getBoundingClientRect().top; });
+  expect(air).toBeGreaterThanOrEqual(40);                                                        // the heading after the dark band is not glued to it
   await noHScroll(page); await nothingSticksOut(page);
   await sec.scrollIntoViewIfNeeded(); await page.waitForTimeout(1800);
   await shot(page, ti, 'home');
@@ -124,12 +126,12 @@ test('headline: sentence 3 stays OFF even with the counter on (there is no hones
   await expect(page.locator('#h')).toHaveClass(/tw-done/, { timeout: 20000 });
   await expect(page.locator('#h .tw-t')).toHaveText(S1);                                        // rests on sentence 1, as without data
   await expect(page.locator('#impact')).toBeVisible({ timeout: 6000 });                          // the counter itself still appears once the answer arrives
-  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2);
+  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
   expect(await page.evaluate(() => document.body.innerText)).not.toContain('ברגע זה');
   // a fast answer: the same
   await page.unroute('**/api/kaspchem/impact'); await page.route('**/api/kaspchem/impact', (r) => r.continue());
   await page.reload(); await expect(page.locator('#impact')).toBeVisible(); await page.waitForTimeout(1500);
-  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2);
+  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
   expect(await page.evaluate(() => typeof window.KaspHeadline.impact + typeof window.KaspHeadline.setThird)).toBe('functionfunction');  // the hook is still there
 });
 
@@ -137,7 +139,7 @@ test('counter: a failing endpoint leaves the page exactly as before', async ({ p
   await page.route('**/api/kaspchem/impact', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"ok":false}' }));
   await page.goto('/kaspchem'); await page.waitForTimeout(900);
   await expect(page.locator('#impact')).toBeHidden();
-  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2);
+  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
   await expect(page.locator('.tile')).toHaveCount(10);
 });
 

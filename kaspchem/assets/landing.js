@@ -22,6 +22,7 @@
     var order = ringOrder(tiles), i = 0;
     function tick() {
       tiles.forEach(function (t) { t.classList.remove('lit'); });
+      if (document.documentElement.classList.contains('a11y-still')) return; // stopped by the visitor in the accessibility tools
       order[i % order.length].classList.add('lit');
       i++;
     }
@@ -44,6 +45,12 @@
   fetch('/api/kaspchem/config').then(function (r) { return r.ok ? r.json() : null; })
     .then(function (c) {
       if (!c) return;
+      // Requests are really open only when some check would actually offer one: the legal approval AND an offered price (approved, public, backed by an active provider: what the config returns)
+      // that belongs to one of the regular checks served now. The same rule as the question screens (referralReady in wizard.js): a general price, or one of a route that offers no request, opens nothing.
+      // Only then do the sentences that speak of leaving a request or being connected appear; otherwise the page keeps the sentences that are true today.
+      var checks = (c.topics || []).filter(function (t) { return t.kind !== 'router' && t.kind !== 'deep'; }).map(function (t) { return t.id; });
+      var offered = (c.prices || []).some(function (p) { return !!p && checks.indexOf(p.topic) !== -1; });
+      document.documentElement.classList.toggle('kasp-open', !!(c.settings && c.settings.legal_approved === true) && offered);
       // The deep check tile (stage 5): shown only when the config says it is switched on. This browser remembers that (a flag, nothing personal) so the next visit reserves the tile's place before the answer arrives.
       var dpTile = document.getElementById('dp-tile'), dpFeat = document.getElementById('dp-feat'), dpOn = !!(c.settings && c.settings.deep_enabled === true && (c.topics || []).some(function (t) { return t.kind === 'deep'; }));
       if (dpTile && dpFeat) {

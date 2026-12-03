@@ -1,23 +1,24 @@
 /*
- * Home headline: the owner's two lines (decision 8 of 10.11, word for word), typed one after the other IN A LOOP until the visitor does anything
- * (pointer, key, touch, wheel) or leaves the tab; then it rests on line 1. With reduced motion both lines are simply shown.
- * Originally: typed one sentence after another. The h1 keeps plain text for no-JS, search engines and screen readers (one stable
- * sr-only copy of every enabled sentence); the typed layer is aria-hidden. Sentence 3 needs a real number and stays OFF unless the impact
- * counter (impact.js) reports a measured integer n >= 1 through KaspHeadline.impact(n) / setThird(n). Nothing in this file contains a count.
- * Since the counter became two plain totals there is no honest "currently saving" number, so impact.js always reports null and sentence 3 stays off;
- * the hook stays so that a future, properly defined number can switch it on.
+ * Home headline: the owner's three lines (two of decision 8 of 10.11 and the third of 3.12, issue #19, word for word), typed one after the other
+ * IN A LOOP until the visitor does anything (pointer, key, touch, wheel) or leaves the tab; then it rests on line 1. With reduced motion, or when
+ * the visitor stopped animations in the accessibility tools, all lines are simply shown.
+ * The h1 keeps plain text for no-JS, search engines and screen readers (one stable sr-only copy of every enabled sentence); the typed layer is
+ * aria-hidden. The three lines depend on no data. One more sentence, with a number, stays OFF unless the impact counter (impact.js) reports a
+ * measured integer n >= 1 through KaspHeadline.impact(n) / setThird(n). Nothing in this file contains a count.
+ * Since the counter became two plain totals there is no honest "currently saving" number, so impact.js always reports null and the number sentence
+ * stays off; the hook stays so that a future, properly defined number can switch it on.
  *
  * Timing: the h1 is always painted at once with sentence 1 (the same text as without JS). Typing starts 300 ms after load, as before. If the page
- * carries impact.js, typing waits for its answer but never longer than 700 ms after load; an answer that comes later is ignored, so sentence 3
- * never appears mid-animation and the reserved height never changes while typing.
+ * carries impact.js, typing waits for its answer but never longer than 700 ms after load; an answer that comes later is ignored, so the number
+ * sentence never appears mid-animation and the reserved height never changes while typing.
  */
 (function () {
   'use strict';
   var h = document.getElementById('h');
   if (!h) return;
-  var S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!';
-  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var third = null, started = false, finished = false, timer = null, vis, txt, meas;
+  var S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!', S3 = 'למה לתת להם לקחת?';
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('a11y-still');
+  var third = null, started = false, finished = false, timer = null, vis, txt, meas, halt = null;
   var minPassed = false, capPassed = false, settled = false;
   function expectsImpact() { return !!document.querySelector('script[src*="/kaspchem/assets/impact.js"]'); }
   // Start (or, with reduced motion, close the window for sentence 3) once the minimum time has passed and impact.js answered or the cap ran out.
@@ -30,7 +31,7 @@
     if (typeof n !== 'number' || !isFinite(n) || n < 1 || Math.floor(n) !== n) return null;
     return n === 1 ? 'ברגע זה יש אדם אחד שנעזר בנו וחוסך ומרוויח' : 'ברגע זה יש ' + n.toLocaleString('he-IL') + ' אנשים שנעזרים בנו וחוסכים ומרוויחים';
   }
-  function sentences() { return third ? [S1, S2, third] : [S1, S2]; }
+  function sentences() { return third ? [S1, S2, S3, third] : [S1, S2, S3]; }
 
   function build() {
     var all = sentences();
@@ -73,6 +74,7 @@
     var rest = S1, si = 0, ci = 0, typing = true, chars = []; // when it stops, the page rests on line 1 (the same text the no-JS page shows)
     function stop() { ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (e) { window.removeEventListener(e, onUser, true); }); document.removeEventListener('visibilitychange', onHide); }
     function onUser() { stop(); finish(rest); }
+    halt = onUser;
     function onHide() { if (document.hidden) { stop(); finish(rest); } }
     ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (e) { window.addEventListener(e, onUser, { capture: true, passive: true }); });
     document.addEventListener('visibilitychange', onHide);
@@ -102,6 +104,8 @@
 
   window.KaspHeadline = {
     thirdSentence: thirdSentence,
+    // The accessibility tools' "stop animations": a running loop comes to rest at once; one that has not started yet never starts.
+    still: function () { if (halt) halt(); else { started = true; finish(S1); } },
     // Allowed only before the animation starts; a non-integer or n < 1 keeps sentence 3 off.
     setThird: function (n) { var s = thirdSentence(n); if (!s || started) return false; third = s; build(); return true; },
     // Called once by impact.js with a number (always null at present: see the note at the top). Never throws, never blocks.

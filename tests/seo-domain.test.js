@@ -48,7 +48,7 @@ test('the robots.txt and sitemap.xml rules match ONLY the kaspchem.com host and 
 
 test('the home page still has its published sections (the "who we are" draft is not part of this change)', () => {
   const html = read('kaspchem/index.html');
-  assert.ok(html.includes('id="how"') && html.includes('שלושה צעדים, בלי התחייבות'), 'the three steps are as published');
+  assert.ok(html.includes('id="how"') && html.includes('מה כספכם עושה? זה מסובך? ממש לא!'), 'the three steps carry the owner\'s heading (issue #19)');
   assert.ok(!html.includes('id="who"'), 'no unapproved "who we are" wording');
   assert.ok(html.includes('<h2 id="about-h">מי עומד מאחורי כספכם</h2>'), 'the disclosure heading is as published');
 });
