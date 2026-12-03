@@ -10,7 +10,9 @@ const fakeConfig = (page, settings, prices) => page.route('**/api/kaspchem/confi
 const configArrived = (page) => page.waitForResponse('**/api/kaspchem/config').then(() => page.waitForTimeout(200));
 
 test('requests closed: the page promises nothing; the truthful sentences are shown', async ({ page }) => {
-  for (const [settings, prices] of [[{}, []], [{ legal_approved: true }, []], [{ legal_approved: false }, [{ topic: 'tax-refunds', id: 1 }]]]) {
+  // the last three: approved, with a price that no question screen would offer (a general price, one of the quick check, one of a check that is not served)
+  for (const [settings, prices] of [[{}, []], [{ legal_approved: true }, []], [{ legal_approved: false }, [{ topic: 'tax-refunds', id: 1 }]],
+    [{ legal_approved: true }, [{ topic: null, id: 1 }]], [{ legal_approved: true }, [{ topic: 'quick', id: 1 }]], [{ legal_approved: true }, [{ topic: 'no-such-check', id: 1 }]]]) {
     await page.unrouteAll(); await fakeConfig(page, settings, prices);
     const got = configArrived(page); await page.goto('/kaspchem'); await got;
     await openQuestions(page);

@@ -42,7 +42,8 @@ test('"yesh lekha she\'ela": exactly the owner\'s three questions, with the owne
 test('what speaks of leaving a request is hidden unless requests are really open, and a truthful sentence stands in its place', () => {
   const css = read('kaspchem/assets/kaspchem.css'), landing = read('kaspchem/assets/landing.js');
   assert.match(css, /^\.when-open \{ display: none; \}$/m);
-  assert.ok(landing.includes("document.documentElement.classList.toggle('kasp-open', !!(c.settings && c.settings.legal_approved === true && (c.prices || []).length > 0));"));
+  assert.ok(landing.includes("document.documentElement.classList.toggle('kasp-open', !!(c.settings && c.settings.legal_approved === true) && offered);"));
+  assert.ok(landing.includes("var checks = (c.topics || []).filter(function (t) { return t.kind !== 'router' && t.kind !== 'deep'; })"), 'only a price of a regular check counts');
   assert.equal(landing.split('kasp-open').length - 1, 1, 'nothing else switches it on, and nothing remembers it');
   assert.ok(!/class="[^"]*kasp-open/.test(home), 'the page starts closed');
   assert.equal((home.match(/class="when-open"/g) || []).length, 3, 'the end of the lead sentence and two answers');
@@ -57,6 +58,9 @@ test('the headings, the steps, the providers section and the link to the quick c
   assert.ok(home.includes('או את <a href="/kaspchem/check/quick">השאלון המהיר שלנו</a>'));
   assert.ok(text(home).includes('זו אינה זכאות מאומתת.'));
   assert.ok(home.includes('<h2 id="prov-h">מי נותני השירות שלנו ואיך נבחרו?</h2>'));
+  const providers = text(home.slice(home.indexOf('<section class="section providers"'), home.indexOf('</section>', home.indexOf('<section class="section providers"'))));
+  assert.ok(providers.includes('שירות מקצועי, כשיוצע דרך כספכם, יינתן על ידי בעל מקצוע עצמאי.') && providers.includes('אנחנו שואפים להתאמה ולאיכות'));
+  assert.doesNotMatch(providers, /ניסיון|ותק|מוסמך|הסמכה|נבדק|מומלץ|אחראים/, 'no claim about experience, checks or responsibility that nothing backs yet');
   assert.ok(home.includes('<h2 id="imp-h">שנגלה לכם כמה עזרנו עד היום?...</h2>'));
   assert.ok(home.includes('<section class="imp imp-off on-dark" id="impact"'), 'the figures stay hidden until verified data arrives');
   assert.ok(text(home).includes('רוצים עזרה מהירה ויעילה? מלאו שאלון חכם ודיסקרטי. נבדוק אילו זכויות וכספים כדאי לכם לברר'));
