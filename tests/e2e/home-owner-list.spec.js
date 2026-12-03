@@ -94,6 +94,12 @@ test('accessibility tools: beside the statement link, usable from the keyboard, 
   await expect(page.locator('html')).not.toHaveClass(/a11y-/);
 });
 
+test('accessibility tools also appear where the host serves the footer link without ".html" (Netlify rewrites it)', async ({ page }) => {
+  await page.route(/\/kaspchem$/, async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, body: (await r.text()).replace('href="/accessibility.html"', "href='/accessibility'") }); });
+  await page.goto('/kaspchem');
+  await expect(page.locator('.foot a[href="/accessibility"] + #a11y-btn')).toBeVisible();
+});
+
 test('reduced motion: nothing glides back to the top, nothing is typed', async ({ browser }, ti) => {
   const ctx = await browser.newContext({ baseURL: ti.project.use.baseURL, viewport: ti.project.use.viewport, reducedMotion: 'reduce', locale: 'he-IL' });
   const page = await ctx.newPage(); await page.goto('/kaspchem');

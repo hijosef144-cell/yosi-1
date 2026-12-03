@@ -19,7 +19,8 @@
   function el(tag, attrs, text) { var n = document.createElement(tag); Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); }); if (text) n.textContent = text; return n; }
 
   function buildTools() {
-    var statement = document.querySelector('.foot a[href="/accessibility.html"]');
+    // Netlify serves this link without ".html" (it rewrites internal links when it deploys), so only the start of the address is matched
+    var statement = document.querySelector('.foot a[href^="/accessibility"]');
     if (!statement || document.getElementById('a11y-btn')) return;
     var btn = el('button', { type: 'button', id: 'a11y-btn', class: 'a11y-btn', 'aria-expanded': 'false', 'aria-controls': 'a11y-panel' }, 'כלי נגישות');
     var panel = el('div', { id: 'a11y-panel', class: 'a11y-panel', role: 'group', 'aria-label': 'כלי נגישות' });
