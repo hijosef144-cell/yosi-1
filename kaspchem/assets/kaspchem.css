@@ -568,6 +568,7 @@ html { scroll-padding-top: 5rem; }                      /* an anchor or a focuse
 .qk-lead { margin: 1rem 0 .85rem; max-width: 44em; font-size: 1.08rem; line-height: 1.6; color: #e6f1ef; }
 .steps a { color: var(--teal-d); font-weight: 700; }
 .providers { padding-top: 0; }
+.imp:not(.imp-off) + .providers, .imp-expect .imp + .providers { padding-top: 3.25rem; }   /* after the dark figures band the heading needs the usual air */
 .when-open { display: none; }
 .kasp-open p.when-open { display: block; }
 .kasp-open span.when-open { display: inline; }
