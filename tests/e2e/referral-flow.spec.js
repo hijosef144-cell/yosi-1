@@ -190,6 +190,7 @@ for (const [status, mode] of [['sent', 'live'], ['failed', null]]) {
 
 test('the same family sends the same service twice on the real route: the second time it is told the request was already received, with the same number, and the provider gets one message only', async ({ page, request }) => {
   test.setTimeout(150000);   // three full paths in one test (about 12 s each)
+  await demo.pg.query('DELETE FROM rate_limits');   // the server of this spec keeps the real limit of 5 requests an hour per address, and the tests above have used most of it
   const DUP = { name: 'יעל ברק', phone: '0503339911', email: 'yael.barak@example.test' };
   const before = (await sink(request)).length;
   const submit = async () => {
