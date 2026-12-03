@@ -3,6 +3,7 @@
 // of the topic "tax-refunds" ("[דמו] ..."), one invented provider with an example.test address, the price approved and public, the engagement active, the gate and the automatic referral open.
 // The mail sink is the only mailbox: nothing can be sent anywhere, and no real provider address exists in this file. Used by tests/e2e/referral-flow.spec.js.
 //   /__demo/sink.json       the messages in the sink          /__demo/switch?open=0|1   the stop switch of THIS server
+//   /__demo/ledger.json     the rows of the referral ledger (key, state, consent mode and version: no personal data)
 const fs = require('fs'); const path = require('path');
 const { start } = require('./dev-server');
 const mailer = require('../netlify/functions/_kaspchem/provider-mailer');
@@ -11,6 +12,8 @@ const ROOT = path.join(__dirname, '..');
 const M002 = fs.readFileSync(path.join(ROOT, 'db', 'migrations', '002-provider-catalog.sql'), 'utf8'), M003 = fs.readFileSync(path.join(ROOT, 'db', 'migrations', '003-price-race-guard.sql'), 'utf8');
 
 async function startReferralDemo(port) {
+  // every browser test comes from the same address and the lead function allows 5 per address per hour: the limit is raised for THIS local test server only, and put back when it closes
+  const rateBefore = process.env.KASPCHEM_RATE_MAX; process.env.KASPCHEM_RATE_MAX = '500';
   mailer.setSink({});
   const { server, pg } = await start(port);
   await pg.exec(M002); for (const stmt of M.splitDdl(M003)) await pg.exec(stmt);
@@ -30,10 +33,11 @@ async function startReferralDemo(port) {
   const original = server.listeners('request').slice(); server.removeAllListeners('request');
   server.on('request', async (req, res) => {
     const url = new URL(req.url, 'http://localhost'), send = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (url.pathname === '/__demo/ledger.json') { const r = await pg.query("SELECT key, value->>'status' AS status, value->>'consent_mode' AS consent_mode, value->>'consent_version' AS consent_version FROM settings WHERE key LIKE 'private.referral.%' ORDER BY key"); return send(r.rows); }
     if (url.pathname === '/__demo/sink.json') return send(mailer.sinkMessages().map((m) => ({ id: m.id, to: m.intended_to, replyTo: m.replyTo, subject: m.subject, text: m.text })));
     if (url.pathname === '/__demo/switch') { const open = url.searchParams.get('open') === '1'; await pg.query("INSERT INTO settings (key, value, updated_by) VALUES ('private.referral_email_enabled', $1::jsonb, 'demo') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(open)]); return send({ ok: true, open }); }
     original.forEach((l) => l.call(server, req, res));
   });
-  return { server, pg, close: () => new Promise((r) => { server.close(() => r()); pg.close().catch(() => {}); mailer.setSink(null); }) };
+  return { server, pg, close: () => new Promise((r) => { server.close(() => r()); pg.close().catch(() => {}); mailer.setSink(null); if (rateBefore === undefined) delete process.env.KASPCHEM_RATE_MAX; else process.env.KASPCHEM_RATE_MAX = rateBefore; }) };
 }
 module.exports = { startReferralDemo };
