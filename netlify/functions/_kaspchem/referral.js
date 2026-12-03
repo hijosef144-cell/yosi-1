@@ -19,7 +19,7 @@ const { opsAlert } = require('./ops-alert');
 
 const SWITCH_KEY = 'private.referral_email_enabled';
 const PREFIX = 'private.referral.';
-const CONSENT_VERSION = 'transfer-2026-12-v1';   // bump whenever the transfer consent wording in kaspchem/assets/wizard.js changes (a test pins that wording)
+const CONSENT_VERSION = 'transfer-2026-12-v2';   // bump whenever the transfer consent wording in kaspchem/assets/wizard.js changes (a test pins that wording)
 const MAX_ATTEMPTS = 3;                          // in all: the automatic ones at submit time plus the retries from the administration
 const AUTO_ATTEMPTS = 2;                         // at submit time: one immediate second try after a failure of the transport
 const STALE_MS = 5 * 60 * 1000;                  // a "sending" row older than this is a crashed attempt: the administration may retry it knowingly
@@ -72,7 +72,8 @@ function buildMessage(v, applicant, titles) {
     'שלום ' + v.provider_name + ',',
     'התקבלה פנייה חדשה דרך כספכם (מספר פנייה ' + v.request_id + ').',
     '',
-    'שירות שנבחר: ' + v.service_name + (v.price != null ? ' (המחיר שהוצג למשפחה: ' + shekel(v.price) + '. המחיר הסופי נקבע מולך.)' : ''),
+    'שירות שנבחר: ' + v.service_name + (v.price != null ? ' (המחיר שהוצג למשפחה: ' + shekel(v.price) + ', המחיר המוסכם לשירות זה.)' : ''),
+    'השירות נבחר על ידי הפונה. הבדיקה באתר היא כללית ואינה קובעת צורך או זכאות.',
     '',
     'פרטי הפונה:',
     'שם: ' + applicant.name, 'טלפון: ' + ltr(applicant.phone), 'דוא״ל: ' + ltr(applicant.email),
@@ -91,7 +92,7 @@ function buildMessage(v, applicant, titles) {
   const li = (t) => '<li>' + esc(t) + '</li>';
   const html = '<div dir="rtl" style="font-family:Arial,Helvetica,sans-serif;line-height:1.6;color:#1a2433;max-width:560px">' +
     '<p>שלום ' + esc(v.provider_name) + ',</p><p>התקבלה פנייה חדשה דרך כספכם (מספר פנייה <b>' + esc(v.request_id) + '</b>).</p>' +
-    '<p><b>שירות שנבחר:</b> ' + esc(v.service_name) + (v.price != null ? '<br>המחיר שהוצג למשפחה: ' + esc(shekel(v.price)) + '. המחיר הסופי נקבע מולך.' : '') + '</p>' +
+    '<p><b>שירות שנבחר:</b> ' + esc(v.service_name) + (v.price != null ? '<br>המחיר שהוצג למשפחה: ' + esc(shekel(v.price)) + ', המחיר המוסכם לשירות זה.' : '') + '<br>השירות נבחר על ידי הפונה. הבדיקה באתר היא כללית ואינה קובעת צורך או זכאות.</p>' +
     '<p><b>פרטי הפונה</b><br>שם: ' + esc(applicant.name) + '<br>טלפון: <span dir="ltr">' + esc(applicant.phone) + '</span><br>דוא״ל: <span dir="ltr">' + esc(applicant.email) + '</span></p>' +
     '<p><b>נושאים שעלו בבדיקה (כותרות בלבד)</b></p>' + (titles.length ? '<ul>' + titles.map(li).join('') + '</ul>' : '<p>לא צוינו.</p>') +
     '<p style="background:#f6f1e4;padding:10px 12px;border-right:4px solid #c9a24b"><b>הסכמה:</b> הפונה אישר/ה במפורש בטופס באתר, ב־' + esc(when) + ' (נוסח הסכמה ' + esc(v.consent_version) + '), להעביר אליך את הפרטים האלה לצורך יצירת קשר בנושא השירות הזה בלבד.</p>' +

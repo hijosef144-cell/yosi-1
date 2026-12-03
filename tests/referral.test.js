@@ -71,14 +71,14 @@ test('FLOW into the mail sink: stored first, one message with the lawful fields 
     const box = mailer.sinkMessages(); assert.equal(box.length, 1); const m = box[0];
     assert.equal(m.intended_to, PROVIDER_EMAIL); assert.equal(m.replyTo, FAMILY.email);
     assert.match(m.subject, new RegExp('מספר ' + j.ref)); assert.match(m.subject, /פנייה חדשה מכספכם/);
-    for (const part of [FAMILY.name, FAMILY.phone, FAMILY.email, 'עבודה חלקית או אצל כמה מעסיקים', 'המחיר הסופי נקבע מולך', 'transfer-2026-12-v1', 'לא נמסרו: מספר זהות, מסמכים ותשובות הבדיקה המלאות']) { assert.ok(m.text.includes(part), 'text carries: ' + part); }
+    for (const part of [FAMILY.name, FAMILY.phone, FAMILY.email, 'עבודה חלקית או אצל כמה מעסיקים', 'המחיר המוסכם לשירות זה', 'השירות נבחר על ידי הפונה. הבדיקה באתר היא כללית ואינה קובעת צורך או זכאות', 'transfer-2026-12-v2', 'לא נמסרו: מספר זהות, מסמכים ותשובות הבדיקה המלאות']) { assert.ok(m.text.includes(part), 'text carries: ' + part); }
     assert.ok(m.html.includes(FAMILY.name) && /dir="rtl"/.test(m.html));
     // what must NOT be in it: any raw answer key or value, any ID-number-like value
     for (const bad of ['"work"', '"multi"', 'answers', 'part', 'consent_ip_hash', 'ת.ז']) assert.ok(!m.text.includes(bad) || bad === 'part' && !/\bpart\b/.test(m.text), 'not in the message: ' + bad);
     assert.ok(!/\b\d{9}\b/.test(m.text), 'no nine-digit identity number');
     // the ledger: state and consent record, ids and field names only (no name, phone or e-mail of the family)
     const L = await ledger(w); assert.equal(L.length, 1); assert.equal(L[0].key, 'private.referral.' + j.ref + '.11');
-    assert.deepEqual([L[0].v.status, L[0].v.attempts, L[0].v.mail_mode, L[0].v.consent_version, L[0].v.recipient], ['sunk', 1, 'sink', 'transfer-2026-12-v1', PROVIDER_EMAIL]);
+    assert.deepEqual([L[0].v.status, L[0].v.attempts, L[0].v.mail_mode, L[0].v.consent_version, L[0].v.recipient], ['sunk', 1, 'sink', 'transfer-2026-12-v2', PROVIDER_EMAIL]);
     assert.deepEqual(L[0].v.fields_sent, referral.FIELDS_SENT); assert.ok(L[0].v.consent_at && L[0].v.sent_at);
     const flat = JSON.stringify(L[0].v); for (const pii of [FAMILY.name, FAMILY.phone, FAMILY.email]) assert.ok(!flat.includes(pii), 'ledger holds no ' + pii);
     // the journal and the own alert (no personal details in either)
@@ -271,7 +271,7 @@ test('ADMIN: the list shows state, attempts, consent record and field names, nev
     mailer.setSink({}); const j = parse(await post(form()));
     let r = await w.call('GET', '/referrals', YOSI); assert.equal(r.status, 200);
     assert.equal(r.body.enabled, true); assert.equal(r.body.mail.mode, 'sink'); assert.equal(r.body.mail.sink_messages, 1); assert.equal(r.body.counts.sunk, 1); assert.equal(r.body.max_attempts, 3);
-    const x = r.body.referrals[0]; assert.deepEqual([x.request_id, x.service_id, x.status, x.attempts, x.consent_version, x.mail_mode], [j.ref, 11, 'sunk', 1, 'transfer-2026-12-v1', 'sink']); assert.deepEqual(x.fields_sent, referral.FIELDS_SENT);
+    const x = r.body.referrals[0]; assert.deepEqual([x.request_id, x.service_id, x.status, x.attempts, x.consent_version, x.mail_mode], [j.ref, 11, 'sunk', 1, 'transfer-2026-12-v2', 'sink']); assert.deepEqual(x.fields_sent, referral.FIELDS_SENT);
     assert.ok(!JSON.stringify(r.body).includes(PROVIDER_EMAIL) && !JSON.stringify(r.body).includes(FAMILY.phone), 'no provider address and no family detail in the list');
     r = await w.call('GET', '/referrals/request/' + j.ref, YOSI); assert.equal(r.body.referrals.length, 1);
     r = await w.call('PUT', '/referrals/switch', YOSI, { body: { enabled: 'no' } }); assert.equal(r.status, 400);
@@ -315,7 +315,7 @@ test('RIGHT OF ACCESS: the applicant export lists the referrals (provider, servi
   await withEnv({}, async () => {
     mailer.setSink({}); const j = parse(await post(form())); const [a] = await w.owner('SELECT applicant_id AS id FROM treatment_requests WHERE id = $1', [j.ref]);
     const r = await w.call('GET', '/applicants/' + a.id + '/export', YOSI); assert.equal(r.status, 200); assert.equal(r.body.referrals.length, 1);
-    const x = r.body.referrals[0]; assert.deepEqual([x.request_id, x.status, x.consent_version], [j.ref, 'sunk', 'transfer-2026-12-v1']); assert.ok(x.consent_at && x.fields_sent.includes('finding_titles'));
+    const x = r.body.referrals[0]; assert.deepEqual([x.request_id, x.status, x.consent_version], [j.ref, 'sunk', 'transfer-2026-12-v2']); assert.ok(x.consent_at && x.fields_sent.includes('finding_titles'));
     assert.ok(!JSON.stringify(r.body.referrals).includes(PROVIDER_EMAIL), 'the provider address is not part of the export');
   });
   await w.pg.close();

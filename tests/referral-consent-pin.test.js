@@ -10,7 +10,7 @@ const referral = require('../netlify/functions/_kaspchem/referral');
 const WORDING = fs.readFileSync(path.join(__dirname, '..', 'kaspchem', 'assets', 'wizard.js'), 'utf8').replace(/\r\n/g, '\n');
 const a = WORDING.indexOf('/* CONSENT-TRANSFER-BEGIN'), b = WORDING.indexOf('/* CONSENT-TRANSFER-END */');
 const block = WORDING.slice(a, b + '/* CONSENT-TRANSFER-END */'.length);
-const PINNED = { version: 'transfer-2026-12-v1', sha256_16: '036d117d50965f53' };
+const PINNED = { version: 'transfer-2026-12-v2', sha256_16: 'baebb608d2da2d52' };   // v2 (3.12, the short form): a draft for the lawyer, like v1 before it; v1 is in git history (ee29959) and in legal file 15
 
 test('the transfer consent wording is exactly the pinned one, and its version label is the one the referrals record', () => {
   assert.ok(a > 0 && b > a, 'the wording block is in wizard.js');
@@ -19,8 +19,8 @@ test('the transfer consent wording is exactly the pinned one, and its version la
 });
 
 test('the wording says what the message carries, to whom, what is not carried, who sets the price, the right to correction and removal, and storage abroad; and the message carries only that', () => {
-  const must = ['באופן אוטומטי, בדוא״ל', 'נותן שירות עצמאי', 'שם, טלפון, דוא״ל', 'כותרות הממצאים בלבד', 'בנושא השירות הזה בלבד', 'לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי', 'המחיר הסופי נקבע מול נותן השירות ומשולם לו ישירות', 'תיקון או מחיקה', 'ונודיע על כך לנותן השירות', '/kaspchem/privacy',
-    'יישמר ויעובד גם מחוץ לישראל, באירופה ובארצות הברית'];
+  const must = ['אוטומטית, בדוא״ל', 'נותן שירות עצמאי', 'שם, טלפון, דוא״ל', 'כותרות הממצאים מהבדיקה בלבד', 'בנושא השירות הזה בלבד', 'לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי', 'המחיר המוסכם לשירות הזה', 'התשלום הוא ישירות לנותן השירות ולא דרך כספכם', 'תיקון או מחיקה', 'ונודיע על כך לנותן השירות', '/kaspchem/privacy',
+    'יישמר ויעובד גם מחוץ לישראל (אירופה וארצות הברית)'];
   for (const m of must) assert.ok(block.includes(m), 'the wording contains: ' + m);
   // what the wording promises is what the message builder passes on: name, phone, e-mail, service, price, finding titles, request number, consent version: nothing else
   assert.deepEqual(referral.FIELDS_SENT, ['name', 'phone', 'email', 'service', 'price', 'finding_titles', 'request_number', 'consent_version']);

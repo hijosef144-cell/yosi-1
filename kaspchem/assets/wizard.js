@@ -224,14 +224,17 @@
       html += '<div class="head"><div class="big" id="num">' + (reduce ? n : 0) + '</div><div class="bigcap">נושאים שכדאי לברר</div><div class="goldline" aria-hidden="true"></div>' +
         '<h1 id="rt">' + esc(n === 1 ? 'זיהינו נושא אחד שכדאי לבדוק' : m.found.replace('{n}', n)) + ' ב' + esc(topic.name) + '</h1>' +
         PRELIM + '</div>' +
-        '<ul class="finds">' + (res.cards || res.findings).map(function (f, i) {
+        '';
+      var cards = res.cards || res.findings;
+      var list = '<ul class="finds">' + cards.map(function (f, i) {
           var body = f.parts
             ? '<span>' + esc(f.intro || '') + '</span>' + f.parts.map(function (p) { return '<span class="fx part"><b>' + esc(p.section || p.title) + '</b> ' + esc(p.why) + (p.step ? ' ' + esc(p.step) : '') + '</span>'; }).join('') + findingExtras({ step: f.step, official: f.official, refer: f.refer })
             : '<span>' + esc(f.why) + '</span>' + findingExtras(f);
           return '<li class="find" style="animation-delay:' + (reduce ? 0 : 500 + i * 220) + 'ms"><i class="mk" aria-hidden="true"></i><div><b>' + esc(f.title) + '</b>' + body + '</div></li>';
-        }).join('') + '</ul>' +
-        (referralReady() ? pathsHtml() + '<div class="cta-row"><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>'
-          : '<div class="cta-row"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a></div>');
+        }).join('') + '</ul>';
+      var pathsPart = referralReady() ? pathsHtml() : '';
+      var ctaRow = referralReady() ? '<div class="cta-row"><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>' : '<div class="cta-row"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a></div>';
+      html += referralMode() ? summaryFirst(cards, list, pathsPart, ctaRow) : list + pathsPart + ctaRow;   // 3.12: with the automatic route the screen is short: what came up, the way on, and the long explanations folded below
     } else if (res.outcome === 'insufficient') {
       html += '<div class="head"><h1 id="rt">' + esc(m.insufficient) + '</h1><p class="sub">' + esc(m.insufficientBody) + '</p>' + PRELIM + '</div>' +
         '<div class="cta-row" style="margin-top:1.6rem"><button type="button" class="btn ghost" id="fix" style="color:#fff">לחזור ולתקן תשובות</button><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>';
@@ -264,25 +267,46 @@
   function pathsChooseHtml() {
     var opts = topicPrices().map(function (p) { return '<label class="svc"><input type="radio" name="svc" value="' + esc(p.id) + '"><span class="svc-t"><b>' + esc(p.label) + '</b><small>נותן השירות: ' + esc(p.provider) + '</small></span><span class="svc-p">' + (p.price != null ? esc(shekel(p.price)) : '') + '</span></label>'; }).join('');
     return '<section class="paths" aria-labelledby="paths-h"><h2 id="paths-h">איך ממשיכים מכאן?</h2><div class="paths-grid">' +
-      '<div class="path"><b>לפעול בעצמכם</b><p>בכל נושא שלמעלה מופיעים הצעד הבא וקישור לאתר הרשמי, כדי שתוכלו להתחיל כבר עכשיו.</p></div>' +
-      '<div class="path path-pro"><b>שירות מקצועי דרך כספכם</b><p>מעדיפים שבעל מקצוע עצמאי יטפל בזה? בחרו את השירות שמתאים לכם. נותן השירות הוא איש מקצוע עצמאי, והמחיר הסופי נקבע מולו ומשולם לו ישירות.</p>' +
+      '<div class="path"><b>לפעול בעצמכם</b><p>הצעד הבא והקישור לאתר הרשמי של כל נושא מופיעים בפירוט למטה.</p></div>' +
+      '<div class="path path-pro"><b>שירות מקצועי דרך כספכם</b><p>מעדיפים שבעל מקצוע עצמאי יטפל בזה? זו בחירה שלכם, והבדיקה אינה קובעת שאתם זקוקים לשירות מסוים. ' + payLine() + '</p>' +
       '<fieldset class="svc-list"><legend class="sr">בחירת שירות</legend>' + opts + '</fieldset>' +
       '<button type="button" class="btn" id="cta" aria-expanded="false" disabled>המשך לפרטים</button><p class="reassure">הבחירה אינה מחייבת. בשלב הבא תראו אילו פרטים יועברו ולמי, והם יישלחו רק אחרי שתאשרו.</p></div>' +
       '</div></section>';
   }
   /* CONSENT-TRANSFER-BEGIN (the wording is pinned by tests/referral-consent-pin.test.js: a change here needs a new version in referral.js and the lawyer's approval) */
-  function transferText(p) { return 'אני מבקש/ת ומאשר/ת שכספכם יעבירו באופן אוטומטי, בדוא״ל, אל <b>' + esc(p.provider) + '</b> (נותן שירות עצמאי) את הפרטים שלי: שם, טלפון, דוא״ל, השירות שבחרתי (<b>' + esc(p.label) + '</b>) והנושאים שעלו בבדיקה (כותרות הממצאים בלבד), כדי שייצור איתי קשר בנושא השירות הזה בלבד. לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי. המחיר הסופי נקבע מול נותן השירות ומשולם לו ישירות. אפשר לבקש תיקון או מחיקה בכל עת, ונודיע על כך לנותן השירות, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.'; }
-  var ABROAD = 'בשליחת הטופס אתם מסכימים לכך שהמידע יישמר ויעובד גם מחוץ לישראל, באירופה ובארצות הברית, כמפורט ב<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.';
+  function transferText(p) { return 'אני מאשר/ת שכספכם יעבירו אוטומטית, בדוא״ל, אל <b>' + esc(p.provider) + '</b> (נותן שירות עצמאי): שם, טלפון, דוא״ל, השירות שבחרתי (<b>' + esc(p.label) + '</b>) וכותרות הממצאים מהבדיקה בלבד. לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי. נותן השירות ייצור איתי קשר בנושא השירות הזה בלבד.'; }
+  function priceNote(p) { return p && p.price != null ? 'המחיר שמוצג, ' + shekel(p.price) + ', הוא המחיר המוסכם לשירות הזה. התשלום הוא ישירות לנותן השירות ולא דרך כספכם.' : 'המחיר ייקבע מול נותן השירות, והתשלום הוא ישירות אליו ולא דרך כספכם.'; }
+  function transferMore(p) { return '<li>' + priceNote(p) + '</li><li>אפשר לבקש תיקון או מחיקה בכל עת, ונודיע על כך לנותן השירות, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.</li>'; }
+  var ABROAD = 'בשליחה אתם מסכימים שהמידע יישמר ויעובד גם מחוץ לישראל (אירופה וארצות הברית), כמפורט ב<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.';
   /* CONSENT-TRANSFER-END */
-  function wireChooser(box) {   // the chooser's own wiring: choosing a service enables the next step and names the provider in the consent
-    var go = document.getElementById('cta'); if (!go || !referralMode()) return;
+  function payLine() { return topicPrices().every(function (p) { return p.price != null; }) ? 'המחיר שמוצג הוא המחיר המוסכם לשירות, והתשלום הוא ישירות אליו.' : 'המחיר נקבע מול נותן השירות, והתשלום הוא ישירות אליו.'; }
+  // 3.12 (owner's review of the screens): the result is SHORT with the automatic route: the titles of what came up, one honest sentence (general findings, not a diagnosis), the way on (act yourself or choose a service),
+  // and the long explanations and official links folded in one block below (open by default on a wide screen). Nothing is removed: every next step and every official link is one tap away.
+  function summaryFirst(cards, list, pathsPart, ctaRow) {
+    var wide = !!(window.matchMedia && window.matchMedia('(min-width: 700px)').matches);
+    return '<section class="summary" aria-labelledby="sum-h"><h2 id="sum-h">בקצרה: מה עלה בבדיקה</h2><ul class="sumlist">' + cards.map(function (f) { return '<li>' + esc(f.title) + '</li>'; }).join('') + '</ul>' +
+      '<p class="sum-note">אלה ממצאים כלליים מתוך התשובות שלכם. הם אינם אבחון, ואינם קובעים זכאות או צורך בשירות.</p>' +
+      '<div class="sum-actions"><button type="button" class="btn" data-go="paths">לאפשרויות להמשך</button><button type="button" class="btn link" data-go="details">לצעדים ולקישורים הרשמיים</button></div></section>' +
+      pathsPart + '<details class="fold" id="fold"' + (wide ? ' open' : '') + '><summary>הצעדים הבאים והקישורים הרשמיים לכל נושא</summary>' + list + '</details>' + ctaRow;
+  }
+  function wireChooser(box) {   // the chooser's own wiring: the two shortcuts of the summary; choosing a service enables the next step and names the provider in the consent
+    if (!referralMode()) return;
+    [].forEach.call(box.querySelectorAll('[data-go]'), function (b) {
+      b.addEventListener('click', function () {
+        var toDetails = b.getAttribute('data-go') === 'details', target;
+        if (toDetails) { target = document.getElementById('fold'); if (target) target.open = true; } else { target = document.getElementById('paths-h'); if (target) target.setAttribute('tabindex', '-1'); }
+        if (!target) return; target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+        var f = toDetails ? target.querySelector('summary') : target; if (f) f.focus({ preventScroll: true });
+      });
+    });
+    var go = document.getElementById('cta'); if (!go) return;
     [].forEach.call(box.querySelectorAll('input[name=svc]'), function (r) { r.addEventListener('change', function () { selected = topicPrices().filter(function (p) { return String(p.id) === r.value; })[0] || null; go.disabled = !selected; renderSelection(); }); });
   }
-  function transferBlock() { return '<label class="check"><input type="checkbox" id="c-transfer" aria-describedby="e-transfer"><span id="tr-text">' + (selected ? transferText(selected) : '') + '</span></label><p class="err" id="e-transfer"></p><p class="abroad">' + ABROAD + '</p>'; }
-  function selectionSummary() { return selected ? '<b>השירות שבחרתם:</b> ' + esc(selected.label) + (selected.price != null ? ' · <span class="nowrap">' + esc(shekel(selected.price)) + '</span>' : '') + '<br><span>נותן השירות: ' + esc(selected.provider) + '</span>' : ''; }
+  function transferBlock() { return '<label class="check"><input type="checkbox" id="c-transfer" aria-describedby="e-transfer"><span id="tr-text">' + (selected ? transferText(selected) : '') + '</span></label><details class="tr-more"><summary>מחיר, תשלום והזכויות שלי</summary><ul id="tr-more">' + (selected ? transferMore(selected) : '') + '</ul></details><p class="err" id="e-transfer"></p><p class="abroad">' + ABROAD + '</p>'; }
+  function selectionSummary() { return selected ? '<b>השירות שבחרתם:</b> ' + esc(selected.label) + '<br><span>' + (selected.price != null ? '<span class="nowrap">' + esc(shekel(selected.price)) + ' (מחיר מוסכם)</span> · ' : '') + 'נותן השירות: ' + esc(selected.provider) + '</span>' : ''; }
   function renderSelection() {   // a changed choice: the summary and the consent name the new provider, and the consent must be given again
-    var sum = document.getElementById('sel-sum'), tr = document.getElementById('tr-text'), ct = document.getElementById('c-transfer');
-    if (sum) sum.innerHTML = selectionSummary(); if (tr && selected) tr.innerHTML = transferText(selected); if (ct) { ct.checked = false; setErr('e-transfer', '', ct); }
+    var sum = document.getElementById('sel-sum'), tr = document.getElementById('tr-text'), mo = document.getElementById('tr-more'), ct = document.getElementById('c-transfer');
+    if (sum) sum.innerHTML = selectionSummary(); if (tr && selected) tr.innerHTML = transferText(selected); if (mo && selected) mo.innerHTML = transferMore(selected); if (ct) { ct.checked = false; setErr('e-transfer', '', ct); }
   }
   function pathsHtml() {
     if (referralMode()) return pathsChooseHtml();
@@ -440,10 +464,10 @@
   function doneText(res) {
     var rf = res && res.referral, num = res && res.ref ? '<p class="refno">מספר פנייה: <strong dir="ltr">' + esc(res.ref) + '</strong></p>' : '';
     if (!rf) return num + '<p>נחזור אליכם בנושא <strong>' + esc(topic.name) + '</strong>.</p>';
-    var line = (rf.status === 'sent' || rf.status === 'sunk')
-      ? '<p>פרטיכם והשירות שבחרתם (<strong>' + esc(rf.service) + '</strong>) נשלחו אל <strong>' + esc(rf.provider) + '</strong>, והוא יפנה אליכם.</p>'
-      : '<p>הפנייה שמורה אצלנו, אך ההעברה אל <strong>' + esc(rf.provider) + '</strong> טרם הושלמה. נטפל בכך בהקדם. פרטיכם לא הועברו לאף גורם אחר.</p>';
-    if (rf.mail_mode === 'sink') line += '<p class="testmode">מצב הדגמה: ההודעה נשמרה בתיבת בדיקות בלבד ולא נשלחה לנותן שירות אמיתי.</p>';
+    var pr = '<strong>' + esc(rf.provider) + '</strong>', line;
+    if (rf.mail_mode === 'sink') line = '<p class="testmode"><b>מצב הדגמה:</b> הפנייה נשמרה, וההודעה אל ' + pr + ' נשמרה בתיבת בדיקות בלבד. לא נשלח דבר לנותן שירות אמיתי.</p>';
+    else if (rf.status === 'sent') line = '<p>הפנייה נשמרה, והפרטים והשירות שבחרתם (<strong>' + esc(rf.service) + '</strong>) נמסרו לשירות הדואר בדרכם אל ' + pr + '. אין לנו אישור שההודעה הגיעה אליו או שנקראה. נותן השירות אמור ליצור איתכם קשר בטלפון או בדוא״ל שמסרתם.</p>';
+    else line = '<p>הפנייה נשמרה אצלנו, אך ההעברה אל ' + pr + ' טרם הושלמה, ופרטיכם לא הועברו לאף גורם אחר. אין צורך למלא את הטופס שוב. נטפל בהעברה.</p>';
     return num + line;
   }
   function countUp(el, n) {

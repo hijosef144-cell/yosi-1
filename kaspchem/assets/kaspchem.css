@@ -501,3 +501,23 @@ details.dp-low[open] > summary.dp-tier-h::after { content: '−'; }
 .refno { margin: .2rem 0 .6rem; font-size: 1.05rem; }
 .testmode { margin: .6rem 0 0; padding: .55rem .8rem; border-radius: 10px; background: #fff6dc; border: 1px solid var(--gold, #e3b04b); font-size: .92rem; }
 .nowrap { white-space: nowrap; }
+/* 3.12 UX round: the short result (summary first, explanations folded), the folded consent details */
+.summary { margin: 1.3rem 0 0; text-align: start; }
+.summary h2 { font-size: 1.25rem; margin: 0 0 .6rem; }
+.sumlist { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.sumlist li { position: relative; padding-inline-start: 1.5rem; line-height: 1.45; font-weight: 700; }
+.sumlist li::before { content: ''; position: absolute; inset-inline-start: .2rem; top: .45em; width: .7rem; height: .7rem; border-radius: 50%; border: 2px solid var(--gold-l); background: rgba(244,210,127,.35); }
+.sum-note { margin: .8rem 0 0; font-size: .95rem; line-height: 1.5; color: #cfe3e0; }
+.sum-actions { display: grid; gap: .5rem; justify-items: center; margin-top: 1rem; }
+.sum-actions .btn { width: 100%; max-width: 26rem; }
+details.fold { margin: 1.4rem 0 1rem; border-top: 1px solid rgba(255,255,255,.18); padding-top: .8rem; }
+details.fold > summary { cursor: pointer; font-weight: 700; min-height: 2.75rem; display: flex; align-items: center; color: var(--gold-l); }
+details.fold > summary:focus-visible { outline: 3px solid var(--gold-l); outline-offset: 3px; border-radius: 6px; }
+details.fold[open] > summary { margin-bottom: .2rem; }
+details.fold .finds { margin-top: .8rem; }
+.tr-more { margin: .15rem 0 .2rem; padding-inline-start: 2.1rem; font-size: .92rem; color: #3e5f63; }
+.tr-more { text-align: start; }
+.tr-more > summary { cursor: pointer; font-weight: 700; min-height: 2.5rem; display: flex; align-items: center; gap: .4rem; color: #1c5d63; }
+.tr-more > summary::after, details.fold > summary::after { content: '▾'; font-size: .85em; }
+.tr-more[open] > summary::after, details.fold[open] > summary::after { content: '▴'; }
+.tr-more ul { margin: .1rem 0 .4rem; padding-inline-start: 1.1rem; line-height: 1.55; }
