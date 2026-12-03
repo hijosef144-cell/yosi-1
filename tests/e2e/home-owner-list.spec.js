@@ -75,7 +75,8 @@ test('the two floating buttons: accessibility is a small round button at the low
   const vw = await page.evaluate(() => document.documentElement.clientWidth), vh = page.viewportSize().height;
   const a = await page.locator('#a11y-btn').boundingBox();
   expect(a.x).toBeLessThan(24); expect(a.y + a.height).toBeGreaterThan(vh - 24);
-  expect(a.width).toBeGreaterThanOrEqual(40); expect(a.width).toBeLessThanOrEqual(46); expect(Math.round(a.width)).toBe(Math.round(a.height));
+  expect(a.width).toBeGreaterThanOrEqual(34); expect(a.width).toBeLessThanOrEqual(46); expect(Math.round(a.width)).toBe(Math.round(a.height));
+  if (vw < 1260) expect(a.x + a.width).toBeLessThanOrEqual(40);   // on the very edge: clear of the text inside the cards (which starts at about 32px)
   expect(await page.locator('#a11y-btn').evaluate((e) => getComputedStyle(e).borderRadius)).toBe('50%');
   await expect(page.locator('.foot #a11y-btn')).toHaveCount(0);
   await page.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; window.scrollTo(0, document.documentElement.scrollHeight); });

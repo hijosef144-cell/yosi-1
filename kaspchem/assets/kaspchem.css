@@ -647,7 +647,8 @@ html { scroll-padding-top: 5rem; }                      /* an anchor or a focuse
 .a11y-panel label { display: inline-flex; align-items: center; gap: .55rem; min-height: 40px; cursor: pointer; }
 .a11y-panel input { width: 1.2rem; height: 1.2rem; accent-color: var(--gold); }
 .a11y-reset { font: inherit; font-size: .88rem; min-height: 40px; margin-top: .3rem; padding: 0 .8rem; color: var(--ink); background: var(--gold); border: 0; border-radius: var(--r-sm); cursor: pointer; }
-@media (max-width: 480px) { .a11y-btn, .to-top { width: 2.5rem; height: 2.5rem; bottom: .6rem; } .a11y-btn { left: .45rem; } .to-top { right: .45rem; } .a11y-panel { left: .45rem; bottom: 3.6rem; } }
+/* where the content reaches the sides of the screen (below the width at which the page has margins of its own) both buttons are smaller and sit on the very edge, clear of the text */
+@media (max-width: 1259px) { .a11y-btn, .to-top { width: 2.25rem; height: 2.25rem; bottom: .5rem; } .a11y-btn { left: .125rem; } .a11y-btn svg { width: 1.3rem; height: 1.3rem; } .to-top { right: .125rem; } .a11y-panel { left: .45rem; bottom: 3.1rem; } }
 html.a11y-large { font-size: 118.75%; }
 .a11y-links a { text-decoration: underline !important; }
 .a11y-still, .a11y-still * { scroll-behavior: auto !important; }
