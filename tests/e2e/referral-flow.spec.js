@@ -161,7 +161,8 @@ test('the form: two separate consents, the transfer consent short and complete, 
 
 for (const [status, must, mustNot] of [
   ['sent', ['נמסרו לשירות הדואר', 'אין לנו אישור שההודעה הגיעה אליו או שנקראה', 'אמור ליצור איתכם קשר', 'מספר פנייה'], ['נשלחו אל', 'והוא יפנה', 'מצב הדגמה']],
-  ['failed', ['ההעברה אל', 'טרם הושלמה', 'לא הועברו לאף גורם אחר', 'אין צורך למלא את הטופס שוב'], ['נשלחו אל', 'נמסרו לשירות הדואר']]
+  ['failed', ['הפנייה נשמרה אצלנו', 'לא קיבלנו אישור שההודעה אל', 'אין צורך למלא את הטופס שוב'], ['נשלחו אל', 'נמסרו לשירות הדואר', 'לא הועברו']],
+  ['unconfirmed', ['הפנייה נשמרה אצלנו', 'לא קיבלנו אישור שההודעה אל', 'נבדוק ונטפל בהעברה'], ['נשלחו אל', 'נמסרו לשירות הדואר', 'לא הועברו']]
 ]) {
   test('the message after sending says what is true when the state is "' + status + '" (handed to the mail service is not delivered; a failure is not hidden)', async ({ page }) => {
     await page.route('**/api/kaspchem/lead', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ref: 7, referral: { status, provider: 'נותן שירות לדוגמה', service: 'תיאום מס', mail_mode: status === 'sent' ? 'live' : null } }) }));   // the answer only: no request reaches the server, no message anywhere

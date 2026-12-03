@@ -1,7 +1,8 @@
 'use strict';
 // The administration of the automatic referral to providers (owner decision of 3.12.2026): follow-up and supervision only. Nothing here sends on its own and nothing is approved here:
 // the family's request has already been sent (or held, or has failed) by the time it appears. What an administrator can do is look, STOP the sending at once, switch it on again,
-// and retry a referral that failed or was held (each retry is one attempt, at most 3 in all, one at a time, and a referral that was sent is never sent again).
+// and retry a referral that failed or was held (each retry is one attempt, at most 3 in all, one at a time, and a referral that was sent is never sent again). Where the earlier message may have arrived,
+// the retry needs confirm_resend: the administrator's statement that it is not in the sent mail.
 const { HttpError, logError } = require('./http');
 const referral = require('./referral');
 const mailer = require('./provider-mailer');
@@ -36,9 +37,9 @@ function register(on, deps) {
       logError('referral-self-test', e); throw new HttpError(502, 'mail_failed', 'השליחה נכשלה. פרטים ביומן השרת.');
     }
   });
-  // One more attempt for a referral that failed or was held (or, knowingly, one that crashed while sending: allow_stale).
+  // One more attempt for a referral that failed or was held (or, knowingly, one that crashed while sending: allow_stale; or one that may have arrived: confirm_resend).
   on('POST', '/referrals/(\\d+)/(\\d+)/retry', async (c, rid, sid) => {
-    const out = await referral.retry(idOf(rid), idOf(sid), c.me.email, c.event, { allowStale: c.body.allow_stale === true });
+    const out = await referral.retry(idOf(rid), idOf(sid), c.me.email, c.event, { allowStale: c.body.allow_stale === true, confirmResend: c.body.confirm_resend === true });
     return { referral: out };
   });
 }

@@ -496,7 +496,7 @@
     var pr = '<strong>' + esc(rf.provider) + '</strong>', line;
     if (rf.mail_mode === 'sink') line = '<p class="testmode"><b>מצב הדגמה:</b> הפנייה נשמרה, וההודעה אל ' + pr + ' נשמרה בתיבת בדיקות בלבד. לא נשלח דבר לנותן שירות אמיתי.</p>';
     else if (rf.status === 'sent') line = '<p>הפנייה נשמרה, והפרטים והשירות שבחרתם (<strong>' + esc(rf.service) + '</strong>) נמסרו לשירות הדואר בדרכם אל ' + pr + '. אין לנו אישור שההודעה הגיעה אליו או שנקראה. נותן השירות אמור ליצור איתכם קשר בטלפון או בדוא״ל שמסרתם.</p>';
-    else line = '<p>הפנייה נשמרה אצלנו, אך ההעברה אל ' + pr + ' טרם הושלמה, ופרטיכם לא הועברו לאף גורם אחר. אין צורך למלא את הטופס שוב. נטפל בהעברה.</p>';
+    else line = '<p>הפנייה נשמרה אצלנו. לא קיבלנו אישור שההודעה אל ' + pr + ' נמסרה. נבדוק ונטפל בהעברה. אין צורך למלא את הטופס שוב.</p>';   // never a promise that nothing was passed on: a mail service can take a message and lose the answer
     return num + line;
   }
   function countUp(el, n) {

@@ -207,17 +207,18 @@ test('FAILURES: a refusing SMTP ends as "failed" (two tries at submit time), the
   await w.pg.close();
 });
 
-test('A HANGING SMTP never holds the family: the timeout turns it into "failed" quickly; and a crashed attempt ("sending" for minutes) is retried only on purpose', async () => {
+test('A HANGING SMTP never holds the family: the timeout answers quickly as "unconfirmed", with no automatic second send; and a crashed attempt ("sending" for minutes) is sent again only on purpose and after the confirmation', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
   await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_PROVIDER_MAIL_TIMEOUT_MS: '40', KASPCHEM_HASH_SALT: 'a-real-salt-for-tests' }, async () => {
-    mailer.setLiveTransportFactory(() => ({ sendMail: () => new Promise(() => {}) }));
+    let hung = 0; mailer.setLiveTransportFactory(() => ({ sendMail: () => { hung++; return new Promise(() => {}); } }));
     const t0 = Date.now(); const j = parse(await post(form(), 'kaspchem.com')); assert.ok(Date.now() - t0 < 3000, 'answered in time');
-    assert.equal(j.referral.status, 'failed'); assert.match((await ledger(w))[0].v.last_error, /ETIMEDOUT/);
+    assert.equal(j.referral.status, 'unconfirmed'); assert.match((await ledger(w))[0].v.last_error, /ETIMEDOUT/); assert.equal(hung, 1, 'a message that may be on its way is not sent again by itself');
     // simulate a function that died mid-send: "sending", attempt 1, started 20 minutes ago
     await w.owner("UPDATE settings SET value = jsonb_set(jsonb_set(value, '{status}', '\"sending\"'), '{last_attempt_at}', to_jsonb((now() - interval '20 minutes')::text)) || '{\"attempts\":1}'::jsonb WHERE key LIKE 'private.referral.%'");
     let sent = 0; mailer.setLiveTransportFactory(() => ({ sendMail: async () => { sent++; return { messageId: '<m>' }; } }));
     const v1 = await referral.retry(j.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }); assert.equal(v1.status, 'sending', 'without the explicit flag a stale "sending" is not touched'); assert.equal(sent, 0);
-    const v2 = await referral.retry(j.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }, { allowStale: true }); assert.equal(v2.status, 'sent'); assert.equal(sent, 1);
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }, { allowStale: true }), (e) => e.status === 409 && e.code === 'confirm_required'); assert.equal(sent, 0, 'a crashed attempt may have sent: not without the confirmation');
+    const v2 = await referral.retry(j.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }, { allowStale: true, confirmResend: true }); assert.equal(v2.status, 'sent'); assert.equal(sent, 1);
   });
   await w.pg.close();
 });
@@ -225,7 +226,7 @@ test('A HANGING SMTP never holds the family: the timeout turns it into "failed" 
 test('RACE: two administrators press retry together on a failed referral: exactly one message goes out', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
   await withEnv({ KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.test', GMAIL_APP_PASSWORD: 'x', KASPCHEM_HASH_SALT: 'a-real-salt-for-tests' }, async () => {
-    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw new Error('down'); } })); const j = parse(await post(form(), 'kaspchem.com'));
+    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('down'), { code: 'ECONNREFUSED' }); } })); const j = parse(await post(form(), 'kaspchem.com'));
     let sent = 0; mailer.setLiveTransportFactory(() => ({ sendMail: async () => { await new Promise((r) => setTimeout(r, 60)); sent++; return { messageId: '<m>' }; } }));
     const ev = { headers: { host: 'kaspchem.com' } };
     const out = await Promise.allSettled([referral.retry(j.ref, 11, 'a@example.test', ev), referral.retry(j.ref, 11, 'b@example.test', ev), referral.retry(j.ref, 11, 'c@example.test', ev)]);
@@ -326,7 +327,7 @@ const LIVE = { KASPCHEM_PROVIDER_MAIL_MODE: 'live', GMAIL_USER: 'sender@example.
 const EV = { headers: { host: 'kaspchem.com' } };
 const NEW_ADDRESS = 'new-address@example.test';
 // a referral whose two automatic attempts failed (the SMTP was down), on the production host and database with every live condition met
-async function failedReferral() { mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw new Error('down'); } })); const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'failed'); return j; }
+async function failedReferral() { mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('down'), { code: 'ECONNREFUSED' }); } })); const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'failed'); return j; }
 function counting() { const sent = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { sent.push(m); return { messageId: '<m>' }; } })); return sent; }
 const refused = (reason) => (e) => e.status === 409 && e.code === 'offer_changed' && e.userMessage.startsWith('ההפניה לא נשלחה');
 async function ledgerRow(w) { return (await ledger(w))[0].v; }
@@ -412,8 +413,9 @@ test('RETRY SAFETY: while the stop is on nothing is retried (409 stopped, the re
     // a stale one that the administrator knowingly reclaims is checked like any other: here the engagement was paused meanwhile, so it is refused
     await w.owner("UPDATE settings SET value = jsonb_set(value, '{last_attempt_at}', to_jsonb((now() - interval '20 minutes')::text)) WHERE key LIKE 'private.referral.%'");
     await w.owner("UPDATE provider_services SET activation = 'paused' WHERE professional_id = 21 AND service_id = 11");
-    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { allowStale: true }), refused('offer_unavailable')); assert.equal(sent.length, 0);
-    assert.equal((await ledgerRow(w)).status, 'held');
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { allowStale: true }), (e) => e.code === 'confirm_required', 'a crashed attempt may have sent'); assert.equal(sent.length, 0);
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { allowStale: true, confirmResend: true }), refused('offer_unavailable')); assert.equal(sent.length, 0);
+    assert.deepEqual([(await ledgerRow(w)).status, (await ledgerRow(w)).maybe_delivered], ['held', true]);
   });
   await w.pg.close();
 });
@@ -430,4 +432,73 @@ test('RETRY SAFETY: the stop pressed in the instant between the claim and the se
     const row = await ledgerRow(w); assert.deepEqual([row.status, row.attempts, row.last_error], ['held', 2, 'mail_blocked:stop_switch_closed'], 'the attempt was given back');
   });
   await w.pg.close();
+});
+
+// ---- MAIL OUTCOME (owner, 3.12): the mail service may take a message and the answer be lost. Such a message is never called failed, never re-sent by itself, and the family is promised nothing about it. --------
+test('MAIL OUTCOME: only failures where SMTP guarantees that nothing was taken count as not sent; everything else is unknown', () => {
+  for (const e of [{ code: 'EAUTH' }, { code: 'EDNS' }, { code: 'EENVELOPE', responseCode: 550 }, { code: 'EMESSAGE', responseCode: 554 }, { code: 'ECONNECTION', responseCode: 421 }, { code: 'ECONNREFUSED' }, { code: 'ENOTFOUND' }, { code: 'ESOCKET', syscall: 'connect' }, { code: 'ESOCKET', syscall: 'getaddrinfo' }]) assert.equal(mailer.delivery(e), 'not_sent', JSON.stringify(e));
+  for (const e of [{ code: 'ETIMEDOUT' }, { code: 'ECONNECTION' }, { code: 'ECONNECTION', responseCode: 250 }, { code: 'ESOCKET', syscall: 'read' }, { code: 'ECONNRESET' }, { code: 'EPROTOCOL' }, { code: 'ESTREAM' }, {}, null, new Error('anything')]) assert.equal(mailer.delivery(e), 'unknown', String(e && e.code));
+});
+
+test('MAIL OUTCOME: the service took the message and the answer was lost: one message only, "unconfirmed" and never "failed", the administrators are told where to look, and a second send needs their confirmation', async () => {
+  const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    const taken = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { taken.push(m); throw Object.assign(new Error('Connection closed unexpectedly'), { code: 'ECONNECTION' }); } }));
+    const j = parse(await post(form(), 'kaspchem.com'));
+    assert.equal(taken.length, 1, 'no automatic second send'); assert.equal(j.referral.status, 'unconfirmed');
+    let row = await ledgerRow(w); assert.deepEqual([row.status, row.maybe_delivered, row.attempts, row.last_error], ['unconfirmed', true, 1, 'mail_failed:ECONNECTION']);
+    assert.ok(w.alerts.some((a) => /ייתכן שפנייה נמסרה לספק/.test(a.subject) && a.text.includes(taken[0].subject)), 'the alert names the subject to look for');
+    assert.ok((await w.owner('SELECT body FROM request_notes WHERE request_id = $1', [j.ref])).some((n) => /ייתכן שנמסרה/.test(n.body)));
+    assert.equal((await referral.counts()).unconfirmed, 1);
+    const seen = (await referral.forRequest(j.ref))[0]; assert.deepEqual([seen.needs_confirm, seen.subject], [true, taken[0].subject]);
+    const sent = counting();
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), (e) => e.status === 409 && e.code === 'confirm_required' && e.userMessage.includes(taken[0].subject));
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { allowStale: true }), (e) => e.code === 'confirm_required');
+    assert.equal(sent.length, 0, 'nothing without the confirmation'); assert.equal((await ledgerRow(w)).attempts, 1);
+    const out = await referral.retry(j.ref, 11, 'yosi@example.test', EV, { confirmResend: true });
+    assert.deepEqual([out.status, out.attempts, out.needs_confirm, out.maybe_delivered], ['sent', 2, false, true]); assert.equal(sent.length, 1);
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { confirmResend: true }), (e) => e.code === 'already_sent'); assert.equal(sent.length, 1);
+  });
+  await w.pg.close();
+});
+
+test('MAIL OUTCOME: the mark "it may have arrived" survives a hold, and two confirmed retries at once still send one message', async () => {
+  const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('Timeout'), { code: 'ETIMEDOUT', command: 'CONN' }); } }));
+    const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'unconfirmed');
+    await referral.setSwitch(false, 'yosi@example.test');
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { confirmResend: true }), (e) => e.code === 'stopped');
+    await referral.setSwitch(true, 'yosi@example.test');
+    await w.owner("UPDATE pricing SET public = false WHERE id = 7"); const sent = counting();
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV, { confirmResend: true }), refused('offer_unavailable'));
+    let row = await ledgerRow(w); assert.deepEqual([row.status, row.maybe_delivered], ['held', true]);
+    await w.owner("UPDATE pricing SET public = true WHERE id = 7");
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), (e) => e.code === 'confirm_required', 'held, and still not without the confirmation');
+    mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { await new Promise((r) => setTimeout(r, 60)); sent.push(m); return { messageId: '<m>' }; } }));
+    await Promise.allSettled([referral.retry(j.ref, 11, 'a@example.test', EV, { confirmResend: true }), referral.retry(j.ref, 11, 'b@example.test', EV, { confirmResend: true })]);
+    assert.equal(sent.length, 1, 'one message'); assert.equal((await ledgerRow(w)).status, 'sent');
+  });
+  await w.pg.close();
+});
+
+test('MAIL OUTCOME: the message was taken but the record could not be saved: not "failed", not sent again, the family is told it was handed over, the administrators are told not to resend', async () => {
+  const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
+  await withEnv(LIVE, async () => {
+    await w.owner("CREATE FUNCTION zz_no_sent() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'simulated outage while recording'; END $f$");
+    await w.owner("CREATE TRIGGER zz_no_sent BEFORE UPDATE ON settings FOR EACH ROW WHEN (NEW.key LIKE 'private.referral.%' AND NEW.value->>'status' = 'sent') EXECUTE FUNCTION zz_no_sent()");
+    const sent = counting(); const j = parse(await post(form(), 'kaspchem.com'));
+    assert.equal(sent.length, 1); assert.equal(j.referral.status, 'sent');
+    const row = await ledgerRow(w); assert.deepEqual([row.status, row.maybe_delivered, row.last_error, row.attempts], ['unconfirmed', true, 'record_failed_after_send', 1]);
+    assert.ok(w.alerts.some((a) => /נשלחה לספק אך לא נרשמה/.test(a.subject) && /אין לשלוח שוב/.test(a.text)));
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), (e) => e.code === 'confirm_required'); assert.equal(sent.length, 1);
+  });
+  await w.pg.close();
+});
+
+test('MAIL OUTCOME: what the family and the administration are shown: no promise that nothing was passed on, and a confirmation before a second send', () => {
+  const read = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8');
+  const wizard = read('kaspchem/assets/wizard.js'), admin = read('admin/kaspchem/admin.js'), routes = read('netlify/functions/_kaspchem/admin-referral-routes.js');
+  assert.ok(!wizard.includes('לא הועברו לאף גורם')); assert.ok(wizard.includes('לא קיבלנו אישור שההודעה אל '));
+  assert.ok(admin.includes('לא אושרה: ייתכן שנמסרה')); assert.ok(admin.includes('data-confirm')); assert.ok(admin.includes('confirm_resend')); assert.ok(routes.includes('confirmResend: c.body.confirm_resend === true'));
 });

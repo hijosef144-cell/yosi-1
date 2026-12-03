@@ -136,7 +136,7 @@ test('F2 THE WINDOW: after 24 hours the same person may ask again (a new request
 test('F2: a repeat learns nothing about the first referral (a failed one stays failed, no further attempt, the ledger row untouched)', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
   await withEnv(LIVE, async () => {
-    let calls = 0; mailer.setLiveTransportFactory(() => ({ sendMail: async () => { calls++; throw new Error('down'); } }));
+    let calls = 0; mailer.setLiveTransportFactory(() => ({ sendMail: async () => { calls++; throw Object.assign(new Error('down'), { code: 'ECONNREFUSED' }); } }));
     const j1 = parse(await post(form(), 'kaspchem.com')); assert.equal(j1.referral.status, 'failed'); assert.equal(calls, 2);
     const row = (await ledger(w))[0].v;
     assert.deepEqual(parse(await post(form(), 'kaspchem.com')), REPEAT); assert.equal(calls, 2, 'no attempt was made for the repeat');
@@ -289,7 +289,7 @@ test('SALT missing in front of the production database: a chosen service is refu
 test('SALT lost or rotated after a request: a retry is held (salt_missing / salt_changed), nothing is sent, no attempt is used; one repeat can pass after a rotation, because the earlier claim was made under the old salt', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
   await withEnv(LIVE, async () => {
-    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw new Error('down'); } })); const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'failed');
+    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('down'), { code: 'ECONNREFUSED' }); } })); const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'failed');
     const sent = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { sent.push(m); return { messageId: '<m>' }; } }));
     delete process.env.KASPCHEM_HASH_SALT;
     await assert.rejects(() => referral.retry(j.ref, 11, YOSI, EV), (e) => e.status === 409 && e.code === 'salt_missing');
@@ -367,7 +367,7 @@ test('F3 on a FAILED referral (live path, a fake SMTP): the second person\'s req
   await withEnv(LIVE, async () => {
     const sent = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { sent.push(m); return { messageId: '<m>' }; } }));
     const first = parse(await post(form(), 'kaspchem.com')); assert.equal(first.referral.status, 'sent'); assert.equal(sent.length, 1); assert.equal(sent[0].replyTo, FAMILY.email);
-    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw new Error('down'); } }));
+    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('down'), { code: 'ECONNREFUSED' }); } }));
     const second = parse(await post(form(Object.assign({ pricingId: 17 }, SAME_PHONE_OTHER_PERSON)), 'kaspchem.com')); assert.equal(second.referral.status, 'failed');
     const sent2 = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { sent2.push(m); return { messageId: '<m2>' }; } }));
     await assert.rejects(() => referral.retry(second.ref, 15, YOSI, EV), (e) => e.status === 409 && e.code === 'contact_changed');
@@ -414,7 +414,7 @@ test('F3: a ledger row WITHOUT a fingerprint (written before this check) cannot 
 test('F3: the guard changes nothing else about retry: a changed price is still refused as offer_changed, a stopped switch still answers stopped, and an attempt in progress is still left alone', async () => {
   const w = await world({ guard003: true }); await offered(w, { dbEnv: 'production' });
   await withEnv(LIVE, async () => {
-    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw new Error('down'); } })); const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'failed');
+    mailer.setLiveTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('down'), { code: 'ECONNREFUSED' }); } })); const j = parse(await post(form(), 'kaspchem.com')); assert.equal(j.referral.status, 'failed');
     const sent = []; mailer.setLiveTransportFactory(() => ({ sendMail: async (m) => { sent.push(m); return { messageId: '<m>' }; } }));
     await w.setSetting('private.referral_email_enabled', false); await assert.rejects(() => referral.retry(j.ref, 11, YOSI, EV), (e) => e.code === 'stopped'); await w.setSetting('private.referral_email_enabled', true);
     await w.owner("UPDATE settings SET value = jsonb_set(jsonb_set(value, '{status}', '\"sending\"'), '{last_attempt_at}', to_jsonb(now()::text)) WHERE key LIKE 'private.referral.%'");
