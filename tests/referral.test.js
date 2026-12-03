@@ -181,8 +181,8 @@ test('DUPLICATES: the same request and service is created once and sent once, ev
     const results = await Promise.all([referral.refer(args), referral.refer(args), referral.refer(args)]);
     assert.ok(results.every((x) => x.status === 'sunk'), 'every caller sees the one that exists'); assert.equal(mailer.sinkMessages().length, 1, 'still one message');
     assert.equal((await ledger(w)).length, 1);
-    // a second request of the same family is a new request with its own referral and message
-    const j2 = parse(await post(form())); assert.notEqual(j2.ref, j.ref); assert.equal(mailer.sinkMessages().length, 2); assert.equal((await ledger(w)).length, 2);
+    // a second request of ANOTHER family is a new request with its own referral and message (the same family asking for the same service again gets the existing request: tests/referral-hardening.test.js)
+    const j2 = parse(await post(form({ name: 'אבי כהן', phone: '0527654321', email: 'avi.cohen@example.test' }))); assert.notEqual(j2.ref, j.ref); assert.equal(mailer.sinkMessages().length, 2); assert.equal((await ledger(w)).length, 2);
   });
   await w.pg.close();
 });
@@ -200,7 +200,7 @@ test('FAILURES: a refusing SMTP ends as "failed" (two tries at submit time), the
     assert.deepEqual([view.status, view.attempts, view.mail_mode], ['sent', 3, 'live']); assert.equal(calls, 3);
     assert.deepEqual((await w.audits("action LIKE 'referral.%'")).map((a) => a.action), ['referral.created', 'referral.failed', 'referral.failed', 'referral.retry', 'referral.sent']);
     // a request that keeps failing stops at 3 attempts
-    mode = 'fail'; calls = 0; const j2 = parse(await post(form(), 'kaspchem.com')); assert.equal(calls, 2);
+    mode = 'fail'; calls = 0; const j2 = parse(await post(form({ name: 'אבי כהן', phone: '0527654321', email: 'avi.cohen@example.test' }), 'kaspchem.com')); assert.equal(calls, 2);   // another family: the same family asking for the same service again would get the existing request
     await referral.retry(j2.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }); assert.equal(calls, 3);
     await assert.rejects(() => referral.retry(j2.ref, 11, 'yosi@example.test', { headers: { host: 'kaspchem.com' } }), (e) => e.status === 409 && e.code === 'attempts_exhausted'); assert.equal(calls, 3, 'the cap is final');
   });
