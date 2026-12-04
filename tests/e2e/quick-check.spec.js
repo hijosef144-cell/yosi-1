@@ -57,19 +57,19 @@ const result = (page) => page.locator('#result h1').waitFor({ timeout: 8000 });
 const NONE_PATH = { work: L.employee, home: L.owned, hb: L.hbYes, events: [L.none], lost: [L.none], cover: L.coverRecent, bank: L.recent, bills: L.recent, tax: L.yes, pay: L.yes };
 const BIG_PATH = { work: L.employee, home: L.mortgageOld, hb: L.hbNo, events: [L.birth, L.job], lost: [L.jobs, L.oldacc], cover: L.coverOld, bank: L.old, bills: L.never, tax: L.no, pay: L.no };
 
-test('home page: the featured quick tile is above the topic tiles; the ring of light stays on the topic tiles', async ({ page }) => {
+test('home page: the featured quick tile is above the topic tiles and is not one of them', async ({ page }) => {
   await page.goto('/kaspchem');
   const tile = page.locator('a.qk-tile');
   await expect(tile).toBeVisible();
   await expect(tile).toHaveAttribute('href', '/kaspchem/check/quick');
   await expect(tile).toContainText('אני לא יודע מה מגיע לי — תבדקו אותי');
   await expect(tile).toContainText('עד עשר שאלות קצרות');
-  await expect(page.locator('.tile')).toHaveCount(4);                                   // the four areas of the home page
+  await expect(page.locator('.tile')).toHaveCount(5);                                   // the five areas of the home page
   await expect(page.locator('#tiles .qk-tile')).toHaveCount(0);                          // the quick tile is not one of the cubes
-  await expect(page.locator('#tiles > li')).toHaveCount(4);
-  for (let i = 0; i < 3; i++) { await expect(page.locator('.tile.lit')).toHaveCount(1); await expect(page.locator('.qk-tile.lit, .qk-tile.tile')).toHaveCount(0); await page.waitForTimeout(1400); }
+  await expect(page.locator('#tiles > li')).toHaveCount(5);
+  await expect(page.locator('.qk-tile.tile')).toHaveCount(0);
   // one snapshot of the three boxes (measured in the same frame, so a moving page cannot skew the comparison)
-  const { t, grid, first } = await page.evaluate(() => { const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }; return { t: r(document.querySelector('a.qk-tile')), grid: r(document.querySelector('#tiles')), first: r(document.querySelector('.tile')) }; });
+  const { t, grid, first } = await page.evaluate(() => { const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }; return { t: r(document.querySelector('a.qk-tile')), grid: r(document.querySelector('#tiles')), first: r(document.querySelector('#tiles > li')) }; });
   expect(t.y + t.height).toBeLessThanOrEqual(first.y);                                   // above the grid, no overlap
   expect(t.height).toBeGreaterThanOrEqual(44);
   expect(Math.abs(t.x - grid.x)).toBeLessThanOrEqual(2); expect(Math.abs(t.width - grid.width)).toBeLessThanOrEqual(2); // full width of the grid at every viewport
@@ -361,7 +361,7 @@ test('reduced motion: the whole flow works without waiting for animations and no
   const page = await ctx.newPage();
   await page.goto(baseURL + '/kaspchem');
   await page.waitForTimeout(1500);
-  await expect(page.locator('.tile.lit')).toHaveCount(0);
+  await expect(page.locator('#tiles')).not.toHaveClass(/reveal/);
   await expect(page.locator('a.qk-tile')).toBeVisible();
   await page.goto(baseURL + '/kaspchem/check/quick'); await page.locator('.opt').first().waitFor();
   await answer(page, BIG_PATH);

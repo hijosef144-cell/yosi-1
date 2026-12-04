@@ -27,34 +27,20 @@ const noHelpOffer = async (page) => {
   expect((await other.boundingBox()).height).toBeGreaterThanOrEqual(44);
 };
 
-test('landing: four tiles, RTL, no horizontal scroll, light travels clockwise (in one row: right to left)', async ({ page }, ti) => {
+test('landing: five tiles, RTL, no horizontal scroll', async ({ page }, ti) => {
   await page.goto('/kaspchem');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.locator('.tile')).toHaveCount(4);
+  await expect(page.locator('.tile')).toHaveCount(5);
   await noHScroll(page);
-  // collect the sequence of lit tiles and verify angles advance clockwise
-  const seq = [];
-  for (let i = 0; i < 6; i++) {
-    seq.push(await page.evaluate(() => { const l = document.querySelector('.tile.lit'); const r = l.getBoundingClientRect(); const all = [...document.querySelectorAll('.tile')].map((t) => t.getBoundingClientRect()); const cx = all.reduce((s, b) => s + b.left + b.width / 2, 0) / all.length, cy = all.reduce((s, b) => s + b.top + b.height / 2, 0) / all.length; return Math.atan2(r.top + r.height / 2 - cy, r.left + r.width / 2 - cx); }));
-    await page.waitForTimeout(1350);
-  }
-  if (page.viewportSize().width >= 900) {   // one row: no ring, the light moves from the right to the left and starts again
-    const lit = [];
-    for (let i = 0; i < 5; i++) { lit.push(await page.evaluate(() => [].indexOf.call(document.querySelectorAll('.tile'), document.querySelector('.tile.lit')))); await page.waitForTimeout(1300); }
-    for (let i = 1; i < lit.length; i++) expect(lit[i]).toBe((lit[i - 1] + 1) % 4);
-  } else for (let i = 1; i < seq.length; i++) {
-    let d = seq[i] - seq[i - 1]; if (d < -Math.PI) d += 2 * Math.PI;
-    expect(d, 'clockwise step').toBeGreaterThan(0);
-  }
   await shot(page, ti, 'landing');
 });
 
 test('landing: reduced motion keeps tiles static', async ({ browser, baseURL }, ti) => {
   const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: ti.project.use.viewport });
   const page = await ctx.newPage(); await page.goto(baseURL + '/kaspchem');
-  await expect(page.locator('.tile')).toHaveCount(4);
-  await page.waitForTimeout(1600);
-  await expect(page.locator('.tile.lit')).toHaveCount(0);
+  await expect(page.locator('.tile')).toHaveCount(5);
+  await expect(page.locator('#tiles')).not.toHaveClass(/reveal/);
+  await expect(page.locator('#tiles > li').last()).toHaveCSS('opacity', '1');
   await ctx.close();
 });
 

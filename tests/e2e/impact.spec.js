@@ -151,7 +151,7 @@ test('counter: a failing endpoint leaves the page exactly as before', async ({ p
   await page.goto('/kaspchem'); await page.waitForTimeout(900);
   await expect(page.locator('#impact')).toBeHidden();
   await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
-  await expect(page.locator('.tile')).toHaveCount(4);
+  await expect(page.locator('.tile')).toHaveCount(5);
 });
 
 // ---------------- dashboard tab ----------------

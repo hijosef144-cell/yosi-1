@@ -118,7 +118,7 @@ test.describe('deep check on the published ten', () => {
     await expect(tile).toContainText('בדיקה מקיפה ומעמיקה יותר, עם שאלות המשך לפי התשובות שלכם');
     expect(await tile.innerText()).not.toMatch(/דקות/);   // no time is promised anywhere
     await expect(page.locator('a.qk-tile')).toHaveCount(1); await expect(page.locator('a.qk-tile')).toBeVisible(); // the quick tile is exactly as before
-    await expect(page.locator('.tile')).toHaveCount(4);
+    await expect(page.locator('.tile')).toHaveCount(5);
     const r = await page.evaluate(() => { const b = (s) => { const x = document.querySelector(s).getBoundingClientRect(); return { x: x.x, y: x.y, w: x.width, h: x.height, r: x.right, b: x.bottom }; }; return { q: b('a.qk-tile'), d: b('#dp-tile'), g: b('#tiles'), vw: document.documentElement.clientWidth }; });
     if (r.vw >= 900) { expect(Math.abs(r.q.y - r.d.y)).toBeLessThanOrEqual(2); expect(r.q.w).toBeLessThan(r.vw * 0.6); expect(Math.abs(r.q.h - r.d.h)).toBeLessThanOrEqual(2); } // side by side, same height
     else { expect(r.d.y).toBeGreaterThan(r.q.b - 2); expect(Math.abs(r.q.x - r.d.x)).toBeLessThanOrEqual(2); expect(Math.abs(r.q.w - r.d.w)).toBeLessThanOrEqual(2); } // stacked, same width
