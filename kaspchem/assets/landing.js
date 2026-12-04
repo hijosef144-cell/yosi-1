@@ -2,47 +2,46 @@
   'use strict';
   var list = document.getElementById('tiles');
 
-  // Clockwise ring of light. Order is derived from the tiles' real on-screen positions (angle around the grid centre),
-  // so it stays clockwise whatever the number of columns, and in RTL. Where all the tiles stand in one row there is no ring: the light moves in reading order.
-  var timer = null, lastCols = 0;
-  function ringOrder(tiles) {
-    var boxes = tiles.map(function (el) { var r = el.getBoundingClientRect(); return { el: el, x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-    if (boxes.every(function (b) { return Math.abs(b.y - boxes[0].y) < 4; })) return boxes.sort(function (p, q) { return q.x - p.x; }).map(function (b) { return b.el; });
-    var cx = boxes.reduce(function (s, b) { return s + b.x; }, 0) / boxes.length;
-    var cy = boxes.reduce(function (s, b) { return s + b.y; }, 0) / boxes.length;
-    boxes.forEach(function (b) { b.a = Math.atan2(b.y - cy, b.x - cx); }); // screen y points down → increasing angle is clockwise
-    var start = -Math.PI * 0.75; // top-left
-    boxes.forEach(function (b) { b.k = (b.a - start + 2 * Math.PI) % (2 * Math.PI); });
-    return boxes.sort(function (p, q) { return p.k - q.k; }).map(function (b) { return b.el; });
+  // The area tiles (owner, 4.12): they arrive gently while the visitor scrolls, a soft light follows the mouse, and some of them open a short choice. Tiles are baked into the
+  // HTML (no layout shift, and each one is a plain link before this script and without it). Nothing here sends or stores anything.
+  var root = document.documentElement;
+  function calm() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('a11y-still'); }
+  function arrive() {
+    if (!list || calm() || !('IntersectionObserver' in window)) return;
+    var watch = new IntersectionObserver(function (entries) {
+      var n = 0; // those that come into view together come one after the other
+      entries.forEach(function (e) { if (!e.isIntersecting) return; e.target.style.setProperty('--d', (n++ * 90) + 'ms'); e.target.classList.add('in'); watch.unobserve(e.target); });
+    }, { threshold: 0.12 });
+    list.classList.add('reveal');
+    [].forEach.call(list.children, function (li) { watch.observe(li); });
   }
-
-  function startLight() {
-    var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var tiles = [].slice.call(list.querySelectorAll('.tile'));
-    if (reduce || !tiles.length) return;
-    var order = ringOrder(tiles), i = 0;
-    function tick() {
-      tiles.forEach(function (t) { t.classList.remove('lit'); });
-      if (document.documentElement.classList.contains('a11y-still')) return; // stopped by the visitor in the accessibility tools
-      order[i % order.length].classList.add('lit');
-      i++;
-    }
-    tick();
-    clearInterval(timer);
-    timer = setInterval(tick, 1300);
-    // Pause when the tab is hidden or the user is interacting with a tile.
-    document.addEventListener('visibilitychange', function () { if (document.hidden) clearInterval(timer); else { clearInterval(timer); timer = setInterval(tick, 1300); } });
-    list.addEventListener('pointerenter', function () { clearInterval(timer); tiles.forEach(function (t) { t.classList.remove('lit'); }); });
-    list.addEventListener('pointerleave', function () { clearInterval(timer); timer = setInterval(tick, 1300); });
-    window.addEventListener('resize', function () {
-      var cols = getComputedStyle(list).gridTemplateColumns.split(' ').length;
-      if (cols !== lastCols) { lastCols = cols; order = ringOrder(tiles); i = 0; }
+  function light() {
+    if (!list || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    list.addEventListener('pointermove', function (e) {
+      var tile = e.target.closest && e.target.closest('.tile');
+      if (!tile || calm()) return;
+      var r = tile.getBoundingClientRect();
+      tile.style.setProperty('--mx', Math.round(e.clientX - r.left) + 'px'); tile.style.setProperty('--my', Math.round(e.clientY - r.top) + 'px');
     });
-    lastCols = getComputedStyle(list).gridTemplateColumns.split(' ').length;
   }
+  function choices() {
+    [].forEach.call(document.querySelectorAll('[data-choose]'), function (link) {
+      var box = document.getElementById(link.getAttribute('data-choose'));
+      if (!box || typeof box.showModal !== 'function') return; // an old browser keeps the plain link
+      link.setAttribute('aria-haspopup', 'dialog');
+      link.addEventListener('click', function (e) {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // "open in a new tab" stays what it is
+        e.preventDefault(); box.showModal();
+      });
+      box.addEventListener('click', function (e) { if (e.target === box || e.target.closest('.ch-x, a.out')) box.close(); }); // outside the panel, the close button, or a page that opens beside this one
+      box.addEventListener('close', function () { link.focus({ preventScroll: true }); });
+      window.addEventListener('pagehide', function () { if (box.open) box.close(); }); // "back" does not return to an open panel
+    });
+  }
+  document.addEventListener('touchstart', function () {}, { passive: true }); // lets a phone show the pressed state of a tile
+  arrive(); light(); choices();
 
-  // Tiles are baked into the HTML (no layout shift, works before JS). Live config only supplies optional legal-entity details.
-  startLight();
+  // Live config only supplies what is open (requests, the deep check) and optional legal-entity details.
   fetch('/api/kaspchem/config').then(function (r) { return r.ok ? r.json() : null; })
     .then(function (c) {
       if (!c) return;
