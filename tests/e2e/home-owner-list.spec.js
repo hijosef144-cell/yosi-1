@@ -4,12 +4,14 @@ const { test, expect } = require('@playwright/test');
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'horizontal overflow').toBeLessThanOrEqual(0);
 const openQuestions = async (page) => page.evaluate(() => [].forEach.call(document.querySelectorAll('.faq details'), (d) => { d.open = true; }));
 const fakeConfig = (page, settings, prices) => page.route('**/api/kaspchem/config', async (route) => {
-  const answer = await route.fetch(); const body = await answer.json();
+  const answer = await route.fetch({ maxRetries: 3 });   // the local test server closes an idle connection after 5 s; a reload at that very moment is asked again
+  const body = await answer.json();
   await route.fulfill({ response: answer, json: { ...body, settings, prices } });
 });
 const configArrived = (page) => page.waitForResponse('**/api/kaspchem/config').then(() => page.waitForTimeout(200));
 
 test('requests closed: the page promises nothing; the truthful sentences are shown', async ({ page }) => {
+  test.slow();   // six page loads, and each waits until the sentence beside the coin has been typed (about five seconds)
   // the last three: approved, with a price that no question screen would offer (a general price, one of the quick check, one of a check that is not served)
   for (const [settings, prices] of [[{}, []], [{ legal_approved: true }, []], [{ legal_approved: false }, [{ topic: 'tax-refunds', id: 1 }]],
     [{ legal_approved: true }, [{ topic: null, id: 1 }]], [{ legal_approved: true }, [{ topic: 'quick', id: 1 }]], [{ legal_approved: true }, [{ topic: 'no-such-check', id: 1 }]]]) {
@@ -114,14 +116,45 @@ test('the four areas: two columns on a phone, one row on a wide screen, every bu
 
 test('the coin: it comes from the right, the sentence is typed beside it, and soon only the real sentence is left; never a sideways scroll', async ({ page }, ti) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => { window.__coin = []; window.__wide = 0; const look = () => { const c = document.querySelector('.qk-coin'); if (c && document.querySelector('.qk-go')) window.__coin.push(c.getBoundingClientRect().width); window.__wide = Math.max(window.__wide, window.scrollX ? Math.abs(window.scrollX) : 0, document.documentElement ? document.documentElement.scrollWidth - document.documentElement.clientWidth : 0); requestAnimationFrame(look); }; requestAnimationFrame(look); });
+  await page.addInitScript(() => {
+    window.__coin = []; window.__wide = 0; window.__landed = 0; window.__first = 0; window.__caret = []; window.__rows = [];
+    document.addEventListener('animationend', (e) => { if (e.animationName === 'qkCoin') window.__landed = performance.now(); }, true);
+    const look = () => {
+      const c = document.querySelector('.qk-coin'); if (c && document.querySelector('.qk-go')) window.__coin.push(c.getBoundingClientRect().width);
+      window.__wide = Math.max(window.__wide, window.scrollX ? Math.abs(window.scrollX) : 0, document.documentElement ? document.documentElement.scrollWidth - document.documentElement.clientWidth : 0);
+      if (!window.__first && document.querySelector('.qk-ghost .qk-ch.on')) window.__first = performance.now();
+      const k = document.querySelector('.qk-caret.on:not(.out)'); if (k) { const r = k.getBoundingClientRect(), o = k.parentNode.getBoundingClientRect(); window.__caret.push([r.x - o.x, r.y - o.y]); }
+      const row = document.getElementById('qk-row'), tile = document.querySelector('.qk-tile');
+      if (row && tile && (window.__first || document.querySelector('.qk-ghost'))) { const a = row.getBoundingClientRect(); window.__rows.push([a.height, tile.getBoundingClientRect().top - a.top]); }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
   await page.goto('/kaspchem');
   await expect(page.locator('.qk-ghost')).toHaveCount(1);
   await expect(page.locator('.qk-ghost')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('.qk-caret')).toHaveAttribute('aria-hidden', 'true');
   await page.waitForFunction(() => document.querySelectorAll('.qk-ghost .qk-ch.on').length > 20);
+  await expect(page.locator('.qk-caret')).toHaveCSS('opacity', /^(?!0$)/);
   await page.screenshot({ path: `tests/shots/${ti.project.name}-home-coin-typing.png` });
   await expect(page.locator('.qk-ghost')).toHaveCount(0, { timeout: 9000 });
+  await expect(page.locator('.qk-caret')).toHaveCount(0);
   await expect(page.locator('.qk-lead')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.qk-lead .qk-hl')).toHaveText(['שאלון חכם ודיסקרטי', 'זכויות וכספים']);
+  await expect(page.locator('.qk-lead .qk-hl').first()).toHaveCSS('color', 'rgb(244, 210, 127)');
+  await expect(page.locator('.qk-tile')).toBeVisible();
+  await page.waitForTimeout(150);
+  const typing = await page.evaluate(() => ({ landed: window.__landed, first: window.__first, caret: window.__caret, rows: window.__rows }));
+  expect(typing.landed).toBeGreaterThan(0); expect(typing.first).toBeGreaterThanOrEqual(typing.landed);   // writing starts only when the coin is in its place
+  expect(typing.caret.length).toBeGreaterThan(40);                                                        // the caret glides: a position in many frames, not a few jumps
+  const lines = [];
+  typing.caret.forEach(([x, y], i) => {
+    const prev = typing.caret[i - 1];
+    if (prev && Math.abs(y - prev[1]) < 8) expect(x, 'the caret only moves leftwards along a line').toBeLessThanOrEqual(prev[0] + 1);
+    else { if (prev) expect(y, 'and then only to a lower line').toBeGreaterThan(prev[1]); lines.push(y); }
+  });
+  if (page.viewportSize().width < 500) expect(lines.length).toBeGreaterThanOrEqual(2);
+  for (const n of [0, 1]) { const v = typing.rows.map((r) => r[n]); expect(Math.max(...v) - Math.min(...v), 'nothing below moves while the sentence is typed').toBeLessThanOrEqual(1); }
   const seen = await page.evaluate(() => ({ max: Math.max(...window.__coin), end: document.querySelector('.qk-coin').getBoundingClientRect().width, wide: window.__wide }));
   expect(seen.max).toBeGreaterThan(seen.end * 1.5);       // it started big
   expect(seen.wide).toBeLessThanOrEqual(0);
@@ -140,6 +173,8 @@ test('the coin: no motion with the system setting or with animations stopped her
     await page.goto('/kaspchem');
     await expect(page.locator('.qk-lead')).toHaveCSS('opacity', '1');
     await expect(page.locator('.qk-ghost')).toHaveCount(0);
+    await expect(page.locator('.qk-caret')).toHaveCount(0);
+    await expect(page.locator('.qk-lead .qk-hl').first()).toHaveCSS('color', 'rgb(244, 210, 127)');
     await expect(page.locator('.qk-coin')).toBeVisible();
     expect(await page.locator('.qk-coin').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
     await ctx.close();
@@ -163,6 +198,7 @@ test('accessibility tools: a floating button, usable from the keyboard, remember
   await page.waitForTimeout(1500);
   await expect(page.locator('.tile.lit')).toHaveCount(0);
   await expect(page.locator('.qk-ghost')).toHaveCount(0);
+  await expect(page.locator('.qk-caret')).toHaveCount(0);
   await noHScroll(page);
   await page.keyboard.press('Escape');
   await expect(btn).toBeFocused(); await expect(page.locator('#a11y-panel')).toBeHidden();
