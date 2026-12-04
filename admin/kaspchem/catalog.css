@@ -104,6 +104,7 @@
 /* ===== Editing (stage 5b-1): the buttons on the cards and the form dialog. Every class starts with ce-. ===== */
 .ce-bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0 0 1rem; }
 .ce-bar .btn { min-height: 2.75rem; }
+.ce-bar .btn:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
 .ce-hint-line { flex-basis: 100%; margin: 0; }
 .ce-modal { position: fixed; inset: 0; z-index: 70; background: rgba(8,38,43,.55); display: flex; align-items: center; justify-content: center; padding: 1rem; }
 .ce-form { background: #fff; width: min(620px, 100%); max-height: 100%; overflow: auto; border-radius: 16px; padding: 1.25rem; }

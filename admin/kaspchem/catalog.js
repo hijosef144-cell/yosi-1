@@ -102,6 +102,8 @@
   }
   // The server names its checklist items for its own use. Where the wording would read as a verified fact, the screens use their own: a legal clearance here is an approval REPORTED by an owner, never one the system verified.
   var CHECK_LABELS = { service_cleared: 'לשירות יש אישור משפטי מדווח, והוא מתואם לממצא או לתחום' };
+  // The system-wide activation switch is not one of the conditions of this engagement, so it is said apart from them.
+  var SWITCH_CLOSED = 'מתג ההפעלה של המערכת סגור: אי אפשר להפעיל, ולא מוצגת למשפחות הצעה של אף התקשרות. פתיחתו היא החלטה נפרדת של בעלי המערכת, ואינה נעשית מהמסכים האלה.';
   function checklistHtml(c) {
     var items = (c.items || []).map(function (i) {
       return '<li class="ct-ck ' + (i.ok ? 'ok' : 'no') + '"><b aria-hidden="true">' + (i.ok ? '✓' : '✗') + '</b><span class="ct-cklabel">' + esc(has(CHECK_LABELS, i.key) ? CHECK_LABELS[i.key] : i.label) + '</span> ' +
@@ -109,7 +111,8 @@
     }).join('');
     var miss = (c.missing || []).length;
     var sum = c.documented_only ? '<p class="ct-note">מודל התמחור של ההתקשרות הזו אפשר לתעד, אבל אי אפשר להפעיל אותו.</p>' : '';
-    sum += c.can_activate ? '<p>כל התנאים להפעלה מתקיימים. ההפעלה עצמה אינה זמינה במסכים האלה.</p>' : '<p><strong>חסרים ' + miss + ' ' + plural(miss, 'תנאי', 'תנאים') + ' כדי שההתקשרות תהיה פעילה.</strong></p>';
+    sum += c.can_activate ? '<p>כל התנאים של ההתקשרות להפעלה מתקיימים.</p>' : '<p><strong>חסרים ' + miss + ' ' + plural(miss, 'תנאי', 'תנאים') + ' כדי שההתקשרות תהיה פעילה.</strong></p>';
+    if (c.switch_open === false) sum += '<p class="ct-note">' + esc(SWITCH_CLOSED) + '</p>';
     return sum + '<ul class="ct-checklist">' + items + '</ul>';
   }
   // One state of a provider / engagement as a pill.
@@ -228,12 +231,12 @@
       '<div class="panel"><h3>נותני שירות משויכים (' + num(es.length) + ')</h3>' + rows + '</div>' +
       (sim.length ? '<div class="panel"><h3>שירותים בשם דומה (לבדיקת כפילות)</h3><ul class="ct-list">' + sim.map(function (x) { return '<li><button type="button" class="ct-link" data-ct="open-service" data-id="' + x.id + '">' + esc(x.name) + '</button> ' + (x.score === 1 ? pill('אותו שם', 'warn') : '<span class="ct-small">דמיון ' + Math.round(x.score * 100) + '%</span>') + '</li>'; }).join('') + '</ul></div>' : '');
   }
-  // What a service still lacks before an engagement of it could be activated (a marker only: the engagement checklist below says the rest, and activation is not available on these screens).
+  // What a service still lacks before an engagement of it could be activated (a marker only: the engagement checklist below says the rest).
   var SERVICE_MISSING = { settings: 'אין לשירות הגדרות (קוד שירות)', matching: 'בהגדרות השירות אין תגי ממצאים או תחומי שאלון להתאמה' };
   function serviceNotReady(e) {
     if (e.service_ready !== false) return '';
     var why = (Array.isArray(e.service_missing) ? e.service_missing : []).map(function (k) { return lbl(SERVICE_MISSING, k); }).join(', ');
-    return '<p class="warn" role="note"><strong>השירות אינו מוכן להפעלה</strong>' + (why ? ': ' + esc(why) : '') + '. זה סימון בלבד: ההפעלה אינה זמינה במסכים האלה.</p>';
+    return '<p class="warn" role="note"><strong>השירות אינו מוכן להפעלה</strong>' + (why ? ': ' + esc(why) : '') + '. זה סימון בלבד: כל התנאים להפעלה מפורטים בלוח ״מה חסר״ שבהמשך הכרטיס.</p>';
   }
   function engagementHtml(d) {
     var e = d.engagement;
@@ -332,9 +335,13 @@
     return bits;
   }
   var NOTHING_RESET = 'לא אופס דבר: ההסכם לא היה חתום ושיתוף הפעולה לא היה פעיל';
+  // The price as it was at the moment of an activation, from the journal row itself (a price edited later does not change it). Rows written before this was recorded have none.
+  function activatedPrice(d) { return d && d.price != null && d.price !== '' && !Number.isNaN(Number(d.price)) ? 'המחיר המאושר בעת ההפעלה: ' + esc(ils(d.price)) : ''; }
+  function isActivation(h) { var a = lifeAction(h); return a === 'activate' || a === 'resume'; }
   function lifeBits(h) {
     var d = h.detail || {}, bits = moves(d);
     if (typeof d.reason === 'string') bits.push('סיבה: ' + esc(d.reason));
+    if (isActivation(h) && activatedPrice(d)) bits.push(activatedPrice(d));
     if (typeof d.previous_retired_at === 'string') bits.push('ההוצאה משימוש הקודמת (נשמרה כהיסטוריה): ' + whenH(d.previous_retired_at));
     if (lifeAction(h) === 'reopen') { var r = resetBits(d); bits.push.apply(bits, r.length ? r : [NOTHING_RESET]); }
     return bits;
@@ -347,6 +354,10 @@
     var paused = pause ? lifeEv(pause) + tag(e.activation === 'paused' ? 'ההשהיה הנוכחית' : 'בעבר: ההתקשרות אינה מושהית כעת')
       : (e.activation === 'paused' ? esc('ההתקשרות מושהית כעת, אך ההשהיה לא נרשמה ביומן הזה.' + (cut ? ' ' + cut : '')) : (cut ? esc(cut) : unset('לא נרשמה השהיה')));
     var returned = back ? lifeEv(back) + tag('בעבר') : (cut ? esc(cut) : unset('לא נרשמה החזרה לבדיקה'));
+    // who activated, and when: shown only for an engagement that was activated (or says it is active)
+    var on = life.filter(isActivation)[0] || null, price = on ? activatedPrice(on.detail) : '';
+    var activated = on ? lifeEv(on) + (price ? ' · ' + price : '') + tag(e.activation === 'active' ? 'ההפעלה הנוכחית' : 'בעבר: ההתקשרות אינה פעילה כעת')
+      : (e.activation === 'active' ? esc('ההתקשרות פעילה כעת, אך ההפעלה לא נרשמה ביומן הזה.' + (cut ? ' ' + cut : '')) : '');
     var retired = e.activation === 'retired' ? '<strong>המצב הנוכחי:</strong> הוצאה משימוש ב־' + whenH(e.retired_at) + (e.retired_reason ? ' · סיבה: ' + esc(e.retired_reason) : '') + (retire ? ' · ' + (mail(retire.actor) || unset('—')) : '')
       : (e.last_retired_at ? whenH(e.last_retired_at) + (e.last_retired_reason ? ' · סיבה: ' + esc(e.last_retired_reason) : '') + (retire ? ' · ' + (mail(retire.actor) || unset('—')) : '') + tag('בעבר: ההתקשרות אינה מוצאת משימוש כעת') : unset('לא הוצאה משימוש'));
     var wasReopened = !!(e.last_reopened_at || reopen);
@@ -359,7 +370,7 @@
     }).join('') + '</tbody></table></div>' : '<p class="ct-small">' + esc(truncated ? 'לא נמצאו אירועי מחזור חיים בין ' + LOG_FETCH + ' הרישומים האחרונים של ההתקשרות. ייתכן שיש ישנים יותר שאינם מוצגים כאן.' : 'לא נרשמו אירועי מחזור חיים.') + '</p>';
     var notes = (life.length > LIFE_SHOWN ? '<p class="ct-small">מוצגים ' + LIFE_SHOWN + ' האירועים האחרונים.</p>' : '') + (truncated && list.length ? '<p class="ct-small ct-logcap">מוצגים רק אירועים מתוך ' + LOG_FETCH + ' הרישומים האחרונים של ההתקשרות (הם כוללים גם עדכוני מעקב). ייתכנו אירועים ישנים יותר שאינם מוצגים.</p>' : '');
     return '<p class="ct-small">כאן מוצגים אירועים שקרו בעבר, כל אחד עם התאריך שלו. המצב הנוכחי של ההתקשרות מוצג בלוח ״מצב ההתקשרות״ למעלה, ואינו נקבע לפי הרשימה הזו.</p>' +
-      '<dl class="ct-dl">' + kv('המצב הנוכחי', actPill(e.activation) + (e.activation === 'paused' && e.paused_reason ? ' · סיבה: ' + esc(e.paused_reason) : '')) + kv('הושהתה (לאחרונה)', paused) + kv('הוחזרה לבדיקה (לאחרונה)', returned) + kv('הוצאה משימוש', retired) + kv('נפתחה מחדש (לאחרונה)', reopened) + (wasReopened ? kv('מה אופס בפתיחה מחדש', resets) : '') + '</dl>' + table + notes;
+      '<dl class="ct-dl">' + kv('המצב הנוכחי', actPill(e.activation) + (e.activation === 'paused' && e.paused_reason ? ' · סיבה: ' + esc(e.paused_reason) : '')) + (activated ? kv('הופעלה (לאחרונה)', activated) : '') + kv('הושהתה (לאחרונה)', paused) + kv('הוחזרה לבדיקה (לאחרונה)', returned) + kv('הוצאה משימוש', retired) + kv('נפתחה מחדש (לאחרונה)', reopened) + (wasReopened ? kv('מה אופס בפתיחה מחדש', resets) : '') + '</dl>' + table + notes;
   }
   // After a reopening: what was registered before the retirement is not valid by that fact. The values shown in the state panel are the present; the earlier ones are in the journal.
   function reopenNote(e) {

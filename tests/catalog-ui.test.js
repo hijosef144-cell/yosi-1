@@ -79,12 +79,14 @@ test('a price is written the way the model says it: fixed, a percentage or a ran
   assert.doesNotMatch(T.layerBody({ model: 'fixed', amount: 5, status: 'recorded' }), /ct-pill/, 'a plain recorded price carries no status pill');
 });
 
-test('the checklist says what is missing, marks what is not blocking, and says activation is not available on these screens', () => {
+test('the checklist says what is missing, marks what is not blocking, and says apart from the conditions when the system-wide activation switch is closed', () => {
   const html = T.engagementHtml(A.eng11_1);
   assert.match(html, /חסרים 3 תנאים/); assert.equal((html.match(/class="ct-ck ok"/g) || []).length, 3); assert.equal((html.match(/class="ct-ck no"/g) || []).length, 4);
   assert.match(html, /לא חוסם בשלב זה/); assert.match(html, /נאכף בבסיס הנתונים/); assert.match(html, /נאכף בשרת/);
   const ok = T.checklistHtml({ items: [{ key: 'a', label: 'הסכם חתום', ok: true, blocking: true, enforced: 'database' }], missing: [], can_activate: true, documented_only: false });
-  assert.match(ok, /ההפעלה עצמה אינה זמינה במסכים האלה/);
+  assert.match(ok, /כל התנאים של ההתקשרות להפעלה מתקיימים/); assert.doesNotMatch(ok, /מתג ההפעלה/, 'an answer that says nothing about the switch adds no sentence');
+  const closed = T.checklistHtml({ items: [], missing: [], can_activate: true, switch_open: false }); assert.match(closed, /מתג ההפעלה של המערכת סגור/); assert.match(closed, /החלטה נפרדת/);
+  assert.doesNotMatch(T.checklistHtml({ items: [], missing: [], can_activate: true, switch_open: true }), /מתג ההפעלה/); assert.match(html, /מתג ההפעלה של המערכת סגור/, 'the answer of the real server: closed');
   const doc = T.checklistHtml({ items: [], missing: ['x'], can_activate: false, documented_only: true });
   assert.match(doc, /אפשר לתעד, אבל אי אפשר להפעיל/); assert.match(doc, /חסר 1 תנאי|חסרים 1 תנאי/);
 });
