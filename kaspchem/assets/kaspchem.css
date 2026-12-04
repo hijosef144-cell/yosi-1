@@ -376,7 +376,7 @@ p { margin: 0 0 1rem; }
   #impact .imp-money .imp-num { font-size: clamp(2.2rem, 5vw, 3.9rem); }
   #impact .imp-fam .imp-num { min-height: 5.8rem; align-content: center; }
 }
-@media (prefers-reduced-motion: reduce) { #impact .imp-go .imp-ring, #impact .imp-go.imp-done .imp-line, .qk-go .qk-coin { animation: none; } .od::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #impact .imp-go .imp-ring, #impact .imp-go.imp-done .imp-line { animation: none; } .od::after { transition: none; } }
 @media (forced-colors: active) { #impact .imp-grid { border: 1px solid CanvasText; } }
 
 /* ---- stage 3: no layout jump when the counter data arrives ---- */
@@ -618,7 +618,6 @@ html { scroll-padding-top: 5rem; }                      /* an anchor or a focuse
 /* the sentence above the quick questionnaire, with its coin (coin-lead.js): without motion the coin simply stands beside the whole sentence */
 .hero { overflow-x: hidden; overflow-x: clip; }        /* the coin comes in from beyond the right edge: never a sideways scroll */
 .qk-row { display: flex; align-items: center; gap: .85rem; margin: 1rem 0 .85rem; max-width: 50rem; }
-.qk-coin { flex: none; width: 3.25rem; height: 3.25rem; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
 .qk-text { display: grid; min-width: 0; position: relative; }
 .qk-text > p { grid-area: 1 / 1; }
 .qk-lead, .qk-ghost { margin: 0; max-width: 44em; font-size: 1.08rem; line-height: 1.6; color: #e6f1ef; font-kerning: none; font-variant-ligatures: none; }  /* the typed copy and the sentence wrap exactly alike */
@@ -631,9 +630,7 @@ html { scroll-padding-top: 5rem; }                      /* an anchor or a focuse
 .qk-caret.out { animation: none; opacity: 0; transition: opacity .35s ease-out; }
 @keyframes qkCaret { 0%, 35% { opacity: 1; } 100% { opacity: .1; } }
 @media (forced-colors: active) { .qk-caret { background: CanvasText; box-shadow: none; } }
-.qk-go .qk-coin { animation: qkCoin .95s cubic-bezier(.22,.8,.24,1) both; }
-@keyframes qkCoin { 0% { opacity: 0; transform: translateX(min(55vw, 34rem)) scale(2.7) rotate(200deg); } 22% { opacity: 1; } 100% { opacity: 1; transform: none; } }
-@media (max-width: 480px) { .qk-row { gap: .65rem; align-items: flex-start; } .qk-coin { width: 2.6rem; height: 2.6rem; margin-top: .15rem; } }
+@media (max-width: 480px) { .qk-row { gap: .65rem; align-items: flex-start; } }
 .steps a { color: var(--teal-d); font-weight: 700; }
 .providers { padding-top: 0; }
 .imp:not(.imp-off) + .providers, .imp-expect .imp + .providers { padding-top: 3.25rem; }   /* after the dark figures band the heading needs the usual air */
