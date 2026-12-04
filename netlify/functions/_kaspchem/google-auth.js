@@ -41,6 +41,13 @@ function config() {
 // true once the owner shut the old e-mail and password door (the administration then ignores Netlify Identity altogether)
 const passwordLoginClosed = () => (process.env.KASPCHEM_ADMIN_AUTH || '').trim().toLowerCase() === 'google';
 
+// KASPCHEM_REQUIRE_ROLE=1 asks for the role "admin" besides the list of administrators. Netlify Identity carries roles; Google carries none. A Google account has the role only if the owner
+// wrote its address in a second server list. It is read on every request (never kept in the cookie), and gives nothing to anyone off KASPCHEM_ADMIN_EMAILS, nor to the old sign-in.
+function googleRoles(email) {
+  const named = (process.env.KASPCHEM_GOOGLE_ADMIN_ROLE_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return named.includes(String(email).toLowerCase()) ? ['admin'] : [];
+}
+
 // ---- signed values ------------------------------------------------------------------------------------------------------------------------
 const mac = (secret, purpose, body) => crypto.createHmac('sha256', secret).update(purpose + '.' + body).digest('base64url');
 function sameText(a, b) {
@@ -64,7 +71,7 @@ const cookie = (name, value, maxAge, sameSite) => name + '=' + value + '; Path=/
 function readSession(cookieHeader) {
   const c = config(); if (!c) return null;
   const d = unseal(c.secret, 'session', readCookie(cookieHeader, SESSION_COOKIE));
-  return d && typeof d.email === 'string' && d.email ? { email: d.email, roles: [] } : null;
+  return d && typeof d.email === 'string' && d.email ? { email: d.email, roles: googleRoles(d.email) } : null;
 }
 
 // ---- answers ------------------------------------------------------------------------------------------------------------------------------
@@ -133,7 +140,7 @@ async function finish(c, request, url, fetchImpl) {
   if (!googleOwnsAddress(claims)) return backToAdmin(c, 'address', [used]);
   let me;
   // No alert e-mail here on purpose: anyone with a Google account can reach this point, and must not be able to make the system send mail.
-  try { me = authorizeAdmin({ email: claims.email, roles: [] }); }
+  try { me = authorizeAdmin({ email: claims.email, roles: googleRoles(claims.email) }); }
   catch (e) { logError('google-signin', new Error('refused_account')); return backToAdmin(c, 'forbidden', [used]); }
   try { await db.query('INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ($1,$2,$3,$4,$5::jsonb)', [me.email, 'admin.google_signin', 'session', '', '{}']); }
   catch (e) { logError('google-signin-journal', e); }   // the journal line is how the owners see that both got in; a failure to write it does not lock anyone out

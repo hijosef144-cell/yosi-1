@@ -11,7 +11,7 @@ const { setSender } = require('../netlify/functions/_kaspchem/ops-alert');
 const ORIGIN = 'https://admin.example.test';
 const ENV = { KASPCHEM_GOOGLE_CLIENT_ID: 'client-id.apps.example.test', KASPCHEM_GOOGLE_CLIENT_SECRET: 'client-secret-for-tests', KASPCHEM_SESSION_SECRET: 'a-session-secret-for-tests-only-0123456789', KASPCHEM_ADMIN_ORIGIN: ORIGIN };
 const ADMINS = 'first.admin@gmail.com,second.admin@gmail.com';
-const KEYS = ['KASPCHEM_ADMIN_AUTH', 'KASPCHEM_REQUIRE_ROLE', 'KASPCHEM_ADMIN_EMAILS', ...Object.keys(ENV)];
+const KEYS = ['KASPCHEM_ADMIN_AUTH', 'KASPCHEM_REQUIRE_ROLE', 'KASPCHEM_GOOGLE_ADMIN_ROLE_EMAILS', 'KASPCHEM_ADMIN_EMAILS', ...Object.keys(ENV)];
 const key = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const jwk = Object.assign(key.publicKey.export({ format: 'jwk' }), { kid: 'k1', alg: 'RS256', use: 'sig' });
 
@@ -151,6 +151,22 @@ test('a changed, expired, borrowed or forged session is nobody; removing an addr
   setEnv({ KASPCHEM_ADMIN_EMAILS: 'second.admin@gmail.com' }); assert.equal((await me(good)).status, 403);
   setEnv({ KASPCHEM_REQUIRE_ROLE: '1' }); assert.equal((await me(good)).status, 403, 'the extra role check is not skipped for Google');
   assert.equal(mail.length, 0);
+});
+
+test('with the extra role check on (KASPCHEM_REQUIRE_ROLE=1) a Google account needs the role from the second server list; that list opens nothing by itself and gives nothing to the old sign-in', async () => {
+  const inside = ORIGIN + '/admin/kaspchem/', refused = inside + '?login=forbidden';
+  setEnv({ KASPCHEM_REQUIRE_ROLE: '1' });
+  assert.equal((await attempt()).location, refused, 'no role granted: refused');
+  const granted = { KASPCHEM_REQUIRE_ROLE: '1', KASPCHEM_GOOGLE_ADMIN_ROLE_EMAILS: ' First.Admin@gmail.com ,stranger@gmail.com' };
+  setEnv(granted);
+  const a = await attempt(); assert.equal(a.location, inside);
+  assert.equal((await me(sessionCookie(a))).status, 200);
+  assert.equal((await attempt({ email: 'second.admin@gmail.com' })).location, refused, 'an administrator without the role');
+  assert.equal((await attempt({ email: 'stranger@gmail.com' })).location, refused, 'the role list alone opens nothing');
+  assert.equal((await me('', { email: 'first.admin@gmail.com', roles: [] })).status, 403, 'the old sign-in still needs its role from Netlify Identity');
+  assert.equal((await me('', { email: 'first.admin@gmail.com', roles: ['admin'] })).status, 200, 'and with it, works as before');
+  setEnv({ KASPCHEM_REQUIRE_ROLE: '1' }); assert.equal((await me(sessionCookie(a))).status, 403, 'taking the role away ends the access of an open session');
+  setEnv(); assert.equal((await me(sessionCookie(a))).status, 200, 'with the extra check off, the list of administrators decides, as before');
 });
 
 test('transition: both doors work; after KASPCHEM_ADMIN_AUTH=google the old e-mail and password sign-in no longer opens anything', async () => {
