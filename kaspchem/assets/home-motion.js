@@ -76,7 +76,7 @@
     }
     // Where the coin is at a given point of its way: out of its place to the right edge, down along it, and in again beside the heading.
     function at(g, p) {
-      var a = g.a, b = g.b, small = g.width < 640, d = small ? 30 : 44;
+      var a = g.a, b = g.b, small = g.width < 640, d = small ? 30 : 44 * Math.max(1, a.d / 58);   // on large screens the coin grows, and so does the one that travels
       var right = a.x + a.d / 2, margin = g.width - right, edge = margin >= d + 10 ? right + margin / 2 : g.width - d / 2 - 1;
       var y = a.y + (b.y - a.y) * p, out = Math.min(170, (b.y - a.y) * .25), back = Math.min(190, (b.y - a.y) * .3), x = edge, size = d, u;
       if (y < a.y + out) { u = smooth((y - a.y) / out); x = a.x + (edge - a.x) * u; size = a.d + (d - a.d) * u; }
