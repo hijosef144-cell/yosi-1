@@ -11,8 +11,13 @@ const TRACKING = /googletagmanager\.com|google-analytics\.com|\bgtag\s*\(|fonts\
 function files(dir, out) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { if (e.isDirectory()) { if (!SKIP.has(e.name)) files(path.join(dir, e.name), out); } else if (/\.(html|js)$/.test(e.name)) out.push(path.relative(ROOT, path.join(dir, e.name)).split(path.sep).join('/')); } return out; }
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const toml = read('netlify.toml').replace(/\r\n/g, '\n');
-const rules = toml.split('[[redirects]]').slice(1).map((b) => ({ from: (/from = "([^"]*)"/.exec(b) || [])[1], to: (/to = "([^"]*)"/.exec(b) || [])[1], force: /force = true/.test(b.split('[[')[0]) }));
+const written = toml.split('[[redirects]]').slice(1).map((b) => ({ from: (/from = "([^"]*)"/.exec(b) || [])[1], to: (/to = "([^"]*)"/.exec(b) || [])[1], force: /force = true/.test(b.split('[[')[0]) }));
+const rules = written.map((r) => ({ ...r, from: r.from && decodeURI(r.from), to: r.to && decodeURI(r.to) }));   // a Hebrew address is written percent-encoded
 const moved = (urlPath) => rules.some((r) => r.force && r.to && r.to.startsWith('https://matzpenkalkali.com/') && (r.from === 'https://kaspchem.com' + urlPath || (r.from.endsWith('/*') && ('https://kaspchem.com' + urlPath).startsWith(r.from.slice(0, -1)))));
+
+test('every address in a redirect rule is plain ASCII: Netlify drops a rule that holds other characters (it did so for the Hebrew addresses, 4.12)', () => {
+  for (const r of written) for (const v of [r.from, r.to]) assert.ok(!v || /^[\x20-\x7e]+$/.test(v), v);
+});
 
 test('nothing of Kaspchem, and no page linked from it, loads analytics, tracking or external fonts', () => {
   const own = files(path.join(ROOT, 'kaspchem'), []).concat(files(path.join(ROOT, 'admin', 'kaspchem'), []), ['accessibility.html']);

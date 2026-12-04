@@ -72,75 +72,83 @@
   status = 301
   force = true
 
+# TEMPORARY (removed in the next commit): the same encoded rule on the preview host, to see that Netlify matches it
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-אנונה"
-  to = "https://matzpenkalkali.com/מחשבון-אנונה"
+  from = "https://deploy-preview-30--matzpenkalkali.netlify.app/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%90%D7%A0%D7%95%D7%A0%D7%94"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%90%D7%A0%D7%95%D7%A0%D7%94"
+  status = 301
+  force = true
+
+# Netlify rejects a rule that holds non-ASCII characters, so the Hebrew addresses are written percent-encoded.
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%90%D7%A0%D7%95%D7%A0%D7%94"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%90%D7%A0%D7%95%D7%A0%D7%94"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-אנונה.html"
-  to = "https://matzpenkalkali.com/מחשבון-אנונה"
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%90%D7%A0%D7%95%D7%A0%D7%94.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%90%D7%A0%D7%95%D7%A0%D7%94"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-מחיר-למשתכן"
-  to = "https://matzpenkalkali.com/מחשבון-מחיר-למשתכן"
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%9E%D7%97%D7%99%D7%A8-%D7%9C%D7%9E%D7%A9%D7%AA%D7%9B%D7%9F"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%9E%D7%97%D7%99%D7%A8-%D7%9C%D7%9E%D7%A9%D7%AA%D7%9B%D7%9F"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-מחיר-למשתכן.html"
-  to = "https://matzpenkalkali.com/מחשבון-מחיר-למשתכן"
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%9E%D7%97%D7%99%D7%A8-%D7%9C%D7%9E%D7%A9%D7%AA%D7%9B%D7%9F.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%9E%D7%97%D7%99%D7%A8-%D7%9C%D7%9E%D7%A9%D7%AA%D7%9B%D7%9F"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-נדלן-מקצועי"
-  to = "https://matzpenkalkali.com/מחשבון-נדלן-מקצועי"
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A0%D7%93%D7%9C%D7%9F-%D7%9E%D7%A7%D7%A6%D7%95%D7%A2%D7%99"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A0%D7%93%D7%9C%D7%9F-%D7%9E%D7%A7%D7%A6%D7%95%D7%A2%D7%99"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-נדלן-מקצועי.html"
-  to = "https://matzpenkalkali.com/מחשבון-נדלן-מקצועי"
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A0%D7%93%D7%9C%D7%9F-%D7%9E%D7%A7%D7%A6%D7%95%D7%A2%D7%99.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A0%D7%93%D7%9C%D7%9F-%D7%9E%D7%A7%D7%A6%D7%95%D7%A2%D7%99"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-עלות-דירה"
-  to = "https://matzpenkalkali.com/מחשבון-עלות-דירה"
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A2%D7%9C%D7%95%D7%AA-%D7%93%D7%99%D7%A8%D7%94"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A2%D7%9C%D7%95%D7%AA-%D7%93%D7%99%D7%A8%D7%94"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-עלות-דירה.html"
-  to = "https://matzpenkalkali.com/מחשבון-עלות-דירה"
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A2%D7%9C%D7%95%D7%AA-%D7%93%D7%99%D7%A8%D7%94.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A2%D7%9C%D7%95%D7%AA-%D7%93%D7%99%D7%A8%D7%94"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-ריבית-דריבית"
-  to = "https://matzpenkalkali.com/מחשבון-ריבית-דריבית"
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A8%D7%99%D7%91%D7%99%D7%AA-%D7%93%D7%A8%D7%99%D7%91%D7%99%D7%AA"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A8%D7%99%D7%91%D7%99%D7%AA-%D7%93%D7%A8%D7%99%D7%91%D7%99%D7%AA"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-ריבית-דריבית.html"
-  to = "https://matzpenkalkali.com/מחשבון-ריבית-דריבית"
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A8%D7%99%D7%91%D7%99%D7%AA-%D7%93%D7%A8%D7%99%D7%91%D7%99%D7%AA.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A8%D7%99%D7%91%D7%99%D7%AA-%D7%93%D7%A8%D7%99%D7%91%D7%99%D7%AA"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-שכר-ברוטו-נטו"
-  to = "https://matzpenkalkali.com/מחשבון-שכר-ברוטו-נטו"
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A9%D7%9B%D7%A8-%D7%91%D7%A8%D7%95%D7%98%D7%95-%D7%A0%D7%98%D7%95"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A9%D7%9B%D7%A8-%D7%91%D7%A8%D7%95%D7%98%D7%95-%D7%A0%D7%98%D7%95"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://kaspchem.com/מחשבון-שכר-ברוטו-נטו.html"
-  to = "https://matzpenkalkali.com/מחשבון-שכר-ברוטו-נטו"
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A9%D7%9B%D7%A8-%D7%91%D7%A8%D7%95%D7%98%D7%95-%D7%A0%D7%98%D7%95.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A9%D7%9B%D7%A8-%D7%91%D7%A8%D7%95%D7%98%D7%95-%D7%A0%D7%98%D7%95"
   status = 301
   force = true
 
