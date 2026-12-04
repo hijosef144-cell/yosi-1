@@ -23,7 +23,7 @@ const HEBREW = /[֐-׿]/;
 const ACTIONS = ['pause', 'return_to_review', 'reopen'];
 const CTX = { service: { legal_cleared: true, finding_tags: ['t'], topics: [] }, provider: { paused_until: null, archived_at: null }, pricing: { approved: true, fits: true }, now: '2026-11-08T10:00:00Z' };
 
-test('which action each state offers: pending or active -> pause, paused -> return to review, retired -> reopen, a draft none; the offer is exactly what the state machine of the server accepts, and there is never an activation, a resume, a retirement or a withdrawal', () => {
+test('which action each state offers: pending or active -> pause, paused -> return to review, retired -> reopen, a draft none; the offer is exactly what the state machine of the server accepts, and these never include an activation, a resume, a retirement or a withdrawal (the activation is its own block, tests/catalog-activate-ui.test.js)', () => {
   assert.deepEqual(plain(T.LIFE_FROM), { pending: ['pause'], active: ['pause'], paused: ['return_to_review'], retired: ['reopen'] });
   assert.deepEqual(Object.keys(plain(T.LIFE)).sort(), [...ACTIONS].sort());
   assert.deepEqual(plain(T.NEEDS_PROVIDER), { return_to_review: true, reopen: true }, 'the two that bring an engagement back need an available provider; a pause does not');
@@ -33,13 +33,15 @@ test('which action each state offers: pending or active -> pause, paused -> retu
     assert.deepEqual(accepted.sort(), [...((plain(T.LIFE_FROM))[state] || [])].sort(), 'what the screen offers in the state ' + state + ' is what the server accepts');
   }
   // the dialog and the bar contain no way to the other actions
-  const engSection = CODE.slice(CODE.indexOf('var ENGAGEMENT_FIELDS'), CODE.indexOf('function bar(h, html, handlers)'));
+  const rest = CODE.slice(0, CODE.indexOf('var ACT_PATH')) + CODE.slice(CODE.indexOf('function engagementBar'));   // everything but the activation block
+  const engSection = rest.slice(rest.indexOf('var ENGAGEMENT_FIELDS'), rest.indexOf('function bar(h, html, handlers)'));
   assert.ok(engSection.includes('function lifecycle(') && engSection.includes('function engagementBar'), 'the engagement section was found');
-  assert.doesNotMatch(engSection, /actions\/(activate|resume|withdraw|retire)|confirm: 'activate'|button\('(activate|resume|retire|withdraw)'|'activate'|'resume'|'retire'|'withdraw'/, 'no activation, resume, retirement or withdrawal anywhere in the engagement part of the editing module');
-  assert.doesNotMatch(CODE, /actions\/(activate|resume|withdraw|retire)|confirm: 'activate'/, 'and nowhere else either');
-  for (const a of ['activate', 'resume', 'withdraw', 'retire']) assert.equal(T.allowed('POST', '/catalog/engagements/1/2/actions/' + a), false, a);
+  assert.doesNotMatch(engSection, /actions\/(activate|resume|withdraw|retire)|confirm: 'activate'|button\('(activate|resume|retire|withdraw)'|'activate'|'resume'|'retire'|'withdraw'/, 'no activation, resume, retirement or withdrawal anywhere else in the engagement part of the editing module');
+  assert.doesNotMatch(rest, /actions\/(activate|resume|withdraw|retire)|confirm: 'activate'/, 'and nowhere else either');
+  assert.equal(T.allowed('POST', '/catalog/engagements/1/2/actions/activate'), true);
+  for (const a of ['resume', 'withdraw', 'retire']) assert.equal(T.allowed('POST', '/catalog/engagements/1/2/actions/' + a), false, a);
   for (const a of ACTIONS) { assert.equal(T.allowed('POST', '/catalog/engagements/1/2/actions/' + a), true, a); assert.equal(T.allowed('GET', '/catalog/engagements/1/2/actions/' + a), false); assert.equal(T.allowed('PATCH', '/catalog/engagements/1/2/actions/' + a), false); assert.equal(T.allowed('POST', '/catalog/engagements/1/2/actions/' + a + '/'), false); assert.equal(T.allowed('POST', '/catalog/engagements/x/2/actions/' + a), false); }
-  assert.equal(T.ROUTES.length, 17, 'the eleven of the editing and the six of the prices and the import (tests/catalog-edit.test.js lists them all)');
+  assert.equal(T.ROUTES.length, 18, 'the eleven of the editing, the activation and the six of the prices and the import (tests/catalog-edit.test.js lists them all)');
 });
 
 test('the table of the dialog says what the server does, for EVERY combination of state, agreement and contact (one rule, not two): the screen and the state machine agree', () => {
@@ -62,7 +64,7 @@ test('the table of the dialog says what the server does, for EVERY combination o
 });
 
 test('the dialog sends exactly what the server reads, once, by hand: the reason, its own typed confirmation, the view it saw and the state it saw; the typed word is the very word of the server', () => {
-  const life = CODE.slice(CODE.indexOf('function lifecycle('), CODE.indexOf('function engagementBar'));
+  const life = CODE.slice(CODE.indexOf('function lifecycle('), CODE.indexOf('var ACT_PATH'));
   assert.ok(life.length > 1500, 'the section was found');
   assert.ok(life.includes("{ expected_activation: e.activation, reason: v.reason.trim(), confirm: v.confirm.trim(), seen: seen }"), 'the body');
   assert.ok(WRITES.includes("fields(c, ['expected_activation', 'reason', 'confirm', 'seen'])"), 'the route reads those four fields and no others');
@@ -103,7 +105,7 @@ test('the answers of the three actions are said in words: a stale view and a con
   assert.deepEqual(Object.keys(plain(T.PROVIDER_BLOCK)).sort(), ['provider_archived', 'provider_paused']);
   assert.deepEqual(plain(T.refusalReasons({ errors: ['provider_archived', 'provider_paused'] })), [T.PROVIDER_BLOCK.provider_archived, T.PROVIDER_BLOCK.provider_paused]);
   // the stale panel and the blocked panel can never go back to the form (it would send the same stale view again)
-  const life = CODE.slice(CODE.indexOf('function lifeStale'), CODE.indexOf('function engagementBar'));
+  const life = CODE.slice(CODE.indexOf('function lifeStale'), CODE.indexOf('var ACT_PATH'));
   assert.equal((life.match(/ctl\.seal\(ctl\.onRefresh\)/g) || []).length, 2, 'the stale panel and the blocked panel are both sealed');
 });
 
@@ -274,8 +276,8 @@ test('SAFE TEXT, every field: whatever a name, a reason, a note, an actor, a lab
   for (const name of ['card', 'life', 'log']) assert.match(blocks[name], /&lt;img src=x/, 'the text itself is shown, escaped, in the block "' + name + '"');
   assert.match(blocks.card, /&lt;svg onload/); assert.match(blocks.life, /&#39;&gt;&lt;svg/); assert.doesNotMatch(blocks.life + blocks.log, /"><img/);
   // the dialogs are made from the same card: the names that reach them are escaped by the one helper (a browser test opens them with such names)
-  const life = CODE.slice(CODE.indexOf('function consequences'), CODE.indexOf('function engagementBar'));
-  const raw = [...life.matchAll(/(?<!esc\()\b(?:e|d\.engagement)\.(?:provider_name|service_name|paused_reason|retired_reason|external_ref|terms_note)\b|(?<!esc\()\bwho\.actor\b|(?<!esc\()\bdd\.message\b/g)].map((m) => m[0]);
+  const dialogs = CODE.slice(CODE.indexOf('function consequences'), CODE.indexOf('function engagementBar')), life = dialogs.slice(0, dialogs.indexOf('var ACT_PATH'));
+  const raw = [...dialogs.matchAll(/(?<!esc\()\b(?:e|d\.engagement)\.(?:provider_name|service_name|paused_reason|retired_reason|external_ref|terms_note)\b|(?<!esc\()\bwho\.actor\b|(?<!esc\()\bdd\.message\b/g)].map((m) => m[0]);
   assert.deepEqual(raw, [], 'no stored text is put into a dialog without esc(): ' + raw.join(' | '));
   assert.ok((life.match(/esc\(e\.provider_name\)/g) || []).length === 1 && (life.match(/esc\(e\.service_name\)/g) || []).length === 1 && life.includes('esc(who.actor)') && life.includes('esc(dd.message)'), 'the dialog does escape the two names, the other admin and the message');
 });

@@ -31,27 +31,27 @@ test('the editing module is wired: it loads after the catalog screens and before
   assert.equal(typeof sandbox.window.KaspchemCatalog.extend, 'function');
 });
 
-test('the ONLY requests it can send are the seventeen routes of the catalog screens (providers, services, engagements, the prices, the import); of the engagement actions only "submit" and the three controlled ones (pause, return_to_review, reopen); never an approval or a publication of a price, never a deletion; everything else is refused before it leaves the page', () => {
-  assert.equal(T.ROUTES.length, 17);
+test('the ONLY requests it can send are the eighteen routes of the catalog screens (providers, services, engagements, the prices, the import); of the engagement actions only "submit", the three controlled ones (pause, return_to_review, reopen) and "activate" (from its confirmation dialog), never "resume"; never an approval or a publication of a price, never a deletion; everything else is refused before it leaves the page', () => {
+  assert.equal(T.ROUTES.length, 18);
   for (const [m, p] of [['PUT', '/catalog/engagements/11/2/prices/market'], ['PUT', '/catalog/engagements/11/2/prices/provider_offer'], ['PUT', '/catalog/engagements/11/2/prices/unclassified'], ['POST', '/catalog/engagements/11/2/prices/unclassified/classify'], ['POST', '/catalog/engagements/11/2/link-price'], ['POST', '/catalog/engagements/11/2/unlink-price'], ['POST', '/catalog/imports/preview'], ['POST', '/catalog/imports/apply']]) assert.equal(T.allowed(m, p), true, m + ' ' + p);
   for (const [m, p] of [['PUT', '/catalog/engagements/1/2/prices/other'], ['PUT', '/catalog/engagements/1/2/prices/market/'], ['PATCH', '/catalog/engagements/1/2/prices/market'], ['DELETE', '/catalog/engagements/1/2/prices/market'], ['POST', '/catalog/engagements/1/2/prices/market/classify'], ['POST', '/catalog/engagements/1/2/prices/provider_offer/classify'], ['POST', '/catalog/engagements/1/2/prices/unclassified/classify/'],
     ['POST', '/catalog/engagements/1/2/approve-price'], ['POST', '/catalog/engagements/1/2/publish-price'], ['PUT', '/catalog/engagements/1/2/link-price'], ['GET', '/catalog/engagements/1/2/link-price'], ['POST', '/catalog/engagements/1/2/link-price?x=1'], ['POST', '/catalog/engagements/a/2/unlink-price'], ['POST', '/catalog/imports'], ['POST', '/catalog/imports/other'], ['GET', '/catalog/imports/preview'], ['PUT', '/catalog/imports/apply'], ['POST', '/catalog/imports/apply/'], ['DELETE', '/catalog/imports/apply'],
     ['POST', '/pricing/7/approve'], ['PATCH', '/pricing/7'], ['POST', '/pricing'], ['POST', '/pricing/7/unpublish']]) assert.equal(T.allowed(m, p), false, m + ' ' + p);
   const ok = [['POST', '/catalog/providers'], ['PATCH', '/catalog/providers/12'], ['POST', '/catalog/providers/12/pause'], ['POST', '/catalog/providers/12/resume'], ['POST', '/catalog/providers/12/archive'], ['POST', '/catalog/providers/12/unarchive'],
     ['POST', '/catalog/services'], ['PATCH', '/catalog/services/3'], ['PUT', '/catalog/services/3/settings'], ['POST', '/catalog/services/3/clearance'],
-    ['POST', '/catalog/engagements'], ['PATCH', '/catalog/engagements/11/2'], ['POST', '/catalog/engagements/11/2/actions/submit'], ['POST', '/catalog/engagements/11/2/actions/pause'], ['POST', '/catalog/engagements/11/2/actions/return_to_review'], ['POST', '/catalog/engagements/11/2/actions/reopen']];
+    ['POST', '/catalog/engagements'], ['PATCH', '/catalog/engagements/11/2'], ['POST', '/catalog/engagements/11/2/actions/submit'], ['POST', '/catalog/engagements/11/2/actions/pause'], ['POST', '/catalog/engagements/11/2/actions/return_to_review'], ['POST', '/catalog/engagements/11/2/actions/reopen'], ['POST', '/catalog/engagements/11/2/actions/activate']];
   for (const [m, p] of ok) assert.equal(T.allowed(m, p), true, m + ' ' + p);
   const refused = [['DELETE', '/catalog/providers/12'], ['DELETE', '/catalog/services/3'], ['GET', '/catalog/providers'], ['POST', '/catalog/engagements/1/2/activate'],
     ['POST', '/catalog/engagements/1/2/submit'], ['POST', '/catalog/engagements/1/2/resume'], ['PUT', '/settings'], ['POST', '/services'],
     ['PATCH', '/services/3'], ['POST', '/professionals'], ['PUT', '/catalog/providers/12'], ['POST', '/catalog/providers/12/activate'], ['POST', '/catalog/providers/12/pause/extra'], ['PATCH', '/catalog/services/3/settings'],
     ['PUT', '/catalog/services/3'], ['POST', '/catalog/services/3/offer'], ['POST', '/catalog/services/3/clearance?x=1'], ['POST', '/catalog/providers/../services'], ['POST', '/catalog/providers/abc'], ['POST', '//catalog/providers'], ['POST', '/catalog/providers/'], ['post', '/catalog/providers'],
-    ...['activate', 'resume', 'withdraw', 'retire', 'Submit', 'SUBMIT', 'submit/', 'submit/x', 'Pause', 'pause/', 'pause/x', 'reopen/', 'Reopen', 'return-to-review', 'return_to_review/', 'pause?x=1', ''].map((a) => ['POST', '/catalog/engagements/1/2/actions/' + a]), ['DELETE', '/catalog/engagements/1/2'], ['PUT', '/catalog/engagements/1/2'], ['GET', '/catalog/engagements'], ['POST', '/catalog/engagements/1/2'],
+    ...['Activate', 'activate/', 'activate/x', 'activate?x=1', 'resume', 'withdraw', 'retire', 'Submit', 'SUBMIT', 'submit/', 'submit/x', 'Pause', 'pause/', 'pause/x', 'reopen/', 'Reopen', 'return-to-review', 'return_to_review/', 'pause?x=1', ''].map((a) => ['POST', '/catalog/engagements/1/2/actions/' + a]), ['DELETE', '/catalog/engagements/1/2'], ['PUT', '/catalog/engagements/1/2'], ['GET', '/catalog/engagements'], ['POST', '/catalog/engagements/1/2'],
     ['PATCH', '/catalog/engagements/1'], ['PATCH', '/catalog/engagements/a/2'], ['POST', '/catalog/engagements/a/2/actions/submit'], ['POST', '/catalog/engagements/1/2/actions/submit?x=1'], ['POST', '/catalog/engagements/'], ['POST', '/catalog/engagements/1/2/actions'],
     ['POST', '/catalog/engagements/1/2/price-link']];
   for (const [m, p] of refused) assert.equal(T.allowed(m, p), false, m + ' ' + p);
 });
 
-test('the file itself: one request helper, no fetch of its own, no storage, no timers except the toast, nothing about prices, imports, activation, pausing, retiring or deleting', () => {
+test('the file itself: one request helper, no fetch of its own, no storage, no timers except the toast, nothing about prices, imports, pausing, retiring or deleting, and one path that activates', () => {
   assert.equal((CODE.match(/ctx\.api\(/g) || []).length, 1, 'ctx.api is called in exactly one place (send)');
   assert.match(CODE, /function send\(ctx, method, path, body\) \{\s*if \(!allowed\(method, path\)\)/);
   assert.equal((CODE.match(/\bsend\(/g) || []).length - 1, (CODE.match(/[^.\w]send\(h\.ctx/g) || []).length, 'every use of send goes through the allowed-list helper');
@@ -268,8 +268,9 @@ test('the clearance history of a service lists every report and cancellation fro
   assert.ok(CATALOG.includes("clr.id = 'ct-clr'") && CATALOG.includes("if (entity === 'service')"), 'only a service card gets the clearance history');
 });
 
-test('engagements, stages 5b-2a and 5b-2b-2: one is made PENDING by ONE request (nothing half-made), only draft and pending ones are edited, and the only actions from here are submit and the three controlled ones (pause, return to review, reopen): no way to retire, withdraw, activate or resume one', () => {
-  const sec = CODE.slice(CODE.indexOf('var ENGAGEMENT_FIELDS'), CODE.indexOf('function engagementBar') + 700);
+test('engagements, stages 5b-2a and 5b-2b-2: one is made PENDING by ONE request (nothing half-made), only draft and pending ones are edited, and outside the activation block (its own test below) the only actions are submit and the three controlled ones (pause, return to review, reopen): no way to retire, withdraw or resume one', () => {
+  const whole = CODE.slice(CODE.indexOf('var ENGAGEMENT_FIELDS'), CODE.indexOf('function engagementBar') + 900);
+  const sec = whole.slice(0, whole.indexOf('var ACT_PATH')) + whole.slice(whole.indexOf('function engagementBar'));
   assert.ok(sec.length > 4000 && sec.includes('function submitStep') && sec.includes('function saveEngagement'), 'the engagement section was found');
   assert.doesNotMatch(sec, /\/actions\/(?!submit|' \+ action)|button\('(retire|withdraw|resume|activate)|(retire|withdraw|resume|activate)(Engagement|Step|Only)|confirm: 'activate'/i, 'no route, button or function for retiring, withdrawing, activating or resuming');
   assert.match(sec, /var EDITABLE_STATES = \['draft', 'pending'\];/);
@@ -287,7 +288,8 @@ test('engagements, stages 5b-2a and 5b-2b-2: one is made PENDING by ONE request 
   assert.equal((bar.match(/button\('/g) || []).length, 2, 'two fixed buttons exist in the whole bar; the others come from the table of the three controlled actions');
   for (const [state, sentence] of [['paused', /מושהית/], ['active', /פעילה/], ['retired', /הוצאה משימוש/]]) assert.match(CODE.match(new RegExp(state + ": '([^']*)'", 'g')).join(' '), sentence);
   // the words: not an activation, pending, a reported "signed", where a note is kept
-  for (const text of ['ההפעלה אינה זמינה בשלב זה', 'ממתין לאישור', 'רישום ״חתום״ הוא דיווח שלכם', 'המערכת אינה מאמתת', 'נשמרת בכרטיס בלבד, לא ביומן', 'סדר תצוגה בלבד']) assert.ok(sec.includes(text), text);
+  assert.ok(CODE.includes("var ACT_ELSEWHERE = 'ההפעלה היא פעולה נפרדת בכרטיס ההתקשרות, עם אישור מפורש.';")); assert.equal((sec.match(/ACT_ELSEWHERE/g) || []).length, 4, 'the new engagement, the submit, the tracking and the "signed" panel say where activation is');
+  for (const text of ['ממתין לאישור', 'רישום ״חתום״ הוא דיווח שלכם', 'המערכת אינה מאמתת', 'נשמרת בכרטיס בלבד, לא ביומן', 'סדר תצוגה בלבד']) assert.ok(sec.includes(text), text);
   // exactly the editable fields of the server, no others (above all not the activation, the price model or the price)
   const defs = /const ENGAGEMENT = \{([\s\S]*?)\n\};/.exec(server('admin-catalog-writes.js'))[1];
   assert.deepEqual([...defs.matchAll(/\b([a-z_]+): \{ type:/g)].map((m) => m[1]).sort(), plain(T.ENGAGEMENT_FIELDS).sort());
@@ -320,7 +322,7 @@ test('the answers of the server for an unavailable provider are said in words, a
   for (const [code, re] of [['provider_archived', /בארכיון/], ['provider_paused', /מושהה[^]*עד שיחזור לזמינות/], ['bad_activation', /לא נשלח דבר/]]) { const d = T.describe(E(code, code === 'bad_activation' ? 400 : 409)); assert.equal(d.kind, 'state', code); assert.match(d.message, re, code); assert.match(d.message, HEBREW); }
   const N = sandbox.window.KaspchemCatalog._t.serviceNotReady;
   assert.equal(N({}), '', 'an older answer without the field shows nothing'); assert.equal(N({ service_ready: true, service_missing: [] }), '');
-  const none = N({ service_ready: false, service_missing: ['settings'] }); assert.match(none, /השירות אינו מוכן להפעלה/); assert.match(none, /אין לשירות הגדרות \(קוד שירות\)/); assert.match(none, /סימון בלבד/); assert.match(none, /ההפעלה אינה זמינה/);
+  const none = N({ service_ready: false, service_missing: ['settings'] }); assert.match(none, /השירות אינו מוכן להפעלה/); assert.match(none, /אין לשירות הגדרות \(קוד שירות\)/); assert.match(none, /סימון בלבד/); assert.match(none, /כל התנאים להפעלה מפורטים/);
   assert.match(N({ service_ready: false, service_missing: ['matching'] }), /אין תגי ממצאים או תחומי שאלון/); assert.match(N({ service_ready: false, service_missing: ['settings', 'matching'] }), /אין לשירות הגדרות[^]*תגי ממצאים/);
   assert.match(N({ service_ready: false }), /השירות אינו מוכן להפעלה/); assert.doesNotMatch(N({ service_ready: false, service_missing: ['x<b>y'] }), /<b>/, 'an unknown reason is escaped, never markup');
   const card = sandbox.window.KaspchemCatalog._t.engagementHtml({ engagement: { provider_id: 1, service_id: 2, provider_name: 'א', service_name: 'ב', activation: 'pending', contact_state: 'none', agreement_state: 'not_discussed', pricing_model: 'tbd', service_ready: false, service_missing: ['settings'] }, checklist: { items: [], missing: [] }, price_layers: {}, approved_price: null });

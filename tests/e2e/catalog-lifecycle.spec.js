@@ -39,22 +39,25 @@ const PAUSED = "activation = 'paused', paused_reason = 'ממתין להבהרו�
 const RETIRED = "activation = 'retired', retired_reason = 'הספק פרש מהפרויקט', retired_at = now() - interval '5 days', agreement_state = 'signed', contact_state = 'active'";
 async function fill(page, reason, word) { await page.locator('#ce-reason').fill(reason); await page.locator('#ce-confirm').fill(word); }
 
-test('the buttons follow the state: pending -> pause, active -> pause (and nothing else), paused -> return to review, retired -> reopen, a draft none of the three; a provider who is paused or archived hides the two that bring an engagement back and says why; never an activation', async ({ page }) => {
+test('the buttons follow the state: pending -> pause, active -> pause (and nothing else), paused -> return to review, retired -> reopen, a draft none of the three; a provider who is paused or archived hides the two that bring an engagement back and says why; the activation button only on a pending one, closed here (the demo has no switch)', async ({ page }) => {
   await open(page);
-  await openEngagement(page, 15, 1); await expect(buttons(page)).toHaveText(['עדכון מעקב', 'השהיה']);   // pending
+  await openEngagement(page, 15, 1); await expect(buttons(page)).toHaveText(['עדכון מעקב', 'הפעלת התקשרות', 'השהיה']);   // pending
   await openEngagement(page, 11, 2); await expect(buttons(page)).toHaveText(['עדכון מעקב', 'העברה למצב ממתין לאישור']);   // a draft: no pause
   await set(15, 2, PAUSED); await openEngagement(page, 15, 2); await expect(buttons(page)).toHaveText(['החזרה לבדיקה']); await expect(page.locator('.ce-bar')).toContainText('ההתקשרות מושהית'); await expect(page.locator('.ce-bar')).toContainText('אפשר להחזיר אותה לבדיקה (ממתינה לאישור)');
   await set(15, 5, RETIRED); await openEngagement(page, 15, 5); await expect(buttons(page)).toHaveText(['פתיחה מחדש']); await expect(page.locator('.ce-bar')).toContainText('אפשר לפתוח אותה מחדש כטיוטה');
   await set(11, 1, "activation = 'active', agreement_state = 'signed', contact_state = 'active', pricing_model = 'fixed', pricing_id = 1"); await openEngagement(page, 11, 1);
-  await expect(buttons(page)).toHaveText(['השהיה']); await expect(page.locator('.ce-bar')).toContainText('ההתקשרות פעילה'); await expect(page.locator('.ce-bar')).toContainText('אפשר להשהות אותה'); await expect(page.locator('.ce-bar')).toContainText('אינן זמינות במסך הזה');
+  await expect(buttons(page)).toHaveText(['השהיה']); await expect(page.locator('.ce-bar')).toContainText('ההתקשרות פעילה'); await expect(page.locator('.ce-bar')).toContainText('אפשר להשהות אותה'); await expect(page.locator('.ce-bar')).toContainText('עריכת מעקב אינה זמינה במסך הזה');
   // a provider that is paused (12) or archived (13): no button for a way back, and the sentence says why
   await openEngagement(page, 12, 3); await expect(buttons(page)).toHaveCount(0); await expect(page.locator('.ce-bar')).toContainText('ההתקשרות מושהית'); await expect(page.locator('.ce-bar')).toContainText('נותן השירות מושהה או בארכיון, ולכן אי אפשר להחזיר את ההתקשרות לבדיקה עד שיחזור לזמינות');
   await openEngagement(page, 13, 5); await expect(buttons(page)).toHaveCount(0); await expect(page.locator('.ce-bar')).toContainText('ההתקשרות הוצאה משימוש'); await expect(page.locator('.ce-bar')).toContainText('נותן השירות מושהה או בארכיון, ולכן אי אפשר לפתוח את ההתקשרות מחדש עד שיחזור לזמינות');
   // a paused provider does not take the pause away from a pending engagement of his
-  await q("UPDATE provider_services SET activation = 'pending' WHERE professional_id = 12 AND service_id = 3"); await openEngagement(page, 12, 3); await expect(buttons(page)).toHaveText(['עדכון מעקב', 'השהיה']);
-  // on every engagement of the demo: no button that activates, resumes, retires or withdraws
-  for (const [p, s] of [[11, 1], [11, 2], [12, 3], [13, 5], [15, 1], [15, 2], [15, 5]]) { await openEngagement(page, p, s); for (const t of await buttons(page).allInnerTexts()) expect(t).not.toMatch(/הפעל|חידוש|הוצאה משימוש|משיכה|לחדש/); }
-  expect(await page.evaluate(() => ['activate', 'resume', 'retire', 'withdraw'].map((a) => window.KaspchemCatalogEdit._t.allowed('POST', '/catalog/engagements/11/1/actions/' + a)))).toEqual([false, false, false, false]);
+  await q("UPDATE provider_services SET activation = 'pending' WHERE professional_id = 12 AND service_id = 3"); await openEngagement(page, 12, 3); await expect(buttons(page)).toHaveText(['עדכון מעקב', 'הפעלת התקשרות', 'השהיה']);
+  // on every engagement of the demo: no button that resumes, retires or withdraws; the activation button only on a pending one, and closed
+  for (const [p, s] of [[11, 1], [11, 2], [12, 3], [13, 5], [15, 1], [15, 2], [15, 5]]) {
+    await openEngagement(page, p, s); for (const t of await buttons(page).allInnerTexts()) expect(t).not.toMatch(/חידוש|הוצאה משימוש|משיכה|לחדש/);
+    const pending = (await row(p, s)).activation === 'pending'; await expect(bar(page, 'activate')).toHaveCount(pending ? 1 : 0); if (pending) await expect(bar(page, 'activate')).toBeDisabled();
+  }
+  expect(await page.evaluate(() => ['activate', 'resume', 'retire', 'withdraw'].map((a) => window.KaspchemCatalogEdit._t.allowed('POST', '/catalog/engagements/11/1/actions/' + a)))).toEqual([true, false, false, false]);
 });
 
 test('PAUSE: the dialog says what changes, asks for a reason and the typed word, sends nothing until both are right, then ONE request; the engagement is paused, the journal and the card say who and why', async ({ page }, ti) => {
@@ -91,14 +94,14 @@ test('PAUSE: the dialog says what changes, asks for a reason and the typed word,
 test('RETURN TO REVIEW: a paused engagement goes back to PENDING (never to active), the pause reason leaves the card and stays in the history, and the history says who returned it and why', async ({ page }, ti) => {
   const writes = await open(page);
   await set(15, 2, PAUSED); await openEngagement(page, 15, 2); await bar(page, 'return_to_review').click();
-  await expect(page.locator('#ce-title')).toHaveText('החזרת התקשרות לבדיקה'); await expect(dlg(page)).toContainText('ההחזרה אינה הפעלה'); await expect(dlg(page)).toContainText('ההפעלה אינה זמינה במסך הזה'); await expect(dlg(page)).toContainText('סיבת ההשהיה תימחק מהכרטיס ותישמר ביומן');
+  await expect(page.locator('#ce-title')).toHaveText('החזרת התקשרות לבדיקה'); await expect(dlg(page)).toContainText('ההחזרה אינה הפעלה'); await expect(dlg(page)).toContainText('ההפעלה היא פעולה נפרדת אחריה'); await expect(dlg(page)).toContainText('סיבת ההשהיה תימחק מהכרטיס ותישמר ביומן');
   await expect(dlg(page).locator('table.ce-conseq tbody tr').nth(0)).toContainText('מושהה'); await expect(dlg(page).locator('table.ce-conseq tbody tr').nth(0)).toContainText('ממתין לאישור'); await expect(page.locator('label[for=ce-confirm]')).toContainText('return_to_review');
   await shot(page, ti, 'return-dialog');
   await fill(page, 'ההבהרות התקבלו', 'return_to_review'); await submit(page).click(); await expect(dlg(page)).toHaveCount(0); await ready(page);
   expect(writes.length).toBe(1); expect(writes[0]).toMatchObject({ method: 'POST', path: '/catalog/engagements/15/2/actions/return_to_review' }); expect(writes[0].body).toMatchObject({ expected_activation: 'paused', reason: 'ההבהרות התקבלו', confirm: 'return_to_review' });
   expect(await row(15, 2)).toMatchObject({ activation: 'pending', paused_reason: null, updated_by: 'yosi@example.test' }); await noActive();
   expect((await journal(15, 2)).map((r) => [r.action, r.detail])).toEqual([['catalog.engagement.return_to_review', { from: 'paused', to: 'pending', reason: 'ההבהרות התקבלו' }]]);
-  await expect(body(page)).not.toContainText('סיבת השהיה'); await expect(buttons(page)).toHaveText(['עדכון מעקב', 'השהיה']);
+  await expect(body(page)).not.toContainText('סיבת השהיה'); await expect(buttons(page)).toHaveText(['עדכון מעקב', 'הפעלת התקשרות', 'השהיה']);
   await expect(life(page)).toContainText('ההבהרות התקבלו'); await expect(life(page).locator('tbody tr').first()).toContainText('הוחזרה לבדיקה'); await expect(life(page)).toContainText('מצב: מושהה ← ממתין לאישור');
 });
 
@@ -107,7 +110,7 @@ test('REOPEN: the dialog shows what is set back (a signature becomes a draft, an
   await set(15, 1, RETIRED); await openEngagement(page, 15, 1);
   await expect(body(page)).toContainText('הוצא משימוש'); await expect(life(page)).toContainText('המצב הנוכחי: הוצאה משימוש ב־'); await bar(page, 'reopen').click();
   const t = dlg(page); await expect(page.locator('#ce-title')).toHaveText('פתיחה מחדש של התקשרות');
-  await expect(t).toContainText('ההתקשרות תחזור למצב ״טיוטה״ על אותה שורה (לא נוצר עותק)'); await expect(t).toContainText('זו אינה הפעלה, וההפעלה אינה זמינה במסך הזה'); await expect(t).toContainText('הסכם שהיה חתום חוזר ל״טיוטת הסכם״, ושיתוף פעולה פעיל חוזר ל״נוצר קשר״'); await expect(t).toContainText('קישור המחיר נשמר ואינו נמחק, אך אינו אישור חדש');
+  await expect(t).toContainText('ההתקשרות תחזור למצב ״טיוטה״ על אותה שורה (לא נוצר עותק)'); await expect(t).toContainText('זו אינה הפעלה.'); await expect(t).toContainText('הסכם שהיה חתום חוזר ל״טיוטת הסכם״, ושיתוף פעולה פעיל חוזר ל״נוצר קשר״'); await expect(t).toContainText('קישור המחיר נשמר ואינו נמחק, אך אינו אישור חדש');
   const rows = t.locator('table.ce-conseq tbody tr');
   await expect(rows.nth(0)).toContainText('הוצא משימוש'); await expect(rows.nth(0)).toContainText('טיוטה'); await expect(rows.nth(1)).toContainText('חתום'); await expect(rows.nth(1)).toContainText('טיוטת הסכם'); await expect(rows.nth(2)).toContainText('שיתוף פעולה פעיל'); await expect(rows.nth(2)).toContainText('נוצר קשר');
   await expect(rows.nth(3)).toContainText('הקישור נשמר. אינו אישור חדש וייבדק מחדש לפני הפעלה'); await shot(page, ti, 'reopen-dialog');
@@ -226,10 +229,10 @@ test('the result is unknown (a cut connection, a gateway page, a server fault): 
   await openEngagement(page, 15, 1); await expect(body(page)).toContainText('מושהה'); await expect(buttons(page)).toHaveText(['החזרה לבדיקה']); await expect(life(page)).toContainText('ההשהיה הנוכחית'); expect(writes.length).toBe(3);
 });
 
-test('a closed activation switch cannot be gone round: no screen offers an activation, the page refuses to send one, and the server refuses it when asked directly', async ({ page }) => {
+test('a closed activation switch cannot be gone round: the activation button stays closed, resume is never sent, and the server refuses both when asked directly', async ({ page }) => {
   const writes = await open(page);
-  await openEngagement(page, 15, 1);
-  expect(await page.evaluate(() => ['activate', 'resume', 'retire', 'withdraw'].map((a) => window.KaspchemCatalogEdit._t.allowed('POST', '/catalog/engagements/15/1/actions/' + a)))).toEqual([false, false, false, false]);
+  await openEngagement(page, 15, 1); await expect(bar(page, 'activate')).toBeDisabled();
+  expect(await page.evaluate(() => ['activate', 'resume', 'retire', 'withdraw'].map((a) => window.KaspchemCatalogEdit._t.allowed('POST', '/catalog/engagements/15/1/actions/' + a)))).toEqual([true, false, false, false]);
   const seen = await page.evaluate(async () => { const r = await fetch('/api/kaspchem/admin/catalog/engagements/15/1', { headers: { 'x-test-user': 'yosi@example.test|admin' } }); return (await r.json()).checklist.seen; });
   const out = await page.evaluate(async (s) => { const post = (a, b) => fetch('/api/kaspchem/admin/catalog/engagements/15/1/actions/' + a, { method: 'POST', headers: { 'content-type': 'application/json', 'X-Kaspchem': '1', 'x-test-user': 'yosi@example.test|admin' }, body: JSON.stringify(b) }).then(async (r) => [r.status, (await r.json()).error]); return [await post('activate', { expected_activation: 'pending', confirm: 'activate', seen: s }), await post('resume', { expected_activation: 'pending', confirm: 'activate', seen: s })]; }, seen);
   expect(out.map((x) => x[0])).toEqual([403, 403]); expect(out[0][1]).toBe('activation_disabled');

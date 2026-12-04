@@ -1,12 +1,13 @@
 /* Catalog editing, stages 5b-1, 5b-2a, 5b-2b-2, 5b-3 and 5c: providers and services (create, edit, states, service settings, the report of a legal clearance) and engagements (create as PENDING, edit the tracking by hand,
- * and the three controlled life cycle actions: pause, return to review, reopen). It is also the one place that lists every request the catalog screens may send, and it hands its dialog kit (`KaspchemCatalogEdit.kit`) to the two
+ * the three controlled life cycle actions: pause, return to review, reopen; and the activation of a pending engagement). It is also the one place that lists every request the catalog screens may send, and it hands its dialog kit (`KaspchemCatalogEdit.kit`) to the two
  * modules that use it for the prices (catalog-prices.js, stage 5b-3) and for the import of the sheet (catalog-import.js, stage 5c), which can therefore send nothing that is not listed here.
  * It plugs into the read-only catalog screens (catalog.js) and adds its buttons to them.
  *
  * What it never does:
  *   - it sends nothing but the routes listed in ROUTES below (one helper, `send`, refuses every other path and method); of the engagement actions only `submit` (draft -> pending, part of creating one) and the controlled
  *     `pause`, `return_to_review` and `reopen`; of the prices only the layers, their classification and the link of an approved price (never an approval, a publication or a price row of the older pricing screen); of the import only
- *     the preview (it writes nothing) and the explicitly approved save; no retire, no withdraw, no activation or resume, no delete; there is no button that activates an engagement, and none that goes round the closed activation switch;
+ *     the preview (it writes nothing) and the explicitly approved save; no retire, no withdraw, no resume, no delete; the one button that activates a pending engagement opens only when the server's checklist is complete and its
+ *     activation switch is open, asks for the typed word and sends the view the person saw; nothing here opens that switch or goes round it, and the server checks all of it again;
  *   - it never saves by itself: only a click on the button of an open form sends anything; closing a form sends nothing;
  *   - it never sends twice: the form is locked from the moment it sends, and a second click or a second Enter does nothing;
  *   - it never tries again by itself, whatever the answer; after an answer nobody can read ("unknown result") it offers a refresh and no resend;
@@ -23,6 +24,7 @@
     ['POST', /^\/catalog\/providers$/], ['PATCH', /^\/catalog\/providers\/\d+$/], ['POST', /^\/catalog\/providers\/\d+\/(pause|resume|archive|unarchive)$/],
     ['POST', /^\/catalog\/services$/], ['PATCH', /^\/catalog\/services\/\d+$/], ['PUT', /^\/catalog\/services\/\d+\/settings$/], ['POST', /^\/catalog\/services\/\d+\/clearance$/],
     ['POST', /^\/catalog\/engagements$/], ['PATCH', /^\/catalog\/engagements\/\d+\/\d+$/], ['POST', /^\/catalog\/engagements\/\d+\/\d+\/actions\/submit$/], ['POST', /^\/catalog\/engagements\/\d+\/\d+\/actions\/(pause|return_to_review|reopen)$/],
+    ['POST', /^\/catalog\/engagements\/\d+\/\d+\/actions\/activate$/],   // only from the confirmation dialog of a pending engagement (never `resume`)
     // stage 5b-3, the prices: a layer (create or update), the classification of a value that has no kind yet, the link of an approved price and its removal
     ['PUT', /^\/catalog\/engagements\/\d+\/\d+\/prices\/(market|provider_offer|unclassified)$/], ['POST', /^\/catalog\/engagements\/\d+\/\d+\/prices\/unclassified\/classify$/], ['POST', /^\/catalog\/engagements\/\d+\/\d+\/link-price$/], ['POST', /^\/catalog\/engagements\/\d+\/\d+\/unlink-price$/],
     // stage 5c, the import of the sheet: the preview (reads and compares, writes nothing) and the save of what the owners approved
@@ -71,7 +73,7 @@
     engagement_exists: 'ההתקשרות כבר קיימת.', external_ref_in_use: 'המזהה מהגיליון כבר בשימוש.', layer_exists: 'שכבת המחיר כבר קיימת.', engagement_active: 'ההתקשרות פעילה. יש להשהות אותה קודם.', price_not_eligible: 'המחיר אינו מתאים להתקשרות הזו.',
     only_unclassified_can_be_classified: 'אפשר לסווג רק שכבה שטרם סווגה.', transition_refused: 'המעבר אינו מותר במצב הנוכחי.', layer_invalid: 'שכבת המחיר אינה תקינה.', provider_or_service_not_found: 'נותן השירות או השירות לא נמצאו.',
     bad_reference: 'הרשומה שאליה מתייחסים לא נמצאה.', rule_violation: 'הפעולה מפרה כלל מובנה של המערכת.', managed_in_catalog: 'הנתון הזה מנוהל בקטלוג הספקים.',
-    activation_disabled: 'ההפעלה אינה זמינה בשלב זה.', seen_changed: 'המצב השתנה מאז שצפיתם בו.', confirmation_required: 'נדרש אישור מפורש.', preview_stale: 'התצוגה המקדימה כבר אינה תואמת.', rows_refused: 'חלק מהשורות אינן ניתנות לשמירה.'
+    activation_disabled: 'מתג ההפעלה של המערכת סגור, ולכן לא הופעלה אף התקשרות.', seen_changed: 'המצב השתנה מאז שצפיתם בו.', confirmation_required: 'נדרש אישור מפורש.', preview_stale: 'התצוגה המקדימה כבר אינה תואמת.', rows_refused: 'חלק מהשורות אינן ניתנות לשמירה.'
   };
   // which field of a form a validation answer belongs to
   var FIELD_OF = { bad_name: 'name', bad_topic: 'topic', bad_description: 'description', bad_active: 'active', bad_code: 'code', bad_tags: 'finding_tags', bad_topics: 'topics', bad_business_name: 'business_name', bad_phone: 'contact_phone', bad_email: 'contact_email',
@@ -487,11 +489,12 @@
     }
   }
 
-  /* ---------- engagements (stage 5b-2a): a new one is made PENDING; its tracking is edited by hand; nothing here activates, pauses, retires or withdraws one ---------- */
+  /* ---------- engagements (stage 5b-2a): a new one is made PENDING; its tracking is edited by hand; nothing in this part activates, retires or withdraws one ---------- */
+  var ACT_ELSEWHERE = 'ההפעלה היא פעולה נפרדת בכרטיס ההתקשרות, עם אישור מפורש.';
   var ENGAGEMENT_FIELDS = ['contact_state', 'agreement_state', 'terms_note', 'priority', 'external_ref'];
   var EDITABLE_STATES = ['draft', 'pending'];   // the only states this stage creates; the others are shown, not edited
   // what a person is told about the states that are not edited here (what they can do is the button next to it)
-  var STATE_NOTE = { paused: 'ההתקשרות מושהית. עריכת מעקב והפעלה מחדש אינן זמינות במסך הזה.', active: 'ההתקשרות פעילה. עריכת מעקב והפעלה אינן זמינות במסך הזה.', retired: 'ההתקשרות הוצאה משימוש. אין עריכה.' };
+  var STATE_NOTE = { paused: 'ההתקשרות מושהית. עריכת מעקב אינה זמינה במסך הזה, והפעלה אפשרית רק אחרי החזרה לבדיקה.', active: 'ההתקשרות פעילה. עריכת מעקב אינה זמינה במסך הזה.', retired: 'ההתקשרות הוצאה משימוש. אין עריכה.' };
   function pairs(map) { return Object.keys(map).map(function (k) { return [k, map[k]]; }); }
   // Everything of a list, 200 at a time, up to 1000 (the lists a person picks from are small).
   function loadAll(h, path, key) {
@@ -510,7 +513,7 @@
     (d.engagements || []).forEach(function (e) { taken[String(fromProvider ? e.service_id : e.provider_id)] = true; });
     var who = fromProvider ? 'שירות' : 'נותן שירות';
     var ctl = openDialog({ title: 'התקשרות חדשה', focus: '#ce-q',
-      intro: '<p>' + (fromProvider ? 'נותן שירות' : 'שירות') + ': <strong>' + esc(mine.name) + '</strong></p><p>ההתקשרות תיווצר במצב <strong>״ממתין לאישור״</strong>: בלי קשר, בלי הסכם ובלי מחיר. אין בכך הפעלה, וההפעלה אינה זמינה בשלב זה.</p>',
+      intro: '<p>' + (fromProvider ? 'נותן שירות' : 'שירות') + ': <strong>' + esc(mine.name) + '</strong></p><p>ההתקשרות תיווצר במצב <strong>״ממתין לאישור״</strong>: בלי קשר, בלי הסכם ובלי מחיר. אין בכך הפעלה. ' + ACT_ELSEWHERE + '</p>',
       fields: field('q', 'חיפוש ' + who, input('q', '', {}), '') +
         '<div class="ce-field" data-field="target"><label for="ce-target">' + esc(who) + '</label><select id="ce-target" name="target" size="6" aria-describedby="ce-target-c ce-target-e"></select><p class="ct-small" id="ce-target-c" role="status" aria-live="polite">טוען את הרשימה…</p><p class="ce-fe" id="ce-target-e"></p></div>' +
         field('external_ref', 'מזהה מהגיליון (אם יש)', input('external_ref', '', { ltr: true, max: 80 }), ''),
@@ -564,13 +567,13 @@
   }
   // A draft that is still a draft (its second step failed, or it came from elsewhere): one click, one confirmed step.
   function submitOnly(h, d) {
-    var e = d.engagement, ctl = openDialog({ title: 'העברה למצב ממתין לאישור', intro: '<p>ההתקשרות תועבר ממצב טיוטה למצב <strong>ממתין לאישור</strong>. זו אינה הפעלה, וההפעלה אינה זמינה בשלב זה.</p>', fields: '', submit: 'להעביר', focus: '[data-ce=submit]',
+    var e = d.engagement, ctl = openDialog({ title: 'העברה למצב ממתין לאישור', intro: '<p>ההתקשרות תועבר ממצב טיוטה למצב <strong>ממתין לאישור</strong>. זו אינה הפעלה. ' + ACT_ELSEWHERE + '</p>', fields: '', submit: 'להעביר', focus: '[data-ce=submit]',
       onSubmit: function () { ctl.seal(function () { h.reload(); }); submitStep(h, ctl, e.provider_id, e.service_id, null); } });
   }
   // The tracking of an engagement, by hand. Only what changed is sent, with what the person saw; "signed" is a report of the owners, asked about before it is sent.
   function editEngagement(h, d) {
     var e = d.engagement, L = h.labels;
-    var ctl = openDialog({ title: 'עדכון מעקב אחר ההתקשרות', intro: '<p>' + esc(e.provider_name) + ' ← ' + esc(e.service_name) + '</p><p>עדכון ידני של מצב הקשר, מצב ההסכם והערות. אין בכך הפעלה, וההפעלה אינה זמינה בשלב זה.</p>',
+    var ctl = openDialog({ title: 'עדכון מעקב אחר ההתקשרות', intro: '<p>' + esc(e.provider_name) + ' ← ' + esc(e.service_name) + '</p><p>עדכון ידני של מצב הקשר, מצב ההסכם והערות. אין בכך הפעלה. ' + ACT_ELSEWHERE + '</p>',
       fields: field('contact_state', 'מצב קשר', select('contact_state', pairs(L.CONTACT), e.contact_state), '') +
         field('agreement_state', 'מצב הסכם', select('agreement_state', pairs(L.AGREEMENT), e.agreement_state, 'רישום ״חתום״ הוא דיווח שלכם: המערכת אינה מאמתת הסכם.'), 'רישום ״חתום״ הוא דיווח שלכם: המערכת אינה מאמתת הסכם.') +
         field('terms_note', 'הערת תנאים', textarea('terms_note', e.terms_note, 1000, 'נשמרת בכרטיס בלבד, לא ביומן.'), 'נשמרת בכרטיס בלבד, לא ביומן.') +
@@ -585,7 +588,7 @@
       } });
   }
   function confirmSigned(h, ctl, e, diff) {
-    ctl.showPanel('<div class="ce-warn" role="alert"><strong>רישום ״חתום״ הוא דיווח שלכם.</strong> המערכת אינה מאמתת שההסכם נחתם, והרישום אינו מפעיל את ההתקשרות: ההפעלה אינה זמינה בשלב זה.</div><p class="ce-actions"><button class="btn" type="button" data-ce="go">כן, לרשום ״חתום״</button><button class="btn sec" type="button" data-ce="keep">חזרה לעריכה</button></p>', function (ev) {
+    ctl.showPanel('<div class="ce-warn" role="alert"><strong>רישום ״חתום״ הוא דיווח שלכם.</strong> המערכת אינה מאמתת שההסכם נחתם, והרישום אינו מפעיל את ההתקשרות. ' + ACT_ELSEWHERE + '</div><p class="ce-actions"><button class="btn" type="button" data-ce="go">כן, לרשום ״חתום״</button><button class="btn sec" type="button" data-ce="keep">חזרה לעריכה</button></p>', function (ev) {
       var b = ev.target.closest('[data-ce]'); if (b && b.dataset.ce === 'go' && !ctl.isBusy()) saveEngagement(h, ctl, e, diff.changes, diff.expected);
     });
   }
@@ -604,7 +607,7 @@
     });
   }
   /* ---------- the life cycle actions (stage 5b-2b-2): pause, return to review, reopen ---------- */
-  // Three CONTROLLED actions of the server: each needs a reason, the action's own name typed as the confirmation, and the view the person saw (`seen`). None of them can make an engagement active, and nothing here offers an activation:
+  // Three CONTROLLED actions of the server: each needs a reason, the action's own name typed as the confirmation, and the view the person saw (`seen`). None of them can make an engagement active (activation is its own dialog, further down):
   // the buttons follow the state the server allows (pending or active -> pause; paused -> return to review, as PENDING; retired -> reopen, as a DRAFT), and the two that bring an engagement back need an available provider.
   var LIFE = {
     pause: { title: 'השהיית התקשרות', button: 'השהיה', submit: 'להשהות את ההתקשרות', ok: 'ההתקשרות הושהתה' },
@@ -618,9 +621,9 @@
   var REASON_HINT = 'חובה, עד 300 תווים. נשמרת ביומן לצמיתות ואי אפשר למחוק אותה.';
   var REASON_WARN = 'אל תכתבו בסיבה טלפון, דוא״ל, מספר זיהוי, קישור או פרטים אישיים: סיבה כזו נדחית.';
   var LIFE_INTRO = {
-    pause: function (e) { return '<p>ההתקשרות תושהה: היא תהיה במצב ״מושהה״ ולא תהיה פעילה. הסיבה, מי שהשהה והזמן יירשמו ביומן. אחר כך אפשר להחזיר אותה לבדיקה.</p>' + (e.activation === 'active' ? '<p class="ce-warn" role="note"><strong>ההתקשרות פעילה כעת.</strong> אחרי ההשהיה היא לא תהיה פעילה, והחזרה לפעילות תדרוש החזרה לבדיקה והפעלה מחדש (ההפעלה אינה זמינה במסך הזה).</p>' : ''); },
-    return_to_review: function () { return '<p>ההתקשרות תחזור למצב ״ממתין לאישור״ ולא תהיה פעילה. סיבת ההשהיה תימחק מהכרטיס ותישמר ביומן. ההחזרה אינה הפעלה: ההפעלה אינה זמינה במסך הזה.</p>'; },
-    reopen: function () { return '<p>ההתקשרות תחזור למצב ״טיוטה״ על אותה שורה (לא נוצר עותק) ולא תהיה פעילה. זו אינה הפעלה, וההפעלה אינה זמינה במסך הזה.</p><p>הסכם שהיה חתום חוזר ל״טיוטת הסכם״, ושיתוף פעולה פעיל חוזר ל״נוצר קשר״: הם אינם נחשבים תקפים מחדש מעצם הפתיחה מחדש, והערכים הקודמים נשמרים ביומן. קישור המחיר נשמר ואינו נמחק, אך אינו אישור חדש: המחיר ייבדק מחדש לפני כל הפעלה. התאריך והסיבה של ההוצאה משימוש האחרונה נשמרים כהיסטוריה.</p>'; }
+    pause: function (e) { return '<p>ההתקשרות תושהה: היא תהיה במצב ״מושהה״ ולא תהיה פעילה. הסיבה, מי שהשהה והזמן יירשמו ביומן. אחר כך אפשר להחזיר אותה לבדיקה.</p>' + (e.activation === 'active' ? '<p class="ce-warn" role="note"><strong>ההתקשרות פעילה כעת.</strong> אחרי ההשהיה היא לא תהיה פעילה, והחזרה לפעילות תדרוש החזרה לבדיקה והפעלה מחדש, אחרי בדיקה של כל התנאים.</p>' : ''); },
+    return_to_review: function () { return '<p>ההתקשרות תחזור למצב ״ממתין לאישור״ ולא תהיה פעילה. סיבת ההשהיה תימחק מהכרטיס ותישמר ביומן. ההחזרה אינה הפעלה: ההפעלה היא פעולה נפרדת אחריה, עם אישור מפורש.</p>'; },
+    reopen: function () { return '<p>ההתקשרות תחזור למצב ״טיוטה״ על אותה שורה (לא נוצר עותק) ולא תהיה פעילה. זו אינה הפעלה.</p><p>הסכם שהיה חתום חוזר ל״טיוטת הסכם״, ושיתוף פעולה פעיל חוזר ל״נוצר קשר״: הם אינם נחשבים תקפים מחדש מעצם הפתיחה מחדש, והערכים הקודמים נשמרים ביומן. קישור המחיר נשמר ואינו נמחק, אך אינו אישור חדש: המחיר ייבדק מחדש לפני כל הפעלה. התאריך והסיבה של ההוצאה משימוש האחרונה נשמרים כהיסטוריה.</p>'; }
   };
   // What each action sets in the engagement, in raw values (the table of the dialog is made from it, and a test keeps it equal to the state machine of the server for every combination).
   function lifecycleAfter(e, action) {
@@ -689,15 +692,81 @@
         });
       } });
   }
+  /* ---------- the activation of a pending engagement ---------- */
+  // The one action that makes an engagement active. The screen only repeats what the server says (the checklist of the engagement and the system-wide activation switch); the server decides all of it again when the request arrives,
+  // inside its own write. Nothing here opens that switch, publishes a price or opens requests. Offered from PENDING only: a paused engagement goes back to review first.
+  var ACT_PATH = function (e) { return '/catalog/engagements/' + e.provider_id + '/' + e.service_id + '/actions/activate'; };
+  // Why a pending engagement cannot be activated now, in words. An empty list is the only thing that opens the button; an unknown value counts as "cannot".
+  function activationBlockers(d) {
+    var c = (d && d.checklist) || {}, out = [], miss = (c.missing || []).length;
+    if (c.can_activate !== true) out.push(c.documented_only ? 'מודל התמחור של ההתקשרות אפשר לתעד, אבל אי אפשר להפעיל אותו.' : miss === 1 ? 'חסר תנאי אחד (מפורט בלוח ״מה חסר״ שבהמשך הכרטיס).' : miss > 1 ? 'חסרים ' + miss + ' תנאים (מפורטים בלוח ״מה חסר״ שבהמשך הכרטיס).' : 'תנאי ההפעלה אינם מתקיימים.');
+    if (c.switch_open !== true) out.push('מתג ההפעלה של המערכת סגור. פתיחתו היא החלטה נפרדת של בעלי המערכת, ואינה נעשית מהמסך הזה.');
+    if (!c.seen) out.push('פרטי המצב הנוכחי לא התקבלו. יש לרענן את הכרטיס.');
+    return out;
+  }
+  function activationFacts(h, d) {
+    var L = h.labels, ap = d.approved_price || {};
+    var rows = [['מצב ההתקשרות', L.ACTIVATION.pending, L.ACTIVATION.active, true], ['מחיר מקושר', (ap.price != null ? h.num(ap.price) + ' ₪' : 'אין סכום') + (ap.label ? ' · ' + ap.label : ''), 'ללא שינוי', false], ['פרסום המחיר', ap.public ? 'ציבורי' : 'לא ציבורי', 'ללא שינוי', false]];
+    return '<div class="scroll"><table class="tbl ct-tbl ce-conseq"><caption class="sr">מה ישתנה בהתקשרות</caption><thead><tr><th>נושא</th><th>עכשיו</th><th>אחרי ההפעלה</th></tr></thead><tbody>' + rows.map(function (r) {
+      return '<tr><td data-label="נושא">' + esc(r[0]) + '</td><td data-label="עכשיו">' + esc(r[1]) + '</td><td data-label="אחרי ההפעלה">' + (r[3] ? '<strong>' + esc(r[2]) + '</strong>' : esc(r[2])) + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  }
+  // What the dialog says before anything is sent. A public price is the one case where the families can see something change at once, so it is said first and plainly.
+  function activationIntro(h, d) {
+    var e = d.engagement, pub = !!(d.approved_price && d.approved_price.public), items = ((d.checklist && d.checklist.items) || []).filter(function (i) { return i.blocking; });   // the ones that decide; the journal records the same
+    return '<p><strong>' + esc(e.provider_name) + ' ← ' + esc(e.service_name) + '</strong></p>' +
+      '<p>ההתקשרות תעבור ממצב ״ממתין לאישור״ למצב <strong>״פעיל״</strong>. מי שהפעיל, הזמן, התנאים שנבדקו והמחיר המאושר באותו רגע נרשמים ביומן, ונשלחת התראה למנהלים.</p>' + activationFacts(h, d) +
+      '<p class="ce-warn" role="note">' + (pub ? '<strong>המחיר המקושר מוגדר כציבורי.</strong> מרגע ההפעלה ההצעה של ההתקשרות הזו יכולה להופיע באתר.' : '<strong>המחיר המקושר אינו ציבורי.</strong> ההפעלה אינה מפרסמת אותו, ולכן ההצעה לא תופיע באתר עד שיפורסם בלשונית ״תמחור״, בהחלטה נפרדת.') + '</p>' +
+      '<p class="ct-small">ההפעלה עצמה אינה שולחת דבר לנותן השירות או למשפחות ואינה משנה את שער הפניות. אם הפניות וההפניה כבר פתוחות, פניות חדשות להצעה הזו יטופלו לפיהן. האישור המשפטי של השירות הוא דיווח של הבעלים, והמערכת אינה מאמתת אותו.</p>' +
+      '<details><summary>התנאים שנבדקו (' + items.length + ')</summary>' + C._t.checklistHtml(Object.assign({}, d.checklist, { items: items })) + '</details>';
+  }
+  function activateRefine(e, d, checklist) {
+    var code = e && e.message, det = (e && e.details) || {}, errs = Array.isArray(det.errors) ? det.errors : [];
+    if (code === 'seen_changed') return { kind: 'stale', message: msg(code) };
+    if (code === 'activation_disabled') return { kind: 'blocked', message: msg(code) };
+    if (code === 'transition_refused') {
+      var keys = Array.isArray(det.missing) ? det.missing : [], items = (checklist && checklist.items) || [];
+      var names = keys.map(function (k) { var it = items.filter(function (i) { return i.key === k; })[0]; return it ? it.label : ''; }).filter(Boolean);
+      return { kind: 'blocked', message: refusalReasons({ errors: errs }).join(' ') + (names.length ? ' חסר: ' + names.join(' · ') + '.' : '') };
+    }
+    if (d.kind === 'unknown') return { kind: 'unknown', message: d.message + ' לבדיקה: רעננו את הכרטיס ובדקו את מצב ההתקשרות ואת ההיסטוריה שלה. אם ההפעלה נרשמה, היא תופיע שם.' };
+    return d;
+  }
+  function activateDialog(h, d) {
+    var e = d.engagement, seen = d.checklist && d.checklist.seen, hint = 'כדי לאשר, הקלידו בדיוק את המילה activate (באנגלית, באותיות קטנות).';
+    var ctl = openDialog({ title: 'הפעלת התקשרות', focus: '#ce-confirm', danger: true, intro: activationIntro(h, d),
+      fields: field('confirm', 'אישור מוקלד (activate)', input('confirm', '', { ltr: true, max: 30, required: true, hint: hint }), hint),
+      submit: 'להפעיל את ההתקשרות',
+      check: function (v) {
+        if (activationBlockers(d).length) return { field: 'confirm', message: 'תנאי ההפעלה אינם מתקיימים. לא נשלח דבר.' };
+        return String(v.confirm || '').trim() === 'activate' ? null : { field: 'confirm', message: 'כדי לאשר יש להקליד בדיוק: activate' };
+      },
+      onSubmit: function (v) {
+        write(h, ctl, 'POST', ACT_PATH(e), { expected_activation: 'pending', confirm: v.confirm.trim(), seen: seen }, {
+          refine: function (err, dd) { return activateRefine(err, dd, d.checklist); },
+          ok: function () { ctl.close(); toast('ההתקשרות הופעלה'); h.reload(); },
+          conflict: function () { lifeStale(h, ctl, e, 'ההתקשרות השתנתה מאז שצפיתם בה.'); },
+          stale: function () { lifeStale(h, ctl, e, 'המצב של ההתקשרות, ההסכם, הקשר, המחיר או התנאים שלה השתנה מאז שצפיתם בו.'); },
+          blocked: function (dd) {
+            ctl.showPanel('<div class="ce-warn" role="alert"><strong>ההתקשרות לא הופעלה.</strong> ' + esc(dd.message) + ' לא נשמר דבר.</div><p class="ce-actions"><button class="btn" type="button" data-ce="refresh">רענון</button></p>');
+            ctl.onRefresh = function () { h.reload(); }; ctl.seal(ctl.onRefresh);
+          }
+        });
+      } });
+  }
+  // The button is always there for a pending engagement; while anything is missing it is disabled and says why, next to it.
+  function activateButton(why) { return '<button type="button" class="btn ce-activate" data-ce="activate"' + (why.length ? ' disabled aria-describedby="ce-act-why"' : '') + '>הפעלת התקשרות</button>'; }
   function engagementBar(h, d) {
-    var act = d.engagement.activation, html = '', hs = {}, editable = EDITABLE_STATES.indexOf(act) !== -1, note = STATE_NOTE[act] || '', extra = [];
+    var act = d.engagement.activation, html = '', hs = {}, editable = EDITABLE_STATES.indexOf(act) !== -1, note = STATE_NOTE[act] || '', extra = [], why = act === 'pending' ? activationBlockers(d) : [];
     if (editable) { html += button('edit', 'עדכון מעקב', ''); hs.edit = function () { editEngagement(h, d); }; }
     if (act === 'draft') { html += button('submit', 'העברה למצב ממתין לאישור'); hs.submit = function () { submitOnly(h, d); }; }
+    if (act === 'pending') { html += activateButton(why); hs.activate = function () { if (!activationBlockers(d).length) activateDialog(h, d); }; }
     (LIFE_FROM[act] || []).forEach(function (a) {
       if (NEEDS_PROVIDER[a] && !providerOk(d)) { extra.push(LIFE_NO_PROVIDER[a]); return; }
       html += button(a, LIFE[a].button, a === 'pause' ? 'sec' : ''); hs[a] = function () { lifecycle(h, d, a); };
       if (note) extra.push(LIFE_CAN[a]);
     });
+    if (why.length) html += '<p class="ct-small ce-hint-line" id="ce-act-why">' + esc('אי אפשר להפעיל עדיין: ' + why.join(' ')) + '</p>';
     if (note) html += '<p class="ct-small ce-hint-line">' + esc([note].concat(extra).join(' ')) + '</p>';
     else if (extra.length) html += '<p class="ct-small ce-hint-line">' + esc(extra.join(' ')) + '</p>';
     return html ? bar(h, html, hs) : null;
@@ -744,5 +813,5 @@
   // The kit of the modules that come after this one (the prices, the import): the same dialog, the same one helper that writes, the same words. They can send only what ROUTES lists, because `send` is the only way out.
   var kit = { esc: esc, toast: toast, field: field, input: input, textarea: textarea, select: select, readForm: readForm, openDialog: openDialog, write: write, send: send, describe: describe, msg: msg, same: same, norm: norm, lastChange: lastChange,
     stale: function (h, ctl, p, s, headline) { return lifeStale(h, ctl, { provider_id: p, service_id: s }, headline); } };
-  root.KaspchemCatalogEdit = { kit: kit, _t: { lifecycleAfter: lifecycleAfter, LIFE: LIFE, LIFE_FROM: LIFE_FROM, NEEDS_PROVIDER: NEEDS_PROVIDER, PROVIDER_BLOCK: PROVIDER_BLOCK, lifeRefine: lifeRefine, providerOk: providerOk, refusalReasons: refusalReasons, ENGAGEMENT_FIELDS: ENGAGEMENT_FIELDS, EDITABLE_STATES: EDITABLE_STATES, ROUTES: ROUTES, allowed: allowed, describe: describe, MSG: MSG, FIELD_OF: FIELD_OF, diffFields: diffFields, parseTags: parseTags, tagsProblem: tagsProblem, serviceCode: serviceCode, clearanceNote: clearanceNote, kindLabel: kindLabel, SOURCE_KINDS: SOURCE_KINDS, pauseUntilIso: pauseUntilIso, dupItems: dupItems, same: same, norm: norm, convert: convert, msg: msg } };
+  root.KaspchemCatalogEdit = { kit: kit, _t: { activationBlockers: activationBlockers, activationIntro: activationIntro, activateRefine: activateRefine, activateButton: activateButton, lifecycleAfter: lifecycleAfter, LIFE: LIFE, LIFE_FROM: LIFE_FROM, NEEDS_PROVIDER: NEEDS_PROVIDER, PROVIDER_BLOCK: PROVIDER_BLOCK, lifeRefine: lifeRefine, providerOk: providerOk, refusalReasons: refusalReasons, ENGAGEMENT_FIELDS: ENGAGEMENT_FIELDS, EDITABLE_STATES: EDITABLE_STATES, ROUTES: ROUTES, allowed: allowed, describe: describe, MSG: MSG, FIELD_OF: FIELD_OF, diffFields: diffFields, parseTags: parseTags, tagsProblem: tagsProblem, serviceCode: serviceCode, clearanceNote: clearanceNote, kindLabel: kindLabel, SOURCE_KINDS: SOURCE_KINDS, pauseUntilIso: pauseUntilIso, dupItems: dupItems, same: same, norm: norm, convert: convert, msg: msg } };
 })(typeof window !== 'undefined' ? window : this);

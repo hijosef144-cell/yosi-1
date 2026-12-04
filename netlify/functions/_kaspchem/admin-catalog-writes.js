@@ -306,6 +306,7 @@ route('POST', /^\/catalog\/engagements\/(\d+)\/(\d+)\/actions\/(submit|withdraw|
   if (reactivates || controlled) where += ' AND agreement_state = ' + q(e.agreement_state, 'text') + ' AND contact_state = ' + q(e.contact_state, 'text') + ' AND pricing_model = ' + q(e.pricing_model, 'text') + ' AND pricing_id IS NOT DISTINCT FROM ' + q(e.pricing_id === null ? null : String(e.pricing_id), 'bigint');
   if (reactivates) where += ACTIVATION_CHECKS; else if (NEEDS_AVAILABLE_PROVIDER.includes(action)) where += PROVIDER_ROW_FREE;
   const detail = { from: b.expected_activation, to: res.next.activation }; if (reason) detail.reason = reason; if (reactivates) detail.checklist = loaded.list.items.filter((i) => i.blocking).map((i) => i.key + ':' + (i.ok ? 'ok' : 'missing'));
+  if (reactivates) { detail.pricing_id = e.pricing_id; detail.price = loaded.r.price_value; }   // WHAT was activated stays in the journal with WHO and WHEN: the price row and its amount as they were approved (a price edited later does not rewrite this)
   const agreementReset = action === 'reopen' && res.next.agreement_state !== e.agreement_state, contactReset = action === 'reopen' && res.next.contact_state !== e.contact_state;
   if (action === 'reopen') {   // the reason of the retirement is in the journal row of the retirement: not copied again; what was set back is, with the value it had (the old state stays readable in the journal)
     detail.previous_retired_at = loaded.r.retired_at ? new Date(loaded.r.retired_at).toISOString() : null;
