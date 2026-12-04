@@ -60,7 +60,7 @@
     fig.classList.add('imp-go');
     void box.offsetHeight; // the reels are drawn at 0 before they are told to turn
     built.reels.forEach(function (r) { r.cell.style.setProperty('--od-y', r.to); });
-    setTimeout(function () { fig.classList.add('imp-done'); }, built.ms);
+    return setTimeout(function () { fig.classList.add('imp-done', 'imp-flash'); }, built.ms);   // a short gold light on the figure as it stops
   }
   function rest(box) { box.parentNode.classList.add('imp-done'); }
 
@@ -97,6 +97,22 @@
       es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); jobs.filter(function (j) { return j.box === e.target; }).forEach(function (j) { if (j.built) roll(j.box, j.built); else rest(j.box); }); } });
     }, { threshold: 0.6 });
     jobs.forEach(function (j) { io.observe(j.box); });
+    again(jobs, io);
+  }
+  // "See the figures again" (owner, 4.12): only the counting is shown again, over the very figures already on the page. Nothing is fetched and nothing changes.
+  function again(jobs, io) {
+    var btn = document.getElementById('imp-again'), counting = false;
+    if (!btn || !jobs.some(function (j) { return j.built; })) return;
+    btn.hidden = false;
+    btn.addEventListener('click', function () {
+      if (counting || document.documentElement.classList.contains('a11y-still')) return;
+      counting = true; btn.setAttribute('aria-busy', 'true'); io.disconnect();
+      var longest = 0;
+      jobs.forEach(function (j) { j.box.parentNode.classList.remove('imp-go', 'imp-done', 'imp-flash'); j.built = buildReels(j.box, j.text); if (j.built) j.box.parentNode.classList.add('imp-ready'); });
+      void sec.offsetWidth;
+      jobs.forEach(function (j, i) { if (!j.built) return rest(j.box); setTimeout(function () { roll(j.box, j.built); }, i * 200); longest = Math.max(longest, j.built.ms + i * 200); });
+      setTimeout(function () { counting = false; btn.removeAttribute('aria-busy'); jobs.forEach(function (j) { j.box.parentNode.classList.remove('imp-flash'); }); }, longest + 1000);
+    });
   }
 
   var ctl = window.AbortController ? new AbortController() : null;
