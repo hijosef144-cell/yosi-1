@@ -34,6 +34,15 @@ function readQuery(raw, spec) {
   return out;
 }
 
+// The card of an engagement also says whether the system-wide activation switch is open, only so that the screen can say why there is no activation now. Unknown is "closed". The activation itself asks again, inside its own UPDATE.
+async function engagementCard(p, s) {
+  const out = await store.getEngagement(p, s);
+  let open = false;
+  try { open = await guards.activationOpen(); } catch (e) { logError('catalog.activation-switch', e); }
+  out.checklist.switch_open = open;
+  return out;
+}
+
 // The route table is exported so the tests can drive every route with every kind of caller. `sample` is a real path of the route.
 const ROUTES = [
   { name: 'overview', re: /^\/catalog\/overview$/, sample: '/catalog/overview', query: {}, run: () => store.overview() },
@@ -42,7 +51,7 @@ const ROUTES = [
   { name: 'providers.list', re: /^\/catalog\/providers$/, sample: '/catalog/providers', query: { q: 'text', state: PROVIDER_STATES }, run: (c) => store.listProviders(c.q) },
   { name: 'providers.get', re: /^\/catalog\/providers\/(\d+)$/, sample: '/catalog/providers/1', query: {}, run: (c, id) => store.getProvider(idOf(id), c.me.email) },
   { name: 'engagements.list', re: /^\/catalog\/engagements$/, sample: '/catalog/engagements', query: { provider_id: 'id', service_id: 'id', activation: ACTIVATION, pricing_model: MODELS }, run: (c) => store.listEngagements(c.q) },
-  { name: 'engagements.get', re: /^\/catalog\/engagements\/(\d+)\/(\d+)$/, sample: '/catalog/engagements/1/1', query: {}, run: (c, p, s) => store.getEngagement(idOf(p), idOf(s)) },
+  { name: 'engagements.get', re: /^\/catalog\/engagements\/(\d+)\/(\d+)$/, sample: '/catalog/engagements/1/1', query: {}, run: (c, p, s) => engagementCard(idOf(p), idOf(s)) },
   { name: 'prices.list', re: /^\/catalog\/prices$/, sample: '/catalog/prices', query: { q: 'text', provider_id: 'id', service_id: 'id', filter: prices.FILTERS }, run: (c) => prices.listPrices(c.q) },
   { name: 'pricing.rows', re: /^\/catalog\/pricing-rows$/, sample: '/catalog/pricing-rows', query: { q: 'text', service_id: 'id', for_provider_id: 'id', for_service_id: 'id' }, run: (c) => prices.listPricingRows(c.q) },
   { name: 'imports.list', re: /^\/catalog\/imports$/, sample: '/catalog/imports', query: {}, run: (c) => store.listImports(c.q) },

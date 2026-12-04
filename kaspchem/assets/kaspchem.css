@@ -619,13 +619,18 @@ html { scroll-padding-top: 5rem; }                      /* an anchor or a focuse
 .hero { overflow-x: hidden; overflow-x: clip; }        /* the coin comes in from beyond the right edge: never a sideways scroll */
 .qk-row { display: flex; align-items: center; gap: .85rem; margin: 1rem 0 .85rem; max-width: 50rem; }
 .qk-coin { flex: none; width: 3.25rem; height: 3.25rem; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
-.qk-text { display: grid; min-width: 0; }
+.qk-text { display: grid; min-width: 0; position: relative; }
 .qk-text > p { grid-area: 1 / 1; }
 .qk-lead, .qk-ghost { margin: 0; max-width: 44em; font-size: 1.08rem; line-height: 1.6; color: #e6f1ef; font-kerning: none; font-variant-ligatures: none; }  /* the typed copy and the sentence wrap exactly alike */
 .qk-wait .qk-coin, .qk-wait .qk-lead, .qk-typing .qk-lead { opacity: 0; }   /* the sentence stays in the page for a screen reader; only the eye waits for the typed copy */
-.qk-ch { opacity: 0; }
+.qk-hl { color: var(--gold-l); font-weight: 600; }   /* owner 4.12: a few key words in gold, in the sentence itself, so also without motion */
+.qk-ch { opacity: 0; transition: opacity .42s ease-out; }
 .qk-ch.on { opacity: 1; }
-.qk-ch.cur { box-shadow: -2px 0 0 var(--gold-l); }
+.qk-caret { position: absolute; top: 0; left: 0; width: 3px; height: 1.3rem; border-radius: 2px; background: var(--gold-l); box-shadow: 0 0 9px rgba(244,210,127,.6); opacity: 0; pointer-events: none; will-change: transform; }
+.qk-caret.on { opacity: 1; animation: qkCaret .55s ease-in-out infinite alternate; }
+.qk-caret.out { animation: none; opacity: 0; transition: opacity .35s ease-out; }
+@keyframes qkCaret { 0%, 35% { opacity: 1; } 100% { opacity: .1; } }
+@media (forced-colors: active) { .qk-caret { background: CanvasText; box-shadow: none; } }
 .qk-go .qk-coin { animation: qkCoin .95s cubic-bezier(.22,.8,.24,1) both; }
 @keyframes qkCoin { 0% { opacity: 0; transform: translateX(min(55vw, 34rem)) scale(2.7) rotate(200deg); } 22% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 @media (max-width: 480px) { .qk-row { gap: .65rem; align-items: flex-start; } .qk-coin { width: 2.6rem; height: 2.6rem; margin-top: .15rem; } }
