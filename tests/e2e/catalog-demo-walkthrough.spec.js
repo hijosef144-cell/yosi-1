@@ -3,6 +3,7 @@
 //   1. the registry of providers   2. the services and the engagements   3. the prices and their states of approval   4. loading the CSV of the sheet   5. the data after the import, in the demo environment
 // Screenshots are written to tests/shots/<project>-demo-NN-name.png. Nothing here touches Neon, the production site or any network; the real sheet is not imported.
 const fs = require('fs');
+const { openScreen } = require('./admin-nav');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
 const { startDemo } = require('../catalog-demo-server');
@@ -23,7 +24,7 @@ test('the demonstration: providers, services and engagements, prices and approva
   test.setTimeout(180000);
   await demo.setMode('full'); fs.mkdirSync('tests/shots', { recursive: true });
   let n = 0; const shot = async (name, full) => { n++; await page.screenshot({ path: 'tests/shots/' + ti.project.name + '-demo-' + String(n).padStart(2, '0') + '-' + name + '.png', fullPage: full !== false }); };
-  await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await page.getByRole('button', { name: 'קטלוג ספקים' }).click(); await ready(page);
+  await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await openScreen(page, 'catalog'); await ready(page);
 
   // 1. the registry of providers
   await nav(page, 'נותני שירות'); await expect(body(page)).toContainText('[דמו] נותן שירות א׳'); await expect(body(page)).toContainText('זמין'); await expect(body(page)).toContainText('בארכיון'); await shot('providers');
