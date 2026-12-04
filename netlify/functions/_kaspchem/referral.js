@@ -1,6 +1,6 @@
 'use strict';
-// Automatic referral of a family's request to the provider of the service the family chose (owner decision of 3.12.2026): the family picks one service, confirms in the form that its contact
-// details and the topics found go to THAT provider, and the request is e-mailed to the provider with no administrator in between. The administration is for follow-up, supervision and faults.
+// Automatic referral of a family's request to the provider of the service the family chose (owner decision of 3.12.2026): the family picks one service, confirms in the form (one box, the lawyer's
+// wording of 04.12.2026, with the privacy policy that describes the transfer), and the request is e-mailed to the provider with no administrator in between. The administration is for follow-up, supervision and faults.
 //
 // Order of events (each step is recorded before the next one happens):
 //   1. precheck       the chosen price is offered right now (every catalog condition + the stop switch) and has exactly one active provider with an address; the environment is sane;
@@ -22,7 +22,8 @@ const { opsAlert } = require('./ops-alert');
 
 const SWITCH_KEY = 'private.referral_email_enabled';
 const PREFIX = 'private.referral.';
-const CONSENT_VERSION = 'transfer-2026-12-v2';   // bump whenever the transfer consent wording in kaspchem/assets/wizard.js changes (a test pins that wording)
+const CONSENT_VERSION = 'single-2026-12-v1';     // the one box of the automatic route; bump whenever its wording in kaspchem/assets/wizard.js changes (a test pins that wording and the version)
+const FAMILY_FIRST_DAYS = 14;                    // the lawyer's approval of 04.12.2026: later than this after the consent, the family is asked first and only then is anything sent again
 const MAX_ATTEMPTS = 3;                          // in all: the automatic ones at submit time plus the retries from the administration
 const AUTO_ATTEMPTS = 2;                         // at submit time: one immediate second try, only after a failure that certainly sent nothing
 const STALE_MS = 5 * 60 * 1000;                  // a "sending" row older than this is a crashed attempt: the administration may retry it knowingly
@@ -88,7 +89,7 @@ function buildMessage(v, applicant, titles) {
     '',
     titles.length ? 'נושאים שעלו בבדיקה (כותרות בלבד):\n' + titles.map((t) => '• ' + t).join('\n') : 'נושאים שעלו בבדיקה: לא צוינו.',
     '',
-    'הסכמה: הפונה אישר/ה במפורש בטופס באתר, ב־' + when + ' (נוסח הסכמה ' + v.consent_version + '), להעביר אליך את הפרטים האלה לצורך יצירת קשר בנושא השירות הזה בלבד.',
+    'הסכמה: הפונה סימן/ה בטופס באתר, ב־' + when + ' (נוסח הסכמה ' + v.consent_version + '), את ההסכמה לכך שכספכם או נותן השירות מטעמם ייצרו קשר בנושאים שהוצגו, בהתאם למדיניות הפרטיות. הפרטים מועברים אליך לצורך יצירת קשר בנושא השירות הזה בלבד.',
     'לא נמסרו: מספר זהות, מסמכים ותשובות הבדיקה המלאות. אם תזדקק להם, יש לאסוף אותם ישירות מהפונה בערוץ מאובטח שלך ובאישורו.',
     '',
     'בבקשה: ליצור קשר עם הפונה בהקדם; להשתמש בפרטים רק למטרה הזו; אם הפונה מבקש תיקון או מחיקה של פרטיו, ליישם זאת ולהודיע לכספכם.',
@@ -103,7 +104,7 @@ function buildMessage(v, applicant, titles) {
     '<p><b>שירות שנבחר:</b> ' + esc(v.service_name) + (v.price != null ? '<br>המחיר שהוצג למשפחה: ' + esc(shekel(v.price)) + ', המחיר המוסכם לשירות זה.' : '') + '<br>השירות נבחר על ידי הפונה. הבדיקה באתר היא כללית ואינה קובעת צורך או זכאות.</p>' +
     '<p><b>פרטי הפונה</b><br>שם: ' + esc(applicant.name) + '<br>טלפון: <span dir="ltr">' + esc(applicant.phone) + '</span><br>דוא״ל: <span dir="ltr">' + esc(applicant.email) + '</span></p>' +
     '<p><b>נושאים שעלו בבדיקה (כותרות בלבד)</b></p>' + (titles.length ? '<ul>' + titles.map(li).join('') + '</ul>' : '<p>לא צוינו.</p>') +
-    '<p style="background:#f6f1e4;padding:10px 12px;border-right:4px solid #c9a24b"><b>הסכמה:</b> הפונה אישר/ה במפורש בטופס באתר, ב־' + whenHtml + ' (נוסח הסכמה ' + esc(v.consent_version) + '), להעביר אליך את הפרטים האלה לצורך יצירת קשר בנושא השירות הזה בלבד.</p>' +
+    '<p style="background:#f6f1e4;padding:10px 12px;border-right:4px solid #c9a24b"><b>הסכמה:</b> הפונה סימן/ה בטופס באתר, ב־' + whenHtml + ' (נוסח הסכמה ' + esc(v.consent_version) + '), את ההסכמה לכך שכספכם או נותן השירות מטעמם ייצרו קשר בנושאים שהוצגו, בהתאם למדיניות הפרטיות. הפרטים מועברים אליך לצורך יצירת קשר בנושא השירות הזה בלבד.</p>' +
     '<p><b>לא נמסרו:</b> מספר זהות, מסמכים ותשובות הבדיקה המלאות. אם תזדקק להם, יש לאסוף אותם ישירות מהפונה בערוץ מאובטח שלך ובאישורו.</p>' +
     '<p>בבקשה: ליצור קשר עם הפונה בהקדם; להשתמש בפרטים רק למטרה הזו; אם הפונה מבקש תיקון או מחיקה של פרטיו, ליישם זאת ולהודיע לכספכם.<br>אפשר להשיב להודעה הזו: התשובה תגיע ישירות לפונה.</p>' +
     '<p style="color:#667">כספכם: ארגון חסד הפועל בשיתוף מצפן כלכלי</p></div>';
@@ -244,7 +245,7 @@ async function forApplicant(aid) {
 }
 const view = (v, updatedAt) => ({ request_id: v.request_id, service_id: v.service_id, service: v.service_name, provider: v.provider_name, professional_id: v.professional_id, price: v.price, status: v.status, attempts: v.attempts, max_attempts: MAX_ATTEMPTS,
   last_error: v.last_error || null, created_at: v.created_at, last_attempt_at: v.last_attempt_at || null, sent_at: v.sent_at || null, mail_mode: v.mail_mode || null, consent_version: v.consent_version, consent_at: v.consent_at, fields_sent: v.fields_sent || [],
-  stale: v.status === 'sending' && v.last_attempt_at ? Date.now() - Date.parse(v.last_attempt_at) > STALE_MS : false, maybe_delivered: v.maybe_delivered === true, needs_confirm: v.status !== 'sent' && v.status !== 'sunk' && (v.status === 'unconfirmed' || v.status === 'sending' || v.maybe_delivered === true), subject: subjectOf(v), updated_at: updatedAt });
+  stale: v.status === 'sending' && v.last_attempt_at ? Date.now() - Date.parse(v.last_attempt_at) > STALE_MS : false, needs_family: v.status !== 'sent' && v.status !== 'sunk' && consentIsOld(v), maybe_delivered: v.maybe_delivered === true, needs_confirm: v.status !== 'sent' && v.status !== 'sunk' && (v.status === 'unconfirmed' || v.status === 'sending' || v.maybe_delivered === true), subject: subjectOf(v), updated_at: updatedAt });
 async function counts() { const rows = await db.query("SELECT value->>'status' AS status, count(*)::int AS n FROM settings WHERE key LIKE $1 GROUP BY 1", [PREFIX + '%']); const o = { pending: 0, sending: 0, sent: 0, sunk: 0, failed: 0, unconfirmed: 0, held: 0 }; rows.forEach((r) => { o[r.status] = r.n; }); return o; }
 async function setSwitch(enabled, actor) {
   await db.query("INSERT INTO settings (key, value, updated_by) VALUES ($1, $2::jsonb, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()", [SWITCH_KEY, JSON.stringify(enabled === true), actor]);
@@ -291,8 +292,9 @@ async function stillOffered(v, requestTopic) {
   if (String(o.provider_email).toLowerCase() !== String(v.recipient || '').toLowerCase()) return { ok: false, reason: 'recipient_changed' };
   return { ok: true };
 }
+const consentIsOld = (v) => !(Date.now() - Date.parse(v.consent_at) <= FAMILY_FIRST_DAYS * 24 * 60 * 60 * 1000);   // an unreadable date counts as old
 async function retry(rid, sid, actor, event, opts) {
-  const allowStale = !!(opts && opts.allowStale), confirmed = !!(opts && opts.confirmResend);
+  const allowStale = !!(opts && opts.allowStale), confirmed = !!(opts && opts.confirmResend), familyAsked = !!(opts && opts.familyContacted);
   const v = await read(rid, sid); if (!v) throw new HttpError(404, 'not_found');
   if (v.status === 'sent' || v.status === 'sunk') throw new HttpError(409, 'already_sent', 'ההפניה כבר נשלחה. שליחה נוספת אינה מתבצעת.');
   if (Number(v.attempts) >= MAX_ATTEMPTS) throw new HttpError(409, 'attempts_exhausted', 'הגיעו למספר הניסיונות המרבי (' + MAX_ATTEMPTS + '). יש לטפל ידנית.');
@@ -304,6 +306,10 @@ async function retry(rid, sid, actor, event, opts) {
   if (!confirmed && (v.status === 'unconfirmed' || v.status === 'sending' || v.maybe_delivered === true)) {   // the earlier message may have arrived: a second one goes out only after a person looked
     await audit('referral.retry_needs_confirm', rid, { service_id: sid, by: actor });
     throw new HttpError(409, 'confirm_required', 'לא ידוע אם ההודעה הקודמת נמסרה. לפני שליחה נוספת בדקו בתיבת "נשלחו" של חשבון הדואר שאין הודעה עם הנושא "' + subjectOf(v) + '", ואז אשרו את השליחה.');
+  }
+  if (consentIsOld(v) && !familyAsked) {   // more than FAMILY_FIRST_DAYS since the consent: nothing is claimed or sent until a person states that the family was asked
+    await audit('referral.retry_needs_family', rid, { service_id: sid, by: actor });
+    throw new HttpError(409, 'family_contact_required', 'עברו יותר מ־' + FAMILY_FIRST_DAYS + ' ימים מההסכמה. לפני שליחה פונים קודם למשפחה. אם פניתם והמשפחה עדיין מעוניינת, אשרו את השליחה.');
   }
   const applicant = { name: r.name, phone: r.phone, email: r.email || '' };   // exactly this object is checked below and, if it passes, is what the message is built from
   const contactIssue = contactCheck(v, applicant, ctx.dbEnv);
@@ -320,9 +326,9 @@ async function retry(rid, sid, actor, event, opts) {
   }
   const topic = await require('./content').loadTopic(r.topic);
   const titles = topic ? titlesOf(topic, r.findings) : [];
-  await audit('referral.retry', rid, { service_id: sid, by: actor });
+  await audit('referral.retry', rid, Object.assign({ service_id: sid, by: actor }, consentIsOld(v) ? { family_contacted: true } : {}));
   const out = await attempt(v, applicant, titles, ctx, { allowStale, confirmed });
   return view(out || v, new Date().toISOString());
 }
 
-module.exports = { precheck, refer, mailContext, hostOf, list, forRequest, forApplicant, counts, setSwitch, retry, summary, titlesOf, buildMessage, keyOf, contactHash, saltId, saltReady, CONSENT_VERSION, SWITCH_KEY, PREFIX, MAX_ATTEMPTS, FIELDS_SENT };
+module.exports = { precheck, refer, mailContext, hostOf, list, forRequest, forApplicant, counts, setSwitch, retry, summary, titlesOf, buildMessage, keyOf, contactHash, saltId, saltReady, CONSENT_VERSION, FAMILY_FIRST_DAYS, SWITCH_KEY, PREFIX, MAX_ATTEMPTS, FIELDS_SENT };

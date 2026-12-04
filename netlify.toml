@@ -58,6 +58,105 @@
   status = 200
   force = true
 
+# The pages of matzpenkalkali.com that load analytics are not served on kaspchem.com (4.12: the privacy policy of Kaspchem says the site uses no analytics): they move to their own domain.
+# Only these paths and only that host; tests/kaspchem-domain-analytics.test.js fails when a page with analytics has no rule here.
+[[redirects]]
+  from = "https://kaspchem.com/pension-calc"
+  to = "https://matzpenkalkali.com/pension-calc"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/pension-calc.html"
+  to = "https://matzpenkalkali.com/pension-calc"
+  status = 301
+  force = true
+
+# Netlify rejects a rule that holds non-ASCII characters, so the Hebrew addresses are written percent-encoded.
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%90%D7%A0%D7%95%D7%A0%D7%94"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%90%D7%A0%D7%95%D7%A0%D7%94"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%90%D7%A0%D7%95%D7%A0%D7%94.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%90%D7%A0%D7%95%D7%A0%D7%94"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%9E%D7%97%D7%99%D7%A8-%D7%9C%D7%9E%D7%A9%D7%AA%D7%9B%D7%9F"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%9E%D7%97%D7%99%D7%A8-%D7%9C%D7%9E%D7%A9%D7%AA%D7%9B%D7%9F"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%9E%D7%97%D7%99%D7%A8-%D7%9C%D7%9E%D7%A9%D7%AA%D7%9B%D7%9F.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%9E%D7%97%D7%99%D7%A8-%D7%9C%D7%9E%D7%A9%D7%AA%D7%9B%D7%9F"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A0%D7%93%D7%9C%D7%9F-%D7%9E%D7%A7%D7%A6%D7%95%D7%A2%D7%99"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A0%D7%93%D7%9C%D7%9F-%D7%9E%D7%A7%D7%A6%D7%95%D7%A2%D7%99"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A0%D7%93%D7%9C%D7%9F-%D7%9E%D7%A7%D7%A6%D7%95%D7%A2%D7%99.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A0%D7%93%D7%9C%D7%9F-%D7%9E%D7%A7%D7%A6%D7%95%D7%A2%D7%99"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A2%D7%9C%D7%95%D7%AA-%D7%93%D7%99%D7%A8%D7%94"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A2%D7%9C%D7%95%D7%AA-%D7%93%D7%99%D7%A8%D7%94"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A2%D7%9C%D7%95%D7%AA-%D7%93%D7%99%D7%A8%D7%94.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A2%D7%9C%D7%95%D7%AA-%D7%93%D7%99%D7%A8%D7%94"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A8%D7%99%D7%91%D7%99%D7%AA-%D7%93%D7%A8%D7%99%D7%91%D7%99%D7%AA"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A8%D7%99%D7%91%D7%99%D7%AA-%D7%93%D7%A8%D7%99%D7%91%D7%99%D7%AA"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A8%D7%99%D7%91%D7%99%D7%AA-%D7%93%D7%A8%D7%99%D7%91%D7%99%D7%AA.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A8%D7%99%D7%91%D7%99%D7%AA-%D7%93%D7%A8%D7%99%D7%91%D7%99%D7%AA"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A9%D7%9B%D7%A8-%D7%91%D7%A8%D7%95%D7%98%D7%95-%D7%A0%D7%98%D7%95"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A9%D7%9B%D7%A8-%D7%91%D7%A8%D7%95%D7%98%D7%95-%D7%A0%D7%98%D7%95"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A9%D7%9B%D7%A8-%D7%91%D7%A8%D7%95%D7%98%D7%95-%D7%A0%D7%98%D7%95.html"
+  to = "https://matzpenkalkali.com/%D7%9E%D7%97%D7%A9%D7%91%D7%95%D7%9F-%D7%A9%D7%9B%D7%A8-%D7%91%D7%A8%D7%95%D7%98%D7%95-%D7%A0%D7%98%D7%95"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/knowledge"
+  to = "https://matzpenkalkali.com/knowledge/"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/knowledge/*"
+  to = "https://matzpenkalkali.com/knowledge/:splat"
+  status = 301
+  force = true
+
 [[redirects]]
   from = "/admin"
   to = "/admin/index.html"
