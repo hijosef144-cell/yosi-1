@@ -1,5 +1,5 @@
 // The family path of the automatic referral (3.12), in a real browser, on the local referral demo (tests/referral-demo-server.js): invented data, a mail SINK as the only mailbox, nothing leaves the machine.
-// First question to the "e-mail" the provider would get: result, the service chooser, the form with its two consents, the success message with the request number, and what the administration shows.
+// First question to the "e-mail" the provider would get: result, the service chooser, the form with its one consent box (the lawyer, 4.12), the success message with the request number, and what the administration shows.
 const { test, expect } = require('@playwright/test');
 const { startReferralDemo } = require('../referral-demo-server');
 
@@ -19,7 +19,7 @@ async function toResult(page, answers, opts) {
 }
 const sink = async (request) => (await (await request.get(BASE + '/__demo/sink.json')).json());
 
-test('the whole path: choose a service, give both consents, see the request number and the truth about the transfer, and the provider\'s message is in the sink (and only there)', async ({ page, request }) => {
+test('the whole path: choose a service, give the consent, see the request number and the truth about the transfer, and the provider\'s message is in the sink (and only there)', async ({ page, request }) => {
   const google = []; page.on('request', (r) => { if (/google/.test(new URL(r.url()).host)) google.push(r.url()); });
   const before = (await sink(request)).length;
   await toResult(page, TAX);
@@ -29,28 +29,28 @@ test('the whole path: choose a service, give both consents, see the request numb
   await expect(rows.first()).toContainText('נותן שירות לדוגמה'); await expect(page.locator('.paths')).toContainText('המחיר שמוצג הוא המחיר המוסכם לשירות, והתשלום הוא ישירות אליו');
   await page.locator('label.svc', { hasText: 'תיאום מס' }).click(); await expect(page.locator('#cta')).toBeEnabled();
   await page.locator('#cta').click(); await page.waitForSelector('#lead');
-  await expect(page.locator('#sel-sum')).toContainText('תיאום מס'); await expect(page.locator('#tr-text')).toContainText('נותן שירות לדוגמה'); await expect(page.locator('#tr-text')).toContainText('לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי');
-  await expect(page.locator('.abroad')).toContainText('מחוץ לישראל (אירופה וארצות הברית)');
-  // both consents are required, separately
-  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email); await page.check('#c-contact');
-  await page.click('#send'); await expect(page.locator('#e-transfer')).toContainText('יש לאשר'); expect((await sink(request)).length).toBe(before);
-  await page.check('#c-transfer'); await page.click('#send'); await page.waitForSelector('#done');
+  await expect(page.locator('#sel-sum')).toContainText('תיאום מס'); await expect(page.locator('#sel-sum')).toContainText('נותן שירות לדוגמה'); await expect(page.locator('#sel-sum .sent-line')).toContainText('יועברו לנותן השירות: שם, טלפון, דוא״ל, השירות שבחרתם וכותרות הממצאים מהבדיקה');
+  // one box, and without it nothing is sent
+  await expect(page.locator('#lead input[type=checkbox]')).toHaveCount(1);
+  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email);
+  await page.click('#send'); await expect(page.locator('#e-consent')).not.toBeEmpty(); expect((await sink(request)).length).toBe(before);
+  await page.check('#c-consent'); await page.click('#send'); await page.waitForSelector('#done');
   await expect(page.locator('#done')).toContainText('מספר פנייה'); await expect(page.locator('#done')).toContainText('מצב הדגמה'); await expect(page.locator('#done')).toContainText('לא נשלח דבר לנותן שירות אמיתי'); await expect(page.locator('#done')).not.toContainText('נשלחו אל');   // a test mailbox is never called "sent"
   const box = await sink(request); expect(box.length).toBe(before + 1); const m = box[box.length - 1];
   expect(m.to).toBe('demo-provider@example.test'); expect(m.replyTo).toBe(FAMILY.email); expect(m.text).toContain(FAMILY.name); expect(m.text).toContain('תיאום מס'); expect(m.text).toContain('עבודה חלקית או אצל כמה מעסיקים'); expect(m.text).not.toContain('עבדתי חלק מהשנה');
   expect(google).toEqual([]);   // no request to Google at all (the fonts are this site's own)
 });
 
-test('changing the choice after the form opened updates the summary and the consent, and the consent must be given again', async ({ page }) => {
+test('changing the choice after the form opened updates the summary, and the consent must be given again', async ({ page }) => {
   await toResult(page, TAX);
-  await page.locator('label.svc', { hasText: 'תיאום מס' }).click(); await page.locator('#cta').click(); await page.waitForSelector('#lead'); await page.check('#c-transfer');
+  await page.locator('label.svc', { hasText: 'תיאום מס' }).click(); await page.locator('#cta').click(); await page.waitForSelector('#lead'); await page.check('#c-consent');
   await page.locator('label.svc', { hasText: 'בדיקת והגשת החזר מס' }).click();
-  await expect(page.locator('#sel-sum')).toContainText('בדיקת והגשת החזר מס'); await expect(page.locator('#tr-text')).toContainText('בדיקת והגשת החזר מס'); await expect(page.locator('#c-transfer')).not.toBeChecked();
+  await expect(page.locator('#sel-sum')).toContainText('בדיקת והגשת החזר מס'); await expect(page.locator('#c-consent')).not.toBeChecked();
 });
 
 test('the stop: with the switch closed the family is not offered a choice (the earlier card), and a submit that was already open is refused politely with nothing sent', async ({ page, request, browser }) => {
   await toResult(page, TAX); await page.locator('label.svc', { hasText: 'תיאום מס' }).click(); await page.locator('#cta').click(); await page.waitForSelector('#lead');
-  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email); await page.check('#c-contact'); await page.check('#c-transfer');
+  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email); await page.check('#c-consent');
   const before = (await sink(request)).length;
   await request.get(BASE + '/__demo/switch?open=0');   // an administrator presses the stop while the family is filling the form
   await page.click('#send'); await expect(page.locator('#form-err')).toContainText('כרגע אינו זמין'); expect((await sink(request)).length).toBe(before);
@@ -62,14 +62,14 @@ test('the stop: with the switch closed the family is not offered a choice (the e
 
 test('the administration shows the referral: state, attempts, the stop switch with its confirmation, and the request page', async ({ page, request }) => {
   await toResult(page, TAX); await page.locator('label.svc', { hasText: 'תיאום מס' }).click(); await page.locator('#cta').click(); await page.waitForSelector('#lead');
-  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', '0509876543'); await page.fill('#f-email', FAMILY.email); await page.check('#c-contact'); await page.check('#c-transfer'); await page.click('#send'); await page.waitForSelector('#done');
+  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', '0509876543'); await page.fill('#f-email', FAMILY.email); await page.check('#c-consent'); await page.click('#send'); await page.waitForSelector('#done');
   await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await page.getByRole('button', { name: 'הפניות לספקים', exact: true }).click(); await page.waitForSelector('#refstate');
   await expect(page.locator('#refstate')).toContainText('פתוחה'); await expect(page.locator('#refstate')).toContainText('תיבת בדיקות בלבד');
   await expect(page.locator('#reftbl tbody tr').first()).toContainText('נשמרה בתיבת בדיקות'); await expect(page.locator('#reftbl tbody tr').first()).toContainText('1 מתוך 3');
   // the intended recipient is shown to the administrators; date and time on two lines, left to right
   await expect(page.locator('#reftbl tbody tr').first()).toContainText('demo-provider@example.test');
   const dt = page.locator('#reftbl tbody tr').first().locator('.dt'); expect((await dt.innerText()).replace(/\s+/g, ' ')).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/); expect(await dt.locator('br').count()).toBe(1);
-  await page.locator('button[data-open]').first().click(); await page.waitForSelector('#refarea table'); await expect(page.locator('#refarea')).toContainText('transfer-2026-12-v2'); await expect(page.locator('#refarea')).toContainText('לא הועברו מספר זהות');
+  await page.locator('button[data-open]').first().click(); await page.waitForSelector('#refarea table'); await expect(page.locator('#refarea')).toContainText('single-2026-12-v1'); await expect(page.locator('#refarea')).toContainText('לא הועברו מספר זהות');
   await page.locator('#x').click();
   await page.locator('#refstop').click(); await page.waitForSelector('#refgo'); await expect(page.locator('#refstate')).toContainText('עצורה');
   await page.locator('#refgo').click(); await expect(page.locator('#refstate')).toContainText('עצורה');   // opening needs the confirmation box: without it nothing changes
@@ -137,7 +137,7 @@ test('the progress bar: a check inside each finished step and a visible percenta
 
 test('the success screen: a short coin animation under the tick, once, still for reduced motion, and nothing in it about money found', async ({ page }) => {
   await toForm(page);
-  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email); await page.check('#c-contact'); await page.check('#c-transfer');
+  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email); await page.check('#c-consent');
   await page.click('#send'); await page.waitForSelector('#done');
   await expect(page.locator('.coinpile')).toHaveAttribute('aria-hidden', 'true'); await expect(page.locator('.coinpile .cp')).toHaveCount(6);
   expect(await page.locator('.coinpile .cp').first().evaluate((e) => getComputedStyle(e).animationIterationCount)).toBe('1');   // once
@@ -146,17 +146,26 @@ test('the success screen: a short coin animation under the tick, once, still for
   expect(await page.locator('.coinpile .cp').first().evaluate((e) => getComputedStyle(e).animationName)).toBe('none');   // reduced motion: the pile is simply there
 });
 
-test('the form: two separate consents, the transfer consent short and complete, price, payment and rights one tap away, the storage abroad stated', async ({ page }) => {
+test('the form: one consent box in the lawyer\'s words, no marketing said in bold, the privacy policy one tap away, what is passed on named beside the choice', async ({ page }) => {
   await toForm(page);
-  await expect(page.locator('#c-contact')).toBeVisible(); await expect(page.locator('#c-transfer')).toBeVisible();   // two separate boxes
-  const label = await page.locator('#tr-text').innerText(); expect(label.length).toBeLessThan(340);
-  for (const must of ['נותן שירות לדוגמה', 'תיאום מס', 'שם, טלפון, דוא״ל', 'כותרות הממצאים מהבדיקה בלבד', 'לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי', 'בנושא השירות הזה בלבד']) expect(label).toContain(must);
-  const more = page.locator('.tr-more'); await expect(more).toHaveJSProperty('open', false);
-  await more.locator('summary').click(); await expect(page.locator('#tr-more')).toContainText('המחיר שמוצג, 80 ₪, הוא המחיר המוסכם לשירות הזה'); await expect(page.locator('#tr-more')).toContainText('התשלום הוא ישירות לנותן השירות ולא דרך כספכם'); await expect(page.locator('#tr-more')).toContainText('תיקון או מחיקה');
-  await expect(page.locator('.abroad')).toContainText('מחוץ לישראל (אירופה וארצות הברית)');
-  // the details follow a changed choice, and the consent must be given again
-  await page.check('#c-transfer'); await page.locator('label.svc', { hasText: 'בדיקת והגשת החזר מס' }).click();
-  await expect(page.locator('#c-transfer')).not.toBeChecked(); await expect(page.locator('#tr-more')).toContainText('המחיר שמוצג, 120 ₪');
+  await expect(page.locator('#lead input[type=checkbox]')).toHaveCount(1); await expect(page.locator('#c-consent')).toBeVisible();
+  const text = await page.locator('#consent-text').innerText();
+  for (const must of ['אני מאשר/ת שכספכם או נותן השירות מטעמם הפועל כעצמאי', 'ייצור איתי קשר בנושאים שהוצגו לי', 'בהתאם למדיניות הפרטיות', 'אנחנו לא שולחים מיילים שיווקיים כלל!']) expect(text).toContain(must);
+  await expect(page.locator('#consent-text a')).toHaveAttribute('href', '/kaspchem/privacy');
+  expect(Number(await page.locator('#consent-text .no-mkt').evaluate((e) => getComputedStyle(e).fontWeight))).toBeGreaterThanOrEqual(700);
+  await expect(page.locator('#sel-sum')).toContainText('80 ₪ (מחיר מוסכם)'); await expect(page.locator('#sel-sum .sent-line')).toContainText('יועברו לנותן השירות');
+  // the summary follows a changed choice, and the consent must be given again
+  await page.check('#c-consent'); await page.locator('label.svc', { hasText: 'בדיקת והגשת החזר מס' }).click();
+  await expect(page.locator('#c-consent')).not.toBeChecked(); await expect(page.locator('#sel-sum')).toContainText('120 ₪');
+});
+
+test('an e-mail address that cannot take mail is returned to the family before anything is stored or sent', async ({ page, request }) => {
+  const before = (await sink(request)).length;
+  await toForm(page);
+  await page.fill('#f-name', 'מאיה רון'); await page.fill('#f-phone', '0504447766'); await page.fill('#f-email', 'maya@nodomain.example.test'); await page.check('#c-consent');
+  await page.click('#send'); await expect(page.locator('#e-email')).toContainText('לא מצאנו תיבות דואר'); await expect(page.locator('#done')).toHaveCount(0); await expect(page.locator('#send')).toBeEnabled();
+  expect((await sink(request)).length).toBe(before);
+  await page.fill('#f-email', 'maya@example.test'); await page.click('#send'); await page.waitForSelector('#done'); expect((await sink(request)).length).toBe(before + 1);
 });
 
 for (const [status, must, mustNot] of [
@@ -167,7 +176,7 @@ for (const [status, must, mustNot] of [
   test('the message after sending says what is true when the state is "' + status + '" (handed to the mail service is not delivered; a failure is not hidden)', async ({ page }) => {
     await page.route('**/api/kaspchem/lead', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ref: 7, referral: { status, provider: 'נותן שירות לדוגמה', service: 'תיאום מס', mail_mode: status === 'sent' ? 'live' : null } }) }));   // the answer only: no request reaches the server, no message anywhere
     await toForm(page);
-    await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email); await page.check('#c-contact'); await page.check('#c-transfer');
+    await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email); await page.check('#c-consent');
     await page.click('#send'); await page.waitForSelector('#done');
     for (const m of must) await expect(page.locator('#done')).toContainText(m);
     for (const m of mustNot) await expect(page.locator('#done')).not.toContainText(m);
@@ -179,7 +188,7 @@ const DUPLICATE_SAYS = ['פנייה עם אותם פרטים לשירות הזה
 test('a duplicate answer shows no request number and nothing about the state of the earlier request, even if the answer carried them, and promises no time', async ({ page }) => {
   await page.route('**/api/kaspchem/lead', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ref: 7, duplicate: true, referral: { status: 'sent', provider: 'נותן שירות לדוגמה', service: 'תיאום מס', mail_mode: 'live' } }) }));   // the answer only: no request reaches the server
   await toForm(page);
-  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email); await page.check('#c-contact'); await page.check('#c-transfer');
+  await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', FAMILY.phone); await page.fill('#f-email', FAMILY.email); await page.check('#c-consent');
   await page.click('#send'); await page.waitForSelector('#done');
   const done = page.locator('#done');
   for (const m of DUPLICATE_SAYS) await expect(done).toContainText(m);
@@ -196,7 +205,7 @@ test('on the real route: a repeat of the same details for the same service is no
   const before = (await sink(request)).length;
   const submit = async (who, service) => {
     await toForm(page, service);
-    await page.fill('#f-name', who.name); await page.fill('#f-phone', who.phone); await page.fill('#f-email', who.email); await page.check('#c-contact'); await page.check('#c-transfer');
+    await page.fill('#f-name', who.name); await page.fill('#f-phone', who.phone); await page.fill('#f-email', who.email); await page.check('#c-consent');
     await page.click('#send'); await page.waitForSelector('#done');
     const no = page.locator('#done .refno strong');
     return { text: await page.locator('#done').innerText(), no: (await no.count()) ? await no.innerText() : null };

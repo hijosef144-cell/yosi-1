@@ -1,7 +1,7 @@
 'use strict';
 // The wording of the transfer consent (what a family agrees to when it sends the form on the automatic route) is a legal text: it is pinned here together with its version label.
 // Change a word on purpose and this test fails until the version in netlify/functions/_kaspchem/referral.js (CONSENT_VERSION) and the pin below are changed in the same reviewed commit,
-// so that every referral records exactly the wording the family saw. The wording itself still waits for the lawyer's approval before the public route is switched on.
+// so that every referral records exactly the wording the family saw.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'); const path = require('path'); const crypto = require('crypto');
@@ -10,7 +10,7 @@ const referral = require('../netlify/functions/_kaspchem/referral');
 const WORDING = fs.readFileSync(path.join(__dirname, '..', 'kaspchem', 'assets', 'wizard.js'), 'utf8').replace(/\r\n/g, '\n');
 const a = WORDING.indexOf('/* CONSENT-TRANSFER-BEGIN'), b = WORDING.indexOf('/* CONSENT-TRANSFER-END */');
 const block = WORDING.slice(a, b + '/* CONSENT-TRANSFER-END */'.length);
-const PINNED = { version: 'transfer-2026-12-v2', sha256_16: 'baebb608d2da2d52' };   // v2 (3.12, the short form): a draft for the lawyer, like v1 before it; v1 is in git history (ee29959) and in legal file 15
+const PINNED = { version: 'single-2026-12-v1', sha256_16: '121db3150d3c3e5d' };   // 4.12: the one box, the lawyer's own text (answers and edits of 04.12.2026). The two-box drafts v1 and v2 are in git history.
 
 test('the transfer consent wording is exactly the pinned one, and its version label is the one the referrals record', () => {
   assert.ok(a > 0 && b > a, 'the wording block is in wizard.js');
@@ -18,10 +18,12 @@ test('the transfer consent wording is exactly the pinned one, and its version la
   assert.equal(referral.CONSENT_VERSION, PINNED.version);
 });
 
-test('the wording says what the message carries, to whom, what is not carried, who sets the price, the right to correction and removal, and storage abroad; and the message carries only that', () => {
-  const must = ['אוטומטית, בדוא״ל', 'נותן שירות עצמאי', 'שם, טלפון, דוא״ל', 'כותרות הממצאים מהבדיקה בלבד', 'בנושא השירות הזה בלבד', 'לא יועברו מספר זהות, מסמכים או התשובות המלאות שלי', 'המחיר המוסכם לשירות הזה', 'התשלום הוא ישירות לנותן השירות ולא דרך כספכם', 'תיקון או מחיקה', 'ונודיע על כך לנותן השירות', '/kaspchem/privacy',
-    'יישמר ויעובד גם מחוץ לישראל (אירופה וארצות הברית)'];
+test('the one box is the wording of the lawyer with the no-marketing sentence in bold, the line beside the choice names what is passed on, and the message carries only that', () => {
+  const must = ['אני מאשר/ת שכספכם או נותן השירות מטעמם הפועל כעצמאי, ייצור איתי קשר בנושאים שהוצגו לי, בהתאם ל', '/kaspchem/privacy', 'מדיניות הפרטיות</a>', '<b class="no-mkt">אנחנו לא שולחים מיילים שיווקיים כלל!</b>',
+    'יועברו לנותן השירות: שם, טלפון, דוא״ל, השירות שבחרתם וכותרות הממצאים מהבדיקה.', "var SHOWN_CONSENT = 'single-2026-12-v1';"];
   for (const m of must) assert.ok(block.includes(m), 'the wording contains: ' + m);
+  assert.ok(block.includes("var SHOWN_CONSENT = '" + referral.CONSENT_VERSION + "';"), 'the page sends the version the server records');
+  assert.ok(!WORDING.includes('c-transfer'), 'there is no second box');
   // what the wording promises is what the message builder passes on: name, phone, e-mail, service, price, finding titles, request number, consent version: nothing else
   assert.deepEqual(referral.FIELDS_SENT, ['name', 'phone', 'email', 'service', 'price', 'finding_titles', 'request_number', 'consent_version']);
   const msg = referral.buildMessage({ request_id: 5, service_name: 'שירות', price: 100, provider_name: 'ספק', consent_at: '2026-12-03T10:00:00Z', consent_version: referral.CONSENT_VERSION }, { name: 'ש', phone: '0501234567', email: 'a@example.test' }, ['כותרת']);

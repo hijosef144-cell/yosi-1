@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { PGlite } = require('@electric-sql/pglite');
 const db = require('../netlify/functions/_kaspchem/db');
+const fakeDns = require('./fake-dns');   // no test asks the real DNS about an address
 
 const ROOT = path.join(__dirname, '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
@@ -20,6 +21,7 @@ async function start(port, opts) {
   await pg.exec(fs.readFileSync(path.join(ROOT, 'db', 'kaspchem-schema.sql'), 'utf8'));
   await pg.exec("INSERT INTO settings (key, value, updated_by) VALUES ('public.legal_approved', 'true', 'test') ON CONFLICT DO NOTHING");
   db.setDriver(async (t, p) => (await pg.query(t, p)).rows);
+  fakeDns.install();
   // The questionnaire seed is module state of the process: a spec that previewed another seed (multi.spec.js) must not leak it into the next in-process server of the same Playwright worker, so every start sets it
   // explicitly: the fixture when TOPICS_FILE names one, the bundled published seed otherwise.
   require('../netlify/functions/_kaspchem/content').setSeed(process.env.TOPICS_FILE ? JSON.parse(fs.readFileSync(process.env.TOPICS_FILE, 'utf8')) : require('../kaspchem/content/topics.json'));

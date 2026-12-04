@@ -15,6 +15,7 @@ const mailer = require('../netlify/functions/_kaspchem/provider-mailer');
 const referral = require('../netlify/functions/_kaspchem/referral');
 const guard = require('../netlify/functions/_kaspchem/referral-guard');
 const lead = require('../netlify/functions/kaspchem-lead.js');
+require('./fake-dns');   // no test asks the real DNS about an address
 
 const nm = require('nodemailer'); const realCreate = nm.createTransport; const created = [];
 nm.createTransport = (o) => { created.push(o); return realCreate.call(nm, o); };
@@ -55,7 +56,7 @@ async function offered(w, extra) {
   }
 }
 const post = (b, host) => lead.handler({ httpMethod: 'POST', headers: { host: host || 'localhost', origin: 'http://' + (host || 'localhost'), 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.7' }, body: JSON.stringify(b) });
-const form = (over) => Object.assign({ topic: 'tax-refunds', answers: ANSWERS, website: '', consentContact: true, pricingId: 7, consentTransfer: true }, FAMILY, over || {});
+const form = (over) => Object.assign({ topic: 'tax-refunds', answers: ANSWERS, website: '', consentContact: true, pricingId: 7, consentTransfer: true, consentVersion: 'single-2026-12-v1' }, FAMILY, over || {});
 const parse = (r) => JSON.parse(r.body);
 const ledger = async (w) => (await w.owner("SELECT key, value FROM settings WHERE key LIKE 'private.referral.%' ORDER BY key")).map((r) => ({ key: r.key, v: r.value }));
 const guards = async (w) => w.owner("SELECT key, value FROM settings WHERE key LIKE 'private.referral_dedupe.%' ORDER BY key");

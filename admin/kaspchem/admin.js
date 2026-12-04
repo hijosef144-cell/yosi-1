@@ -300,14 +300,16 @@
     return '<tr><td>' + (withReq ? '<button class="btn mini sec" data-open="' + x.request_id + '">' + x.request_id + '</button>' : x.request_id) + '</td><td>' + esc(x.service) + '</td><td>' + esc(x.provider) + (x.recipient ? '<br><small class="recip" dir="ltr">' + esc(x.recipient) + '</small>' : '') + '</td>' +
       '<td><span class="pill ref-' + esc(x.status) + '">' + esc(REF_STATUS[x.status] || x.status) + '</span>' + (x.stale ? ' <small>(תקועה)</small>' : '') + (x.status === 'held' && x.maybe_delivered ? ' <small>(ייתכן שכבר נמסרה)</small>' : '') + '</td><td>' + x.attempts + ' מתוך ' + x.max_attempts + '</td>' +
       '<td>' + fdate2(x.sent_at || x.last_attempt_at || x.created_at) + '</td><td>' + esc(refErr(x.last_error)) + '</td>' +
-      '<td>' + (can ? '<button class="btn mini" data-retry="' + x.request_id + '/' + x.service_id + '"' + (x.stale ? ' data-stale="1"' : '') + (x.needs_confirm ? ' data-confirm="' + esc(x.subject) + '"' : '') + '>ניסיון נוסף</button>' : '') + '</td></tr>';
+      '<td>' + (can ? '<button class="btn mini" data-retry="' + x.request_id + '/' + x.service_id + '"' + (x.stale ? ' data-stale="1"' : '') + (x.needs_confirm ? ' data-confirm="' + esc(x.subject) + '"' : '') + (x.needs_family ? ' data-family="1"' : '') + '>ניסיון נוסף</button>' : '') + '</td></tr>';
   }
   function wireRetry(root, after) {
     [].forEach.call(root.querySelectorAll('button[data-retry]'), function (b) {
       b.onclick = function () {
         var sure = b.dataset.confirm;   // the earlier message may have arrived: a second one goes out only after a person looked in the sent mail
         if (sure && !confirm('לא ידוע אם ההודעה הקודמת נמסרה לנותן השירות.\nבדקתם בתיבת "נשלחו" של חשבון הדואר שאין הודעה עם הנושא "' + sure + '"?\nאישור ישלח אליו הודעה נוספת.')) return;
-        b.disabled = true; api('POST', '/referrals/' + b.dataset.retry + '/retry', { allow_stale: b.dataset.stale === '1', confirm_resend: !!sure }).then(function (o) { toast('הניסיון בוצע: ' + (REF_STATUS[o.referral.status] || o.referral.status)); after(); }).catch(function (e) { b.disabled = false; fail(e); }); };
+        var old = b.dataset.family === '1';   // more than 14 days since the family agreed: the family is asked first (the lawyer's approval)
+        if (old && !confirm('עברו יותר מ־14 ימים מאז שהמשפחה אישרה את ההעברה.\nפניתם למשפחה והיא עדיין מעוניינת?\nאישור ישלח את הפנייה לנותן השירות.')) return;
+        b.disabled = true; api('POST', '/referrals/' + b.dataset.retry + '/retry', { allow_stale: b.dataset.stale === '1', confirm_resend: !!sure, family_contacted: old }).then(function (o) { toast('הניסיון בוצע: ' + (REF_STATUS[o.referral.status] || o.referral.status)); after(); }).catch(function (e) { b.disabled = false; fail(e); }); };
     });
   }
   function referrals() {

@@ -11,6 +11,7 @@ const { world, closeAll } = require('./fixtures/catalog-world.js');
 const mailer = require('../netlify/functions/_kaspchem/provider-mailer');
 const referral = require('../netlify/functions/_kaspchem/referral');
 const lead = require('../netlify/functions/kaspchem-lead.js');
+require('./fake-dns');   // no test asks the real DNS about an address
 const content = require('../netlify/functions/_kaspchem/content');
 const engine = require('../kaspchem/assets/engine.js');
 
@@ -44,7 +45,7 @@ async function offered(w, extra) {
   if (o.dbEnv) await w.setSetting('meta.environment', o.dbEnv);
 }
 const post = (b, host) => lead.handler({ httpMethod: 'POST', headers: { host: host || 'localhost', origin: 'http://' + (host || 'localhost'), 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.7' }, body: JSON.stringify(b) });
-const form = (over) => Object.assign({ topic: 'tax-refunds', answers: ANSWERS, website: '', consentContact: true, pricingId: 7, consentTransfer: true }, FAMILY, over || {});
+const form = (over) => Object.assign({ topic: 'tax-refunds', answers: ANSWERS, website: '', consentContact: true, pricingId: 7, consentTransfer: true, consentVersion: 'single-2026-12-v1' }, FAMILY, over || {});
 const parse = (r) => JSON.parse(r.body);
 const ledger = async (w) => (await w.owner("SELECT key, value FROM settings WHERE key LIKE 'private.referral.%' ORDER BY key")).map((r) => ({ key: r.key, v: r.value }));
 const counts = async (w) => ({ applicants: await w.count('applicants'), requests: await w.count('treatment_requests'), ledger: (await ledger(w)).length });
@@ -71,14 +72,14 @@ test('FLOW into the mail sink: stored first, one message with the lawful fields 
     const box = mailer.sinkMessages(); assert.equal(box.length, 1); const m = box[0];
     assert.equal(m.intended_to, PROVIDER_EMAIL); assert.equal(m.replyTo, FAMILY.email); assert.deepEqual([m.from.name, m.from.address], ['כספכם', 'sink@kaspchem.invalid']); assert.match(m.text, /ב־\u2066\d{2}\.\d{2}\.\d{4}\u2069 בשעה \u2066\d{2}:\d{2}\u2069/, 'the consent time: date and time apart, left to right, Israeli format');
     assert.match(m.subject, new RegExp('מספר ' + j.ref)); assert.match(m.subject, /פנייה חדשה מכספכם/);
-    for (const part of [FAMILY.name, FAMILY.phone, FAMILY.email, 'עבודה חלקית או אצל כמה מעסיקים', 'המחיר המוסכם לשירות זה', 'השירות נבחר על ידי הפונה. הבדיקה באתר היא כללית ואינה קובעת צורך או זכאות', 'transfer-2026-12-v2', 'לא נמסרו: מספר זהות, מסמכים ותשובות הבדיקה המלאות']) { assert.ok(m.text.includes(part), 'text carries: ' + part); }
+    for (const part of [FAMILY.name, FAMILY.phone, FAMILY.email, 'עבודה חלקית או אצל כמה מעסיקים', 'המחיר המוסכם לשירות זה', 'השירות נבחר על ידי הפונה. הבדיקה באתר היא כללית ואינה קובעת צורך או זכאות', 'single-2026-12-v1', 'לא נמסרו: מספר זהות, מסמכים ותשובות הבדיקה המלאות']) { assert.ok(m.text.includes(part), 'text carries: ' + part); }
     assert.ok(m.html.includes(FAMILY.name) && /dir="rtl"/.test(m.html));
     // what must NOT be in it: any raw answer key or value, any ID-number-like value
     for (const bad of ['"work"', '"multi"', 'answers', 'part', 'consent_ip_hash', 'ת.ז']) assert.ok(!m.text.includes(bad) || bad === 'part' && !/\bpart\b/.test(m.text), 'not in the message: ' + bad);
     assert.ok(!/\b\d{9}\b/.test(m.text), 'no nine-digit identity number');
     // the ledger: state and consent record, ids and field names only (no name, phone or e-mail of the family)
     const L = await ledger(w); assert.equal(L.length, 1); assert.equal(L[0].key, 'private.referral.' + j.ref + '.11');
-    assert.deepEqual([L[0].v.status, L[0].v.attempts, L[0].v.mail_mode, L[0].v.consent_version, L[0].v.recipient], ['sunk', 1, 'sink', 'transfer-2026-12-v2', PROVIDER_EMAIL]);
+    assert.deepEqual([L[0].v.status, L[0].v.attempts, L[0].v.mail_mode, L[0].v.consent_version, L[0].v.recipient], ['sunk', 1, 'sink', 'single-2026-12-v1', PROVIDER_EMAIL]);
     assert.deepEqual(L[0].v.fields_sent, referral.FIELDS_SENT); assert.ok(L[0].v.consent_at && L[0].v.sent_at);
     const flat = JSON.stringify(L[0].v); for (const pii of [FAMILY.name, FAMILY.phone, FAMILY.email]) assert.ok(!flat.includes(pii), 'ledger holds no ' + pii);
     // the journal and the own alert (no personal details in either)
@@ -272,7 +273,7 @@ test('ADMIN: the list shows state, attempts, consent record and field names, nev
     mailer.setSink({}); const j = parse(await post(form()));
     let r = await w.call('GET', '/referrals', YOSI); assert.equal(r.status, 200);
     assert.equal(r.body.enabled, true); assert.equal(r.body.mail.mode, 'sink'); assert.equal(r.body.mail.sink_messages, 1); assert.equal(r.body.counts.sunk, 1); assert.equal(r.body.max_attempts, 3);
-    const x = r.body.referrals[0]; assert.deepEqual([x.request_id, x.service_id, x.status, x.attempts, x.consent_version, x.mail_mode], [j.ref, 11, 'sunk', 1, 'transfer-2026-12-v2', 'sink']); assert.deepEqual(x.fields_sent, referral.FIELDS_SENT);
+    const x = r.body.referrals[0]; assert.deepEqual([x.request_id, x.service_id, x.status, x.attempts, x.consent_version, x.mail_mode], [j.ref, 11, 'sunk', 1, 'single-2026-12-v1', 'sink']); assert.deepEqual(x.fields_sent, referral.FIELDS_SENT);
     assert.equal(x.recipient, PROVIDER_EMAIL, 'the administrators see where the message was meant to go'); assert.ok(!JSON.stringify(r.body).includes(FAMILY.phone) && !JSON.stringify(r.body).includes(FAMILY.email), 'no family detail in the list');
     r = await w.call('GET', '/referrals/request/' + j.ref, YOSI); assert.equal(r.body.referrals.length, 1);
     r = await w.call('PUT', '/referrals/switch', YOSI, { body: { enabled: 'no' } }); assert.equal(r.status, 400);
@@ -316,7 +317,7 @@ test('RIGHT OF ACCESS: the applicant export lists the referrals (provider, servi
   await withEnv({}, async () => {
     mailer.setSink({}); const j = parse(await post(form())); const [a] = await w.owner('SELECT applicant_id AS id FROM treatment_requests WHERE id = $1', [j.ref]);
     const r = await w.call('GET', '/applicants/' + a.id + '/export', YOSI); assert.equal(r.status, 200); assert.equal(r.body.referrals.length, 1);
-    const x = r.body.referrals[0]; assert.deepEqual([x.request_id, x.status, x.consent_version], [j.ref, 'sunk', 'transfer-2026-12-v2']); assert.ok(x.consent_at && x.fields_sent.includes('finding_titles'));
+    const x = r.body.referrals[0]; assert.deepEqual([x.request_id, x.status, x.consent_version], [j.ref, 'sunk', 'single-2026-12-v1']); assert.ok(x.consent_at && x.fields_sent.includes('finding_titles'));
     assert.ok(!JSON.stringify(r.body.referrals).includes(PROVIDER_EMAIL), 'the provider address is not part of the export');
   });
   await w.pg.close();
@@ -501,4 +502,42 @@ test('MAIL OUTCOME: what the family and the administration are shown: no promise
   const wizard = read('kaspchem/assets/wizard.js'), admin = read('admin/kaspchem/admin.js'), routes = read('netlify/functions/_kaspchem/admin-referral-routes.js');
   assert.ok(!wizard.includes('לא הועברו לאף גורם')); assert.ok(wizard.includes('לא קיבלנו אישור שההודעה אל '));
   assert.ok(admin.includes('לא אושרה: ייתכן שנמסרה')); assert.ok(admin.includes('data-confirm')); assert.ok(admin.includes('confirm_resend')); assert.ok(routes.includes('confirmResend: c.body.confirm_resend === true'));
+});
+
+test('4.12 (the lawyer, question 17): the e-mail address is verified behind the scenes before anything is stored or sent; and a consent is stored only for the wording the page showed', async () => {
+  const w = await world({ guard003: true }); await offered(w);
+  await withEnv({}, async () => {
+    mailer.setSink({}); const before = await counts(w);
+    const refuse = async (over, status, code, label) => { const r = await post(form(over)); assert.equal(r.statusCode, status, label); assert.equal(parse(r).error, code, label); assert.ok(parse(r).message, label + ': said in words'); assert.deepEqual(await counts(w), before, label + ': nothing stored'); assert.equal(mailer.sinkMessages().length, 0, label + ': nothing sent'); };
+    await refuse({ email: 'family@nodomain.test' }, 400, 'bad_email', 'no such domain');
+    await refuse({ email: 'family@nullmx.test' }, 400, 'bad_email', 'the domain takes no mail');
+    await refuse({ email: 'family@nomail.test' }, 400, 'bad_email', 'no mail record and no address');
+    await refuse({ email: 'fam..ily@example.test' }, 400, 'bad_email', 'a broken address');
+    await refuse({ email: 'family@dnsdown.test' }, 400, 'email_unverified', 'cannot be verified now');
+    await refuse({ pricingId: undefined, consentTransfer: undefined, email: 'family@nodomain.test' }, 400, 'bad_email', 'the manual route is verified too');
+    await refuse({ consentVersion: undefined }, 409, 'consent_outdated', 'a page that does not say which wording it showed');
+    await refuse({ consentVersion: 'transfer-2026-12-v2' }, 409, 'consent_outdated', 'the older two-box wording');
+    const r = await post(form({ email: 'family@aonly.test' })); assert.equal(r.statusCode, 200, 'a domain without MX but with an address receives mail');
+    const kept = await w.owner('SELECT kind, text_version FROM consents WHERE request_id = $1', [parse(r).ref]); assert.deepEqual(kept.map((c) => [c.kind, c.text_version]), [['contact', 'single-2026-12-v1']]);
+    assert.ok(mailer.sinkMessages().every((m) => m.intended_to === PROVIDER_EMAIL), 'the only message goes to the provider: nothing is sent to the family to verify the address');
+    assert.match(mailer.sinkMessages()[0].text, /כספכם או נותן השירות מטעמם ייצרו קשר/);
+  });
+  await w.pg.close();
+});
+
+test('4.12 (the lawyer, question 14): more than 14 days after the consent, nothing is sent again before a person states that the family was asked', async () => {
+  const w = await world({ guard003: true }); await offered(w);
+  await withEnv({}, async () => {
+    const EV = { headers: { host: 'localhost' } };
+    mailer.setSink(null); const j = parse(await post(form())); assert.equal(j.referral.status, 'held');
+    assert.equal((await referral.forRequest(j.ref))[0].needs_family, false);
+    await w.owner("UPDATE settings SET value = jsonb_set(value, '{consent_at}', to_jsonb((now() - interval '15 days')::text)) WHERE key LIKE 'private.referral.%'");
+    assert.equal((await referral.forRequest(j.ref))[0].needs_family, true);
+    mailer.setSink({});
+    await assert.rejects(() => referral.retry(j.ref, 11, 'yosi@example.test', EV), (e) => e.status === 409 && e.code === 'family_contact_required' && /14/.test(e.userMessage));
+    assert.equal(mailer.sinkMessages().length, 0); assert.equal((await ledger(w))[0].v.attempts, 0, 'no attempt was used');
+    const out = await referral.retry(j.ref, 11, 'yosi@example.test', EV, { familyContacted: true }); assert.equal(out.status, 'sunk'); assert.equal(out.needs_family, false); assert.equal(mailer.sinkMessages().length, 1);
+    const [a] = await w.audits("action = 'referral.retry'"); assert.equal((typeof a.detail === 'string' ? JSON.parse(a.detail) : a.detail).family_contacted, true);
+  });
+  await w.pg.close();
 });

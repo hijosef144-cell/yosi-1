@@ -30,6 +30,8 @@
   if (/^\/(admin|kaspchem|portal|api|\.netlify)(\/|$)/i.test(loc.pathname)) return;
   if (docEl.hasAttribute('data-lb-off')) return;
   if (W.self !== W.top) return;
+  // לא בדומיין של כספכם (למשל הצהרת הנגישות המשותפת): מדיניות הפרטיות של כספכם אומרת שאין דיוור שיווקי ושהגופנים אינם נטענים משרתים חיצוניים (4.12).
+  if (/(^|\.)kaspchem\.com$/i.test(loc.hostname)) return;
 
   var KEY = 'lb.v1';           // localStorage: { closedUntil, joined }
   var SKEY = 'lb.s1';          // sessionStorage: { unfurled, min }

@@ -58,6 +58,104 @@
   status = 200
   force = true
 
+# The pages of matzpenkalkali.com that load analytics are not served on kaspchem.com (4.12: the privacy policy of Kaspchem says the site uses no analytics): they move to their own domain.
+# Only these paths and only that host; tests/kaspchem-domain-analytics.test.js fails when a page with analytics has no rule here.
+[[redirects]]
+  from = "https://kaspchem.com/pension-calc"
+  to = "https://matzpenkalkali.com/pension-calc"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/pension-calc.html"
+  to = "https://matzpenkalkali.com/pension-calc"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-אנונה"
+  to = "https://matzpenkalkali.com/מחשבון-אנונה"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-אנונה.html"
+  to = "https://matzpenkalkali.com/מחשבון-אנונה"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-מחיר-למשתכן"
+  to = "https://matzpenkalkali.com/מחשבון-מחיר-למשתכן"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-מחיר-למשתכן.html"
+  to = "https://matzpenkalkali.com/מחשבון-מחיר-למשתכן"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-נדלן-מקצועי"
+  to = "https://matzpenkalkali.com/מחשבון-נדלן-מקצועי"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-נדלן-מקצועי.html"
+  to = "https://matzpenkalkali.com/מחשבון-נדלן-מקצועי"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-עלות-דירה"
+  to = "https://matzpenkalkali.com/מחשבון-עלות-דירה"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-עלות-דירה.html"
+  to = "https://matzpenkalkali.com/מחשבון-עלות-דירה"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-ריבית-דריבית"
+  to = "https://matzpenkalkali.com/מחשבון-ריבית-דריבית"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-ריבית-דריבית.html"
+  to = "https://matzpenkalkali.com/מחשבון-ריבית-דריבית"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-שכר-ברוטו-נטו"
+  to = "https://matzpenkalkali.com/מחשבון-שכר-ברוטו-נטו"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/מחשבון-שכר-ברוטו-נטו.html"
+  to = "https://matzpenkalkali.com/מחשבון-שכר-ברוטו-נטו"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/knowledge"
+  to = "https://matzpenkalkali.com/knowledge/"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/knowledge/*"
+  to = "https://matzpenkalkali.com/knowledge/:splat"
+  status = 301
+  force = true
+
 [[redirects]]
   from = "/admin"
   to = "/admin/index.html"

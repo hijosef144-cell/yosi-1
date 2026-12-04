@@ -8,6 +8,7 @@ const { opsAlert } = require('./_kaspchem/ops-alert');
 const referral = require('./_kaspchem/referral');   // 3.12: the automatic referral of the request to the provider of the chosen service (see referral.js)
 const referralGuard = require('./_kaspchem/referral-guard');   // 3.12 hardening (audit F2): the same person asking for the same service again within 24 hours creates no second request or message
 const contactNote = require('./_kaspchem/contact-note');   // a shared phone: the details this requester confirmed are kept on the request when the applicant record holds others
+const emailCheck = require('./_kaspchem/email-check');   // 4.12 (the lawyer, question 17): the address is verified behind the scenes before anything is stored or sent
 const engine = require('../../kaspchem/assets/engine.js');
 
 const CONSENT_VERSION = 'consent-2026-12-v2'; // bump whenever the on-screen consent wording changes (v2: one consent for handling the request, no marketing box; e-mail required)
@@ -46,11 +47,13 @@ exports.handler = async (event) => {
     if (!phone) throw new HttpError(400, 'bad_phone', 'נא להזין מספר טלפון תקין');
     if (!email) throw new HttpError(400, 'bad_email', 'נא להזין כתובת דוא״ל תקינה'); // required since the owner's decision of 10.11 (decision 1)
     if (b.consentContact !== true) throw new HttpError(400, 'consent_required', 'נדרש אישור לחזרה אליכם בנושא הבדיקה');
-    // 3.12: the family chose one service (pricingId) and confirmed, in a separate box, that its details go to THAT provider. Checked before anything is stored: an offer that is gone (the stop switch,
-    // a paused provider, a price that changed) is refused with nothing saved, so a consent is never recorded for a transfer that cannot happen.
+    // 3.12: the family chose one service (pricingId) and confirmed that its details go to THAT provider. Since the lawyer's answers of 04.12.2026 the page shows ONE box for both; it also says which wording
+    // it showed, and a request made under another wording (a page left open across an update) is refused, so the recorded consent is always the text the family saw. Everything is checked before anything
+    // is stored: an offer that is gone (the stop switch, a paused provider, a price that changed) is refused with nothing saved, so a consent is never recorded for a transfer that cannot happen.
     let offer = null, rctx = null;
     if (b.pricingId !== undefined && b.pricingId !== null) {
       if (b.consentTransfer !== true) throw new HttpError(400, 'transfer_consent_required', 'כדי להעביר את הפנייה לנותן השירות יש לאשר את תיבת ההסכמה להעברה');
+      if (b.consentVersion !== referral.CONSENT_VERSION) throw new HttpError(409, 'consent_outdated', 'נוסח ההסכמה באתר התעדכן. רעננו את הדף ושלחו שוב.');
       if (topic.kind === 'deep' || topic.kind === 'router') throw new HttpError(400, 'bad_topic');
       ({ offer, ctx: rctx } = await referral.precheck(event, b.pricingId, topic));
     }
@@ -84,11 +87,14 @@ exports.handler = async (event) => {
     }
     await db.query("INSERT INTO rate_limits (bucket, ip_hash) VALUES ('lead', $1)", [hash]);
     await db.query("DELETE FROM rate_limits WHERE hit_at < now() - interval '1 day'");
+    // The e-mail address: its domain must exist and take mail. Where that cannot be verified the form goes back to the family; nothing is stored and no verification message is sent. (After the throttle, so it cannot be used to flood.)
+    const mailbox = await emailCheck.check(email);
+    if (!mailbox.ok) throw new HttpError(400, mailbox.reason === 'unverified' ? 'email_unverified' : 'bad_email', mailbox.message);
 
     const typed = { name, phone, email };
     const fingerprint = offer ? referral.contactHash(typed) : null;   // who is asking: the typed details, never the phone number alone
     const base = [name, phone, email, topic.id, topic.questionnaireId, deep ? deep.versionLabel : topic.versionLabel, JSON.stringify(answers), outcome,
-      JSON.stringify(findingIds), false, CONSENT_VERSION, hash, offer ? offer.service_id : null, offer ? offer.professional_id : null]; // no marketing consent is asked or recorded (decision 2); the column stays false
+      JSON.stringify(findingIds), false, offer ? referral.CONSENT_VERSION : CONSENT_VERSION, hash, offer ? offer.service_id : null, offer ? offer.professional_id : null]; // no marketing consent is asked or recorded (decision 2); the column stays false
     const rows = await db.query(
       offer ? referralGuard.REQUEST_SQL :   // with a chosen service: the same intake plus the duplicate guard (referral-guard.js); a request without one runs the statement below
       `WITH a AS (
