@@ -52,6 +52,13 @@ test('a refused Google account is told so in plain words, and the note leaves th
   await expect(page.locator('#gerr')).toHaveText(''); await expect(page.locator('#view img')).toHaveCount(0);
 });
 
+test('whatever of Google\'s way back reaches the page leaves the address bar, and a successful return says nothing', async ({ page }) => {
+  await status(page, true, false);
+  await page.goto('/admin/kaspchem/?login=ok&code=4%2F0Aexample&state=abc&iss=https%3A%2F%2Faccounts.google.com&scope=openid+email&authuser=0&prompt=consent');
+  await expect(page.locator('#glogin')).toBeVisible(); await expect(page.locator('#gerr')).toHaveText('');
+  await expect(page).toHaveURL(/\/admin\/kaspchem\/(index\.html)?$/);
+});
+
 test('five areas, developer tools kept apart, and a request handled as one path, at this width', async ({ page, request }, ti) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   const family = 'משפחת ניסוי ' + ti.project.name;

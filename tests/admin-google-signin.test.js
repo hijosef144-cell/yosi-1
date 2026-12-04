@@ -91,7 +91,7 @@ test('start sends the person to Google with state, nonce and PKCE, and keeps the
 
 test('an allowed Google account gets a protected 12 hour session that opens the administration; the sign-in is written in the journal; no mail is sent', async () => {
   const a = await attempt();
-  assert.equal(a.res.status, 302); assert.equal(a.location, ORIGIN + '/admin/kaspchem/');
+  assert.equal(a.res.status, 302); assert.equal(a.location, ORIGIN + '/admin/kaspchem/?login=ok');
   assert.match(a.cookies[auth.SESSION_COOKIE], /; Path=\/; Max-Age=43200; HttpOnly; Secure; SameSite=Strict$/);
   assert.match(a.cookies[auth.FLOW_COOKIE], /=; Path=\/; Max-Age=0;/, 'the attempt cookie is used once');
   const res = await me(sessionCookie(a));
@@ -100,7 +100,17 @@ test('an allowed Google account gets a protected 12 hour session that opens the 
   assert.equal(rows.length, 1); assert.deepEqual(rows[0][1].slice(0, 2), ['first.admin@gmail.com', 'admin.google_signin']); assert.equal(mail.length, 0);
   // the second administrator, a Google Workspace address, upper case: all fine
   setEnv({ KASPCHEM_ADMIN_EMAILS: 'first.admin@gmail.com,boss@company.example' });
-  assert.equal((await attempt({ email: 'Boss@Company.example', hd: 'company.example' })).location, ORIGIN + '/admin/kaspchem/');
+  assert.equal((await attempt({ email: 'Boss@Company.example', hd: 'company.example' })).location, ORIGIN + '/admin/kaspchem/?login=ok');
+});
+
+test('nothing of Google\'s way back reaches the address bar: every answer of the callback sends the person to an address with a query of its own (Netlify adds the incoming one to a redirect that has none)', async () => {
+  const answers = [await attempt(), await attempt({ email: 'stranger@gmail.com' }), await attempt({}, { state: 'forged' }), await attempt({}, { query: { error: 'access_denied' } }), await attempt({}, { query: { iss: 'https://accounts.google.com', scope: 'openid email' } })];
+  for (const a of answers) {
+    const to = new URL(a.location);
+    assert.equal(to.origin + to.pathname, ORIGIN + '/admin/kaspchem/');
+    assert.deepEqual([...to.searchParams.keys()], ['login'], a.location);
+    assert.ok(!a.location.includes('the-code'), a.location);
+  }
 });
 
 test('a third Google account is refused: no session, no journal line, and no mail anyone could trigger', async () => {
@@ -154,7 +164,7 @@ test('a changed, expired, borrowed or forged session is nobody; removing an addr
 });
 
 test('with the extra role check on (KASPCHEM_REQUIRE_ROLE=1) a Google account needs the role from the second server list; that list opens nothing by itself and gives nothing to the old sign-in', async () => {
-  const inside = ORIGIN + '/admin/kaspchem/', refused = inside + '?login=forbidden';
+  const inside = ORIGIN + '/admin/kaspchem/?login=ok', refused = ORIGIN + '/admin/kaspchem/?login=forbidden';
   setEnv({ KASPCHEM_REQUIRE_ROLE: '1' });
   assert.equal((await attempt()).location, refused, 'no role granted: refused');
   const granted = { KASPCHEM_REQUIRE_ROLE: '1', KASPCHEM_GOOGLE_ADMIN_ROLE_EMAILS: ' First.Admin@gmail.com ,stranger@gmail.com' };

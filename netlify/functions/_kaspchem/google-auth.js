@@ -81,7 +81,9 @@ function redirect(location, cookies) {
   (cookies || []).forEach((x) => h.append('Set-Cookie', x));
   return new Response(null, { status: 302, headers: h });
 }
-const backToAdmin = (c, reason, cookies) => redirect((c ? c.origin : '') + ADMIN_PAGE + (reason ? '?login=' + reason : ''), cookies);
+// Every way back to the administration names a query of its own ("ok" after a sign-in): to a redirect that has none, Netlify adds the query of the request being answered, and here that
+// would put Google's code, state and iss in the address bar and in the browser's history.
+const backToAdmin = (c, reason, cookies) => redirect((c ? c.origin : '') + ADMIN_PAGE + '?login=' + reason, cookies);
 
 // ---- the flow -----------------------------------------------------------------------------------------------------------------------------
 function start(c, url) {
@@ -145,7 +147,7 @@ async function finish(c, request, url, fetchImpl) {
   try { await db.query('INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ($1,$2,$3,$4,$5::jsonb)', [me.email, 'admin.google_signin', 'session', '', '{}']); }
   catch (e) { logError('google-signin-journal', e); }   // the journal line is how the owners see that both got in; a failure to write it does not lock anyone out
   const session = seal(c.secret, 'session', { email: me.email, exp: nowSeconds() + SESSION_SECONDS });
-  return backToAdmin(c, '', [used, cookie(SESSION_COOKIE, session, SESSION_SECONDS, 'Strict')]);
+  return backToAdmin(c, 'ok', [used, cookie(SESSION_COOKIE, session, SESSION_SECONDS, 'Strict')]);
 }
 
 // Everything under /api/kaspchem/auth/. `deps.fetch` is replaced only by tests.

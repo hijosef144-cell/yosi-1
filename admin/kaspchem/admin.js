@@ -131,11 +131,13 @@
       });
     });
   }
-  // a note that came back from the Google sign-in: one of a fixed list of sentences (the address itself is never shown), and it is taken out of the address bar
+  // a note that came back from the Google sign-in: one of a fixed list of sentences (the address itself is never shown). It is taken out of the address bar, and so is anything of Google's way
+  // back that ever reaches this page (this page uses none of it; the server alone reads the code, on its own address).
   (function () {
-    var q = new URLSearchParams(location.search), code = q.get('login'); if (code === null) return;
-    loginNote = Object.prototype.hasOwnProperty.call(LOGIN_NOTE, code) ? LOGIN_NOTE[code] : '';
-    q['delete']('login'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash);
+    var q = new URLSearchParams(location.search), note = q.get('login'), found = false;
+    ['login', 'code', 'state', 'iss', 'scope', 'authuser', 'prompt', 'hd'].forEach(function (k) { if (q.has(k)) { found = true; q['delete'](k); } });
+    if (note !== null) loginNote = Object.prototype.hasOwnProperty.call(LOGIN_NOTE, note) ? LOGIN_NOTE[note] : '';
+    if (found) history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash);
   })();
   if (TEST_USER) boot();
   else authStatus().then(function () {
