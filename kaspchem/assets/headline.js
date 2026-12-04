@@ -8,6 +8,9 @@
  * Since the counter became two plain totals there is no honest "currently saving" number, so impact.js always reports null and the number sentence
  * stays off; the hook stays so that a future, properly defined number can switch it on.
  *
+ * One thing at a time on arrival (owner, 4.12): line 1 is typed and then stays while the coin rolls in and the sentence beside it is written
+ * (coin-lead.js marks the page html.mo-ready when that is done; never longer than 8 s). Then the loop goes on as before.
+ *
  * Timing: the h1 is always painted at once with sentence 1 (the same text as without JS). Typing starts 300 ms after load, as before. If the page
  * carries impact.js, typing waits for its answer but never longer than 700 ms after load; an answer that comes later is ignored, so the number
  * sentence never appears mid-animation and the reserved height never changes while typing.
@@ -72,6 +75,8 @@
     started = true;
     var seq = sentences();
     var rest = S1, si = 0, ci = 0, typing = true, chars = []; // when it stops, the page rests on line 1 (the same text the no-JS page shows)
+    var begun = Date.now(), page = document.documentElement.classList;
+    function afterArrival() { if (finished) return; if (page.contains('mo-on') && !page.contains('mo-ready') && Date.now() - begun < 8000) { timer = setTimeout(afterArrival, 200); return; } tick(); }
     function stop() { ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (e) { window.removeEventListener(e, onUser, true); }); document.removeEventListener('visibilitychange', onHide); }
     function onUser() { stop(); finish(rest); }
     halt = onUser;
@@ -84,7 +89,7 @@
         if (ci === 0) chars = Array.from(seq[si]);
         ci++; txt.textContent = chars.slice(0, ci).join('');
         if (ci >= chars.length) {
-          typing = false; timer = setTimeout(tick, 1400); return; // the line stays long enough to read, then the loop goes on
+          typing = false; timer = setTimeout(afterArrival, 1400); return; // the line stays long enough to read (on arrival: until the sentence below is written), then the loop goes on
         }
         timer = setTimeout(tick, 38);
       } else {

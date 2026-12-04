@@ -118,9 +118,9 @@ test('the coin: it comes from the right, the sentence is typed beside it, and so
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => {
     window.__coin = []; window.__wide = 0; window.__landed = 0; window.__first = 0; window.__caret = []; window.__rows = [];
-    document.addEventListener('animationend', (e) => { if (e.animationName === 'qkCoin') window.__landed = performance.now(); }, true);
     const look = () => {
-      const c = document.querySelector('.qk-coin'); if (c && document.querySelector('.qk-go')) window.__coin.push(c.getBoundingClientRect().width);
+      const c = document.querySelector('.qk-coin'); if (c && document.querySelector('.qk-go')) window.__coin.push(c.getBoundingClientRect().height);
+      if (!window.__landed && document.documentElement && document.documentElement.classList.contains('mo-landed')) window.__landed = performance.now();
       window.__wide = Math.max(window.__wide, window.scrollX ? Math.abs(window.scrollX) : 0, document.documentElement ? document.documentElement.scrollWidth - document.documentElement.clientWidth : 0);
       if (!window.__first && document.querySelector('.qk-ghost .qk-ch.on')) window.__first = performance.now();
       const k = document.querySelector('.qk-caret.on:not(.out)'); if (k) { const r = k.getBoundingClientRect(), o = k.parentNode.getBoundingClientRect(); window.__caret.push([r.x - o.x, r.y - o.y]); }
@@ -137,7 +137,7 @@ test('the coin: it comes from the right, the sentence is typed beside it, and so
   await page.waitForFunction(() => document.querySelectorAll('.qk-ghost .qk-ch.on').length > 20);
   await expect(page.locator('.qk-caret')).toHaveCSS('opacity', /^(?!0$)/);
   await page.screenshot({ path: `tests/shots/${ti.project.name}-home-coin-typing.png` });
-  await expect(page.locator('.qk-ghost')).toHaveCount(0, { timeout: 9000 });
+  await expect(page.locator('.qk-ghost')).toHaveCount(0, { timeout: 14000 });
   await expect(page.locator('.qk-caret')).toHaveCount(0);
   await expect(page.locator('.qk-lead')).toHaveCSS('opacity', '1');
   await expect(page.locator('.qk-lead .qk-hl')).toHaveText(['שאלון חכם ודיסקרטי', 'זכויות וכספים']);
@@ -155,7 +155,7 @@ test('the coin: it comes from the right, the sentence is typed beside it, and so
   });
   if (page.viewportSize().width < 500) expect(lines.length).toBeGreaterThanOrEqual(2);
   for (const n of [0, 1]) { const v = typing.rows.map((r) => r[n]); expect(Math.max(...v) - Math.min(...v), 'nothing below moves while the sentence is typed').toBeLessThanOrEqual(1); }
-  const seen = await page.evaluate(() => ({ max: Math.max(...window.__coin), end: document.querySelector('.qk-coin').getBoundingClientRect().width, wide: window.__wide }));
+  const seen = await page.evaluate(() => ({ max: Math.max(...window.__coin), end: document.querySelector('.qk-coin').getBoundingClientRect().height, wide: window.__wide }));
   expect(seen.max).toBeGreaterThan(seen.end * 1.5);       // it started big
   expect(seen.wide).toBeLessThanOrEqual(0);
   const r = await page.evaluate(() => ({ c: document.querySelector('.qk-coin').getBoundingClientRect().left, t: document.querySelector('.qk-lead').getBoundingClientRect().right }));
@@ -176,7 +176,7 @@ test('the coin: no motion with the system setting or with animations stopped her
     await expect(page.locator('.qk-caret')).toHaveCount(0);
     await expect(page.locator('.qk-lead .qk-hl').first()).toHaveCSS('color', 'rgb(244, 210, 127)');
     await expect(page.locator('.qk-coin')).toBeVisible();
-    expect(await page.locator('.qk-coin').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
+    expect(await page.locator('.qk-coin').evaluate((e) => e.getAnimations().length)).toBe(0);
     await ctx.close();
   }
 });

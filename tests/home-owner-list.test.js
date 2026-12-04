@@ -63,7 +63,7 @@ test('the headings, the steps, the providers section and the link to the quick c
   const providers = text(home.slice(home.indexOf('<section class="section providers"'), home.indexOf('</section>', home.indexOf('<section class="section providers"'))));
   assert.ok(providers.includes('שירות מקצועי, כשיוצע דרך כספכם, יינתן על ידי בעל מקצוע עצמאי.') && providers.includes('אנחנו שואפים להתאמה ולאיכות'));
   assert.doesNotMatch(providers, /ניסיון|ותק|מוסמך|הסמכה|נבדק|מומלץ|אחראים/, 'no claim about experience, checks or responsibility that nothing backs yet');
-  assert.ok(home.includes('<h2 id="imp-h">שנגלה לכם כמה עזרנו עד היום?...</h2>'));
+  assert.equal(text(/<h2 id="imp-h">.*?<\/h2>/.exec(home)[0]), 'כמה עזרנו בס״ד עד היום לכלל ישראל?...', "the owner's heading of 4.12, word for word");
   assert.ok(home.includes('<section class="imp imp-off on-dark" id="impact"'), 'the figures stay hidden until verified data arrives');
   assert.ok(text(home).includes('רוצים עזרה מהירה ויעילה? מלאו שאלון חכם ודיסקרטי. נבדוק אילו זכויות וכספים כדאי לכם לברר'));
 });
@@ -95,8 +95,11 @@ test('the coin beside the quick-questionnaire sentence: loaded from this site on
   assert.equal(home.split('<script src="/kaspchem/assets/coin-lead.js"></script>').length - 1, 1);
   for (const f of PAGES.slice(1)) assert.ok(!read(f).includes('coin-lead.js'), f);
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage/.test(js));
-  assert.ok(js.includes("matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('a11y-still')) return;"), 'no motion for those who asked for less');
-  assert.ok(js.includes('setTimeout(release, 4000)'), 'the sentence is never left hidden');
+  assert.ok(js.includes("matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('a11y-still')") && js.includes('if (calm) return;'), 'no motion for those who asked for less');
+  assert.ok(js.includes('setTimeout(function () { release(); arrived(); }, 4000)'), 'the sentence is never left hidden');
+  assert.ok(home.includes('<a class="qk-text qk-say" href="/kaspchem/check/quick"><p class="qk-lead">'), 'the whole sentence leads to the quick questionnaire');
+  const motion = read('kaspchem/assets/home-motion.js') + read('kaspchem/assets/home-motion.css');
+  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|https?:\/\//.test(motion), 'the motion of the page sends and stores nothing');
   assert.ok(home.indexOf('class="qk-coin"') < home.indexOf('class="qk-lead"'), 'the coin is first, so in a right-to-left row it stands on the right');
 });
 
