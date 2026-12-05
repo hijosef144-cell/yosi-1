@@ -22,7 +22,11 @@ test('home page: the content follows the window, nothing sticks out, the tiles t
     expect(await sideways(page), at).toBeLessThanOrEqual(0);
     const wrap = await measure(page, '.hero > .wrap');
     expect(wrap.share, at).toBeGreaterThan(w >= 2560 ? .64 : w >= 1920 ? .78 : .88);          // no small page in the middle of a big screen
-    expect(await rows(page), at).toBe(w >= 1560 ? 1 : w >= 1000 ? 2 : w >= 680 ? 3 : 5);
+    expect(await rows(page), at).toBe(w >= 1800 ? 1 : w >= 1000 ? 2 : w >= 680 ? 3 : 5);
+    if (w >= 1800) {   // owner, 5.12: five in a row only while they stay comfortable
+      const tiles = await page.evaluate(() => { const root = parseFloat(getComputedStyle(document.documentElement).fontSize); return [].map.call(document.querySelectorAll('.tiles .tile'), (t) => { const b = t.querySelector('.tile-go > span'); return { rem: t.getBoundingClientRect().width / root, button: Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight)) }; }); });
+      for (const t of tiles) { expect(t.rem, at).toBeGreaterThanOrEqual(18); expect(t.button, at + ': no button text is squeezed into a third line').toBeLessThanOrEqual(2); }
+    }
     const head = await measure(page, '.hero h1'), quick = await measure(page, 'a.qk-tile');
     if (w >= 1500) expect(quick.right, at + ': the quick button stands beside the headline').toBeLessThan(head.left + 1);
     else expect(quick.top, at + ': the quick button stands under the headline').toBeGreaterThan(head.bottom - 1);

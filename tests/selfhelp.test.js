@@ -58,22 +58,12 @@ function withoutGatedHome(html) {
   return rest;
 }
 
-// Owner, 4.12: two button labels of the home page tiles, in his own wording, open with "בוא נעזור לך". They lead only to a questionnaire or to a short choice of
-// official pages; no service is offered by them. Exactly these two strings, once each and only as a tile button, are set aside; every other text is read as before.
-function withoutOwnerButtons(html) {
-  return ['בוא נעזור לך במשכנתא', 'בוא נעזור לך לסדר את זה'].reduce((s, label) => {
-    const button = '<span>' + label + '</span>';
-    assert.equal(s.split(button).length - 1, 1, 'one tile button: ' + label);
-    return s.replace(button, '<span></span>');
-  }, html);
-}
-
 test('no text on the public pages promises help, a call back or personal advice from Kaspchem', () => {
   const BAD = /נעזור|נחזור אליכם|נטפל|נסייע|נלווה|נשמח|אשמח|להשאיר פרטים|השארת פרטים|יחזרו אליכם|נציג(ה|י)? (כספכם|שלנו|מטעמנו)|ייעוץ אישי|הכוונה אישית|אני רוצה עזרה/;
   const all = strings(topics, [], 'topics').concat(strings(routes, [], 'routes'));
   all.forEach(([p, s]) => assert.doesNotMatch(s, BAD, p + ': ' + s.slice(0, 80)));
   ['kaspchem/index.html', 'kaspchem/check.html', 'kaspchem/assets/wizard.js', 'kaspchem/assets/deep.js', 'kaspchem/assets/landing.js', 'kaspchem/assets/headline.js'].forEach((f) => {
-    assert.doesNotMatch(f.endsWith('wizard.js') ? withoutGatedReferral(read(f)) : f.endsWith('index.html') ? withoutOwnerButtons(withoutGatedHome(read(f))) : read(f), BAD, f);
+    assert.doesNotMatch(f.endsWith('wizard.js') ? withoutGatedReferral(read(f)) : f.endsWith('index.html') ? withoutGatedHome(read(f)) : read(f), BAD, f);
   });
 });
 

@@ -15,9 +15,9 @@ const OFFICIAL_ADVANCES = 'https://www.gov.il/he/service/itc-2216a';
 const HOME = [
   {
     id: 'mortgage', check: 'mortgage',   // the first question of this questionnaire is the choice itself: a mortgage that exists, or one that is planned
-    title: 'אתה משלם יותר מדי על המשכנתא? לא חבל!',
+    title: 'אתה משלם יותר מדי על המשכנתא? לא חבל?',
     text: 'ההחזר החודשי חונק אותך? או שאתה בכלל צריך משכנתא בשביל לקנות דירה? בוא נראה מה אפשר לעשות.',
-    button: 'בוא נעזור לך במשכנתא',
+    button: 'בוא נבדוק מה אפשר לעשות עם המשכנתא שלך',
     icon: '<path d="M5 21L21 8l16 13"/><path d="M9 19v20h16"/><path d="M33 19v5"/><path d="M15 39V28h8v6"/><circle class="a" cx="33" cy="31" r="5.5"/><path class="a" d="M37 35l7.500 7.500M40.500 38.500l3-3M43.500 41.500l2.500-2.500"/>'
   },
   {
@@ -40,24 +40,35 @@ const HOME = [
     id: 'bureaucracy',
     title: 'מס הכנסה? ביטוח לאומי? נמאס לך להסתבך עם הבירוקרטיה הזאת?',
     text: 'צריך תיאום מס? קוד אישי? לפתוח אזור אישי בביטוח לאומי? לא חייבים לשבור את הראש לבד!',
-    button: 'בוא נעזור לך לסדר את זה',
+    button: 'בוא נבדוק איך לסדר את זה',
+    // owner, 5.12: the window says plainly what a person can do now on their own and what is not here; nobody is expected to do the paperwork for them
     choose: {
-      title: 'עם מה להתחיל?',
-      items: [{ official: OFFICIAL_COORDINATION, label: 'עריכת תיאום מס מקוון', sub: 'באתר רשות המסים' }, { check: 'national-insurance' }, { check: 'tax-refunds' }],
-      note: 'לקוד אישי ולפתיחת אזור אישי בביטוח לאומי עדיין אין כאן שאלון או שירות פעיל.'
+      title: 'מה אפשר לעשות כבר עכשיו, בעצמך',
+      lead: 'כדי שלא תשבור את הראש, ריכזנו כאן מאיפה להתחיל. את הבקשות וההגשה אתה עושה בעצמך.',
+      groups: [
+        { title: 'פעולה באתר הרשמי', items: [{ official: OFFICIAL_COORDINATION, label: 'עריכת תיאום מס מקוון', sub: 'באתר רשות המסים' }] },
+        { title: 'בדיקה קצרה כאן באתר', items: [{ check: 'national-insurance' }, { check: 'tax-refunds' }] }
+      ],
+      off: { title: 'עדיין אין כאן', lines: ['בעל מקצוע שיטפל בזה במקומך, כולל תיאום מס. שירות כזה עדיין לא פעיל דרך כספכם.', 'קישור או שאלון לקוד אישי ולפתיחת אזור אישי בביטוח לאומי.'] }
     },
     icon: '<path d="M11 5h18l9 9v15M25 43H11V5"/><path d="M29 5v9h9"/><path d="M17 19h9M17 26h11M17 33h5"/><circle class="a" cx="33" cy="37" r="7.500"/><path class="a" d="M29.500 37.200l2.500 2.500 4.500-5"/>'
   },
   {
     id: 'business',
     title: 'יש לך עסק? לא פתחת אותו בשביל לרדוף אחרי טפסים!',
-    text: 'צריך לפתוח תיק עצמאי? הדוח השנתי כבר יושב לך על הראש? מס הכנסה דורש הצהרת הון? אתה תתמקד בעסק שלך — ובוא נראה איך אפשר לעזור לך עם הניירת.',
-    button: 'בוא נעשה סדר בעסק שלך',
-    // there is no questionnaire for a business, and none of the services for the self-employed in the catalog is active: only what exists today is offered, and the line below says so
+    text: 'צריך לפתוח תיק עצמאי? הדוח השנתי כבר יושב לך על הראש? מס הכנסה דורש הצהרת הון? אתה תתמקד בעסק שלך — ובוא נראה מה צריך לסדר בניירת.',
+    note: 'בינתיים: הכוונה לעשייה עצמאית בלבד.',
+    button: 'בוא נראה מאיפה מתחילים בעסק שלך',
+    // there is no questionnaire for a business, and none of the services for the self-employed in the catalog is active (owner, 5.12): guidance for doing it oneself only,
+    // and what is not here is listed in the window. The quick check stays the first questionnaire (where the tile leads without JavaScript); it is not about business paperwork, and says so.
     choose: {
-      title: 'מה אפשר לעשות כבר עכשיו',
-      items: [{ check: 'quick', label: 'השאלון המהיר', sub: 'עד עשר שאלות קצרות' }, { official: OFFICIAL_ANNUAL, label: 'דוח שנתי לעצמאים, טופס 1301', sub: 'באתר רשות המסים' }, { official: OFFICIAL_ADVANCES, label: 'ביטול או הקטנה של מקדמות מס, טופס 2216א׳', sub: 'באתר רשות המסים' }],
-      note: 'ליווי בפתיחת תיק עצמאי, בדוח השנתי ובהצהרת הון עדיין לא פעיל דרך כספכם.'
+      title: 'מאיפה מתחילים בעסק שלך',
+      lead: 'בינתיים זו הכוונה לעשייה עצמאית בלבד: את הניירת אתה מגיש בעצמך.',
+      groups: [
+        { title: 'פעולה באתר הרשמי', items: [{ official: OFFICIAL_ANNUAL, label: 'בדיקה אם חייבים בדוח שנתי, טופס 1301', sub: 'באתר רשות המסים' }, { official: OFFICIAL_ADVANCES, label: 'ביטול או הקטנה של מקדמות מס, טופס 2216א׳', sub: 'באתר רשות המסים' }] },
+        { title: 'בדיקה קצרה כאן באתר', items: [{ check: 'quick', label: 'השאלון המהיר', sub: 'על הכסף והזכויות שלך בכלל, לא על ניירת העסק' }] }
+      ],
+      off: { title: 'עדיין אין כאן', lines: ['ליווי של בעל מקצוע לעסק. שירות כזה עדיין לא פעיל דרך כספכם.', 'קישור או שאלון לפתיחת תיק עצמאי ולהצהרת הון.'] }
     },
     icon: '<path d="M7.500 18L11 8h26l3.500 10"/><path d="M7.500 18c0 3 2.200 5 5.500 5s5.500-2 5.500-5c0 3 2.200 5 5.500 5s5.500-2 5.500-5c0 3 2.200 5 5.500 5s5.500-2 5.500-5z"/><path d="M11 23.500V42h26V23.500"/><path class="a" d="M18.500 42V30h11v12"/><path class="a" d="M26 36.500h.100"/>'
   }
@@ -75,9 +86,11 @@ const url = (id) => '/kaspchem/check/' + need(id).id;
 const svg = (inner) => `<svg class="ico" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
 const ARROW = '<svg class="arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
 
+// a choice is one list (`items`), or lists under a title each (`groups`)
+const groups = (c) => c.groups || [{ items: c.items }];
 const tile = (h) => {
-  const first = h.check || h.choose.items.find((x) => x.check).check, hid = 'tile-' + h.id;
-  return `        <li><article class="tile" data-tile="${h.id}"><span class="tile-ico">${svg(h.icon)}</span><h3 id="${hid}">${esc(h.title)}</h3><p>${esc(h.text)}</p>` +
+  const first = h.check || groups(h.choose).flatMap((g) => g.items).find((x) => x.check).check, hid = 'tile-' + h.id;
+  return `        <li><article class="tile" data-tile="${h.id}"><span class="tile-ico">${svg(h.icon)}</span><h3 id="${hid}">${esc(h.title)}</h3><p>${esc(h.text)}</p>${h.note ? `<p class="tile-note">${esc(h.note)}</p>` : ''}` +
     `<a class="tile-go" href="${url(first)}"${h.choose ? ` data-choose="choose-${h.id}"` : ''} aria-describedby="${hid}"><span>${esc(h.button)}</span>${ARROW}</a></article></li>`;
 };
 const item = (x) => {
@@ -85,8 +98,13 @@ const item = (x) => {
   const t = need(x.check);
   return `<li><a class="ch-item" href="${url(x.check)}"><b>${esc(x.label || t.name)}</b><span>${esc(x.sub || t.tagline)}</span></a></li>`;
 };
-const choice = (h) => `      <dialog class="choose" id="choose-${h.id}" aria-labelledby="choose-${h.id}-h"><div class="ch-box"><div class="ch-head"><h2 id="choose-${h.id}-h">${esc(h.choose.title)}</h2><button type="button" class="ch-x" aria-label="סגירה">✕</button></div>` +
-  `<ul>${h.choose.items.map(item).join('')}</ul>${h.choose.note ? `<p class="ch-note">${esc(h.choose.note)}</p>` : ''}</div></dialog>`;
+const choice = (h) => {
+  const c = h.choose, id = 'choose-' + h.id;
+  const lists = groups(c).map((g) => `${g.title ? `<h3 class="ch-group">${esc(g.title)}</h3>` : ''}<ul>${g.items.map(item).join('')}</ul>`).join('');
+  const off = c.off ? `<div class="ch-off"><h3>${esc(c.off.title)}</h3><ul>${c.off.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
+  return `      <dialog class="choose" id="${id}" aria-labelledby="${id}-h"${c.lead ? ` aria-describedby="${id}-d"` : ''}><div class="ch-box"><div class="ch-head"><h2 id="${id}-h">${esc(c.title)}</h2><button type="button" class="ch-x" aria-label="סגירה">✕</button></div>` +
+    `${c.lead ? `<p class="ch-lead" id="${id}-d">${esc(c.lead)}</p>` : ''}${lists}${off}</div></dialog>`;
+};
 
 const bake = (s, name, body) => {
   const a = `<!--${name}:start-->`, b = `<!--${name}:end-->`, i = s.indexOf(a), j = s.indexOf(b);

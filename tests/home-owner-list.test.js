@@ -68,21 +68,22 @@ test('the headings, the steps, the providers section and the link to the quick c
   assert.ok(text(home).includes('רוצים עזרה מהירה ויעילה? מלאו שאלון חכם ודיסקרטי. נבדוק אילו זכויות וכספים כדאי לכם לברר'));
 });
 
-// The five tiles of 4.12: the owner's own wording, word for word, one person addressed (masculine singular).
+// The five tiles of 4.12, with the owner's corrections of 5.12: the owner's wording, word for word, one person addressed (masculine singular).
 const TILES = [
-  ['mortgage', 'אתה משלם יותר מדי על המשכנתא? לא חבל!', 'ההחזר החודשי חונק אותך? או שאתה בכלל צריך משכנתא בשביל לקנות דירה? בוא נראה מה אפשר לעשות.', 'בוא נעזור לך במשכנתא'],
+  ['mortgage', 'אתה משלם יותר מדי על המשכנתא? לא חבל?', 'ההחזר החודשי חונק אותך? או שאתה בכלל צריך משכנתא בשביל לקנות דירה? בוא נראה מה אפשר לעשות.', 'בוא נבדוק מה אפשר לעשות עם המשכנתא שלך'],
   ['taxes', 'למה שתשלם למס הכנסה שקל אחד יותר ממה שצריך?', 'אולי מגיע לך החזר מס? אולי פספסת הטבות או נקודות זיכוי? יכול להיות שיש כסף ששווה לך לבדוק!', 'בוא נבדוק אם מגיע לך החזר'],
   ['insurance', 'כל חודש יורד לך כסף על ביטוחים. אתה בכלל יודע על מה?', 'אולי אתה משלם פעמיים על אותו ביטוח? ומה עם הפנסיה — בדקת שהמעסיק שלך מפריש כמו שצריך? אל תיתן לכסף שלך להיעלם סתם!', 'בוא נעשה סדר בביטוחים ובפנסיה שלך'],
-  ['bureaucracy', 'מס הכנסה? ביטוח לאומי? נמאס לך להסתבך עם הבירוקרטיה הזאת?', 'צריך תיאום מס? קוד אישי? לפתוח אזור אישי בביטוח לאומי? לא חייבים לשבור את הראש לבד!', 'בוא נעזור לך לסדר את זה'],
-  ['business', 'יש לך עסק? לא פתחת אותו בשביל לרדוף אחרי טפסים!', 'צריך לפתוח תיק עצמאי? הדוח השנתי כבר יושב לך על הראש? מס הכנסה דורש הצהרת הון? אתה תתמקד בעסק שלך — ובוא נראה איך אפשר לעזור לך עם הניירת.', 'בוא נעשה סדר בעסק שלך'],
+  ['bureaucracy', 'מס הכנסה? ביטוח לאומי? נמאס לך להסתבך עם הבירוקרטיה הזאת?', 'צריך תיאום מס? קוד אישי? לפתוח אזור אישי בביטוח לאומי? לא חייבים לשבור את הראש לבד!', 'בוא נבדוק איך לסדר את זה'],
+  ['business', 'יש לך עסק? לא פתחת אותו בשביל לרדוף אחרי טפסים!', 'צריך לפתוח תיק עצמאי? הדוח השנתי כבר יושב לך על הראש? מס הכנסה דורש הצהרת הון? אתה תתמקד בעסק שלך — ובוא נראה מה צריך לסדר בניירת.', 'בוא נראה מאיפה מתחילים בעסק שלך'],
 ];
 const part = (name) => home.slice(home.indexOf('<!--' + name + ':start-->'), home.indexOf('<!--' + name + ':end-->'));
 
 test('five tiles in the owner\'s wording, each with its own icon, one button and one link; the heading above them', () => {
   assert.ok(home.includes('<h2 class="tiles-title" id="pick">מה הכי מטריד אותך בכסף שלך? <span>בוא נתחיל משם.</span></h2>'));
   const baked = part('tiles');
-  const got = [...baked.matchAll(/<article class="tile" data-tile="([a-z]+)">.*?<h3[^>]*>(.*?)<\/h3><p>(.*?)<\/p><a class="tile-go"[^>]*><span>(.*?)<\/span>/g)].map((m) => m.slice(1, 5));
+  const got = [...baked.matchAll(/<article class="tile" data-tile="([a-z]+)">.*?<h3[^>]*>(.*?)<\/h3><p>(.*?)<\/p>(?:<p class="tile-note">.*?<\/p>)?<a class="tile-go"[^>]*><span>(.*?)<\/span>/g)].map((m) => m.slice(1, 5));
   assert.deepEqual(got, TILES);
+  assert.deepEqual([...baked.matchAll(/data-tile="([a-z]+)">(?:(?!<\/article>).)*?<p class="tile-note">(.*?)<\/p>/g)].map((m) => m.slice(1, 3)), [['business', 'בינתיים: הכוונה לעשייה עצמאית בלבד.']], 'the business tile says that for now it is guidance for doing it oneself');
   assert.equal((baked.match(/<a /g) || []).length, 5, 'one link per tile');
   const icons = [...baked.matchAll(/<span class="tile-ico"><svg[^>]*>(.*?)<\/svg>/g)].map((m) => m[1]);
   assert.equal(new Set(icons).size, 5, 'a different icon for every area');
@@ -102,8 +103,11 @@ test('a tile leads only to a questionnaire that exists or to an official page an
   assert.deepEqual([...part('tiles').matchAll(/href="\/kaspchem\/check\/([a-z-]+)"/g)].map((m) => m[1]), ['mortgage', 'tax-refunds', 'insurance-pension', 'national-insurance', 'quick'], 'where each tile leads without JavaScript');
   for (const m of baked.matchAll(/<a class="ch-item out"[^>]*>/g)) { assert.match(m[0], /target="_blank"/); assert.match(m[0], /rel="noopener noreferrer"/); }
   assert.doesNotMatch(baked, /אסקל|ורטהיימר|פרויליך|₪\s*\d|\d+\s*(₪|ש"ח|%)|מובטח|זכאי|נחסוך|תחסוך/, 'no provider, price, entitlement or saving is claimed');
-  assert.ok(baked.includes('ליווי בפתיחת תיק עצמאי, בדוח השנתי ובהצהרת הון עדיין לא פעיל דרך כספכם.'), 'what is not active yet is said where the choice is made');
-  assert.ok(baked.includes('לקוד אישי ולפתיחת אזור אישי בביטוח לאומי עדיין אין כאן שאלון או שירות פעיל.'));
+  // owner, 5.12: what is not here is listed apart, where the choice is made, and nothing in that list can be pressed
+  const off = (id) => { const d = baked.slice(baked.indexOf('id="choose-' + id + '"'), baked.indexOf('</dialog>', baked.indexOf('id="choose-' + id + '"'))); const box = /<div class="ch-off">(.*?)<\/div>/.exec(d)[1]; assert.ok(!/<a |<button/.test(box)); return text(box.replace(/<\/(h3|li)>/g, ' ')); };
+  assert.equal(off('bureaucracy'), 'עדיין אין כאן בעל מקצוע שיטפל בזה במקומך, כולל תיאום מס. שירות כזה עדיין לא פעיל דרך כספכם. קישור או שאלון לקוד אישי ולפתיחת אזור אישי בביטוח לאומי.');
+  assert.equal(off('business'), 'עדיין אין כאן ליווי של בעל מקצוע לעסק. שירות כזה עדיין לא פעיל דרך כספכם. קישור או שאלון לפתיחת תיק עצמאי ולהצהרת הון.');
+  assert.ok(baked.includes('את הבקשות וההגשה אתה עושה בעצמך.') && baked.includes('בינתיים זו הכוונה לעשייה עצמאית בלבד: את הניירת אתה מגיש בעצמך.'));
 });
 
 test('every question area of the system stays reachable from the home page or from the quick check; nothing was deleted', () => {

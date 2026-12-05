@@ -103,7 +103,8 @@ test('the five tiles: one column on a phone, two on a tablet, three and two cent
   await page.goto('/kaspchem');
   await expect(page.locator('#tiles > li')).toHaveCount(5);
   await expect(page.locator('#pick')).toHaveText('מה הכי מטריד אותך בכסף שלך? בוא נתחיל משם.');
-  await expect(page.locator('.tile-go > span')).toHaveText(['בוא נעזור לך במשכנתא', 'בוא נבדוק אם מגיע לך החזר', 'בוא נעשה סדר בביטוחים ובפנסיה שלך', 'בוא נעזור לך לסדר את זה', 'בוא נעשה סדר בעסק שלך']);
+  await expect(page.locator('.tile-go > span')).toHaveText(['בוא נבדוק מה אפשר לעשות עם המשכנתא שלך', 'בוא נבדוק אם מגיע לך החזר', 'בוא נעשה סדר בביטוחים ובפנסיה שלך', 'בוא נבדוק איך לסדר את זה', 'בוא נראה מאיפה מתחילים בעסק שלך']);
+  await expect(page.locator('.tile[data-tile="business"] .tile-note')).toHaveText('בינתיים: הכוונה לעשייה עצמאית בלבד.');
   await arriveAll(page);
   const boxes = await page.evaluate(() => [].map.call(document.querySelectorAll('#tiles .tile'), (e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y + window.scrollY), w: Math.round(r.width) }; }));
   const vw = page.viewportSize().width, perRow = vw >= 1000 ? 3 : vw >= 680 ? 2 : 1;
@@ -137,12 +138,13 @@ test('a tile with more than one destination opens a short choice: only what exis
   await page.goto('/kaspchem'); await arriveAll(page);
   const want = { insurance: ['/kaspchem/check/insurance-pension', '/kaspchem/check/payslip-rights'],
     bureaucracy: ['https://www.gov.il/he/service/tax-coordination-online', '/kaspchem/check/national-insurance', '/kaspchem/check/tax-refunds'],
-    business: ['/kaspchem/check/quick', 'https://www.gov.il/he/service/reporting-and-payment-2025-annual-tax-report-for-individuals', 'https://www.gov.il/he/service/itc-2216a'] };
+    business: ['https://www.gov.il/he/service/reporting-and-payment-2025-annual-tax-report-for-individuals', 'https://www.gov.il/he/service/itc-2216a', '/kaspchem/check/quick'] };
   for (const [id, hrefs] of Object.entries(want)) {
     const go = page.locator(`.tile[data-tile="${id}"] .tile-go`), dialog = page.locator('#choose-' + id);
     await go.scrollIntoViewIfNeeded(); await go.click();
     await expect(dialog).toBeVisible();
     expect(await dialog.locator('a.ch-item').evaluateAll((a) => a.map((x) => x.getAttribute('href')))).toEqual(hrefs);
+    if (id !== 'insurance') { await expect(dialog.locator('.ch-lead')).toContainText('בעצמך'); await expect(dialog.locator('.ch-off')).toContainText('שירות כזה עדיין לא פעיל דרך כספכם'); }
     for (const b of await dialog.locator('a.ch-item, .ch-x').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
     await page.waitForTimeout(400);
     const box = await dialog.locator('.ch-box').boundingBox();

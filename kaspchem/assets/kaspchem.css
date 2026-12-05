@@ -79,6 +79,7 @@ p { margin: 0 0 1rem; }
 .tile .ico .a { stroke: var(--gold-l); }
 .tile h3 { font-size: 1.36rem; font-weight: 900; line-height: 1.28; margin: 0 0 .65rem; text-wrap: balance; }
 .tile p { font-size: 1rem; line-height: 1.62; color: #d3e7e4; margin: 0 0 1.2rem; }
+.tile .tile-note { margin: -.45rem 0 1.15rem; padding-inline-start: .7rem; border-inline-start: 3px solid var(--gold); font-size: .95rem; font-weight: 700; line-height: 1.45; color: var(--gold-l); }
 /* the button is the only link of the tile; its ::after covers the whole tile, so a tap anywhere on it works. Nothing here may transform the button itself. */
 .tile-go { display: flex; align-items: center; justify-content: space-between; gap: .75rem; align-self: stretch; margin-top: auto; min-height: 3.3rem; padding: .7rem 1.05rem; border-radius: 15px; font-size: 1.03rem; font-weight: 700; line-height: 1.3; text-decoration: none; color: var(--deep-2);
   background: linear-gradient(180deg, #fbe4a6 0%, #eec362 55%, #dca73d 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.65), 0 4px 0 #8c6516; transition: box-shadow .2s ease; -webkit-tap-highlight-color: transparent; }
@@ -124,7 +125,13 @@ p { margin: 0 0 1rem; }
 .ch-item::after { content: '\2190'; position: absolute; inset-inline-end: 1.05rem; top: 50%; transform: translateY(-50%); color: var(--gold-l); font-weight: 700; font-size: 1.15rem; }
 .ch-item.out::after { content: '\2196'; }
 .ch-item:hover, .ch-item:active { background: rgba(227,176,75,.2); border-color: var(--gold); }
-.ch-note { margin: 1rem 0 0; padding-inline-start: .85rem; border-inline-start: 3px solid var(--gold); font-size: .93rem; line-height: 1.55; color: #d3e7e4; }
+.ch-lead { margin: -.2rem 0 .95rem; font-size: 1rem; line-height: 1.55; color: #eef7f5; }
+.ch-group { margin: .95rem 0 .45rem; font-size: .98rem; line-height: 1.4; color: var(--gold-l); }
+.ch-lead + .ch-group { margin-top: 0; }
+/* what is not here: set apart from what can be done, and nothing in it can be pressed */
+.ch-off { margin: 1.15rem 0 0; padding: .75rem .95rem .85rem; border-radius: 14px; border: 1px dashed rgba(255,255,255,.34); background: rgba(0,0,0,.2); }
+.ch-off h3 { margin: 0 0 .3rem; font-size: .98rem; line-height: 1.4; color: #fff; }
+.ch-off ul { gap: .3rem; list-style: disc; padding-inline-start: 1.1rem; font-size: .93rem; line-height: 1.5; color: #d3e7e4; }
 @media (max-width: 599px) {
   .choose { width: 100%; margin: auto auto 0; }
   .ch-box { border-radius: 24px 24px 0 0; padding-bottom: calc(1.3rem + env(safe-area-inset-bottom, 0px)); }
@@ -736,10 +743,17 @@ html.a11y-large { font-size: calc(118.75% + var(--grow) * 1.1875); }
   .hero .dp-feat .qk-tile .qk-sub { font-size: 1.15rem; }
   .hero .dp-feat.dp-on .qk-tile { min-height: 8rem; }
 }
-/* all five area tiles side by side once there is room for them */
+/* all five area tiles side by side only where each stays roomy (owner, 5.12: comfort before the last bit of width); on anything narrower, three and two */
+@media (min-width: 1800px) {
+  :root:has(#tiles) { --page: max(100rem, 68vw); }        /* the home page takes a little more of the window, for the sake of the five */
+  .tiles { gap: 1rem; }
+  .tiles > li { flex-basis: calc((100% - 4rem) / 5 - .02px); }
+  .tile { padding-inline: 1.05rem; }
+  .tile h3 { font-size: 1.24rem; }
+  .tile-go { gap: .5rem; padding-inline: .8rem; }
+  .tile-go .arrow { width: 1.05rem; height: 1.05rem; }
+}
 @media (min-width: 1560px) {
-  .tiles > li { flex-basis: calc((100% - 4.6rem) / 5 - .02px); }
-  .tile h3 { font-size: 1.28rem; }
   /* the quick check's result: its topic cards sit two in a row */
   .wz-stage .result .finds.qk-top, .wz-stage .result .finds.qk-rest, .wz-stage .result .finds.qk-infolist { grid-template-columns: repeat(auto-fit, minmax(min(18.5rem, 100%), 1fr)); }
   .wz-stage .result :is(.qk-top, .qk-rest, .qk-infolist) .find > div { display: flex; flex-direction: column; flex: 1; }
