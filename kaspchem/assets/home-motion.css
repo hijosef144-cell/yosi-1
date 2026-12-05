@@ -1,0 +1,145 @@
+/* Home page motion (owner, 4.12). Loaded on the home page only, after kaspchem.css. Everything here starts from a page that is complete and still:
+ * motion is added only under html.mo-on (set by coin-lead.js for a visitor who did not ask for less motion), and only transform and opacity move
+ * (the one exception: the light on the quick button's frame, which moves its dashes). The page's height never changes. */
+
+/* ---- the coin: gold rim with a milled edge, a lit face, a ring of beads, and the shekel sign cut in deep teal. Drawn once (the symbols in index.html), used wherever it appears ---- */
+.kc-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.qk-coin, .how-coin, .coin-rider { position: relative; display: block; flex: none; pointer-events: none; }
+.coin-body { position: absolute; inset: 0; border-radius: 50%; filter: drop-shadow(0 1px 0 #6f4708) drop-shadow(0 7px 10px rgba(0,0,0,.38)); }
+.coin-face { display: block; width: 100%; height: 100%; }
+/* the light does not turn with the coin: it stays at the upper left, as a lamp would */
+.coin-light { position: absolute; inset: 0; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 30% 22%, rgba(255,255,255,.5), rgba(255,255,255,0) 36%), linear-gradient(142deg, rgba(255,255,255,0) 52%, rgba(86,48,0,.26) 100%); }
+.coin-light::after { content: ''; position: absolute; inset: -20%; opacity: 0; background: linear-gradient(115deg, transparent 42%, rgba(255,255,255,.85) 50%, transparent 58%); transform: translateX(-75%); }
+.coin-landed .coin-light::after { animation: coinGlint .9s cubic-bezier(.4,0,.2,1) .05s 1; }
+@keyframes coinGlint { 0% { opacity: 0; transform: translateX(-75%); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateX(75%); } }
+.qk-coin { z-index: 5; width: 3.65rem; height: 3.65rem; will-change: transform; }
+.how-coin { width: 3.4rem; height: 3.4rem; }
+.how-coin .coin-body, .coin-rider .coin-body { filter: drop-shadow(0 1px 0 #6f4708) drop-shadow(0 6px 9px rgba(8,38,43,.3)); }
+@media (max-width: 480px) { .qk-coin { width: 3rem; height: 3rem; margin-top: .1rem; } .how-coin { width: 2.75rem; height: 2.75rem; } }
+@media (forced-colors: active) { .coin-light { display: none; } }
+
+/* ---- the sentence beside the coin is a link to the quick questionnaire ---- */
+.qk-say { color: inherit; text-decoration: none; border-radius: 12px; -webkit-tap-highlight-color: rgba(244,210,127,.18); }
+.qk-say .qk-lead, .qk-say .qk-ghost { transition: color .25s ease; }
+.qk-say .qk-lead .qk-hl:first-of-type { text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: rgba(244,210,127,.6); text-underline-offset: .3em; transition: text-decoration-color .25s ease; }
+.qk-say:focus-visible { outline: 3px solid var(--gold-l); outline-offset: 5px; }
+.qk-say:active .qk-lead, .qk-say:active .qk-ghost { color: #fff; }
+@media (hover: hover) and (pointer: fine) {
+  .qk-say:hover .qk-lead, .qk-say:hover .qk-ghost { color: #fff; }
+  .qk-say:hover .qk-lead .qk-hl { text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: var(--gold); text-underline-offset: .3em; }
+  .qk-say:hover .qk-hl { text-shadow: 0 0 14px rgba(244,210,127,.55); }
+}
+
+/* ---- the quick button's frame: its own gold border stays; a thin light travels round it, right to left along the top, like the reading ---- */
+.qk-frame { position: absolute; left: -1px; top: -1px; width: calc(100% + 2px); height: calc(100% + 2px); overflow: visible; pointer-events: none; display: none; }
+.mo-on .qk-frame { display: block; opacity: 0; transition: opacity 1.4s ease; }
+.mo-on.mo-landed .qk-frame { opacity: .85; }
+.qk-frame rect { fill: none; stroke-linecap: round; stroke-dashoffset: 0; }
+.mo-on.mo-landed .qk-frame rect { animation: qkLight 7.5s linear infinite; }
+/* one thin line of light: all the strokes share their head, each reaches a different way back, so together they fade out evenly; a soft glow only at the head */
+.qk-frame rect { stroke: var(--gold-l); stroke-width: 1.6; }
+.qk-frame .g { stroke-width: 6.5; stroke-opacity: .045; stroke-dasharray: 6 94; }
+.qk-frame .g2 { stroke-width: 4; stroke-opacity: .09; stroke-dasharray: 3.2 96.8; }
+.qk-frame .t5 { stroke-opacity: .1; stroke-dasharray: 26 74; }
+.qk-frame .t4 { stroke-opacity: .13; stroke-dasharray: 20 80; }
+.qk-frame .t3 { stroke-opacity: .18; stroke-dasharray: 14 86; }
+.qk-frame .t2 { stroke-opacity: .3; stroke-dasharray: 9 91; }
+.qk-frame .t1 { stroke-opacity: .45; stroke-dasharray: 5 95; }
+.qk-frame .head { stroke: #fff6d8; stroke-width: 1.8; stroke-opacity: .95; stroke-dasharray: 1.8 98.2; }
+@keyframes qkLight { to { stroke-dashoffset: 100; } }
+.qk-tile.mo-off .qk-frame rect { animation-play-state: paused !important; }   /* not on the screen: nothing is drawn */
+.mo-on.mo-landed .qk-tile:hover .qk-frame, .mo-on.mo-landed .qk-tile:focus-visible .qk-frame { opacity: 1; }
+.qk-tile:hover .qk-frame .g { stroke-opacity: .1; }
+.qk-tile:hover .qk-frame .g2 { stroke-opacity: .2; }
+.qk-tile:hover .qk-frame .t2 { stroke-opacity: .55; }
+.qk-tile:hover .qk-frame .t1 { stroke-opacity: .8; }
+.qk-tile:hover { box-shadow: 0 6px 0 #061d21, 0 0 0 1px rgba(227,176,75,.3), 0 0 28px -6px rgba(227,176,75,.5), 0 18px 26px rgba(0,0,0,.3); }
+.qk-tile:active { box-shadow: 0 2px 0 #061d21, 0 0 0 2px rgba(244,210,127,.65), 0 0 30px -4px rgba(244,210,127,.7); }
+.mo-on .qk-tile:active .qk-frame .g { stroke-opacity: .2; }
+.mo-on .qk-tile:active .qk-frame .g2 { stroke-opacity: .38; }
+@media (max-width: 639px) { .mo-on.mo-landed .qk-frame rect { animation-duration: 6s; } }
+.a11y-still .qk-frame, .mo-on.a11y-still .qk-frame { display: none; }
+@media (forced-colors: active) { .mo-on .qk-frame { display: none; } }
+
+/* ---- the signpost: the two boards turn a little around the post, as in a light wind, and rest between. The post and the icon's place never move ---- */
+.qk-tile .qk-face { transition: transform .3s cubic-bezier(.2,.9,.3,1.3), box-shadow .3s ease, border-color .3s ease; }
+.qk-face .sg { transform-box: view-box; }
+.qk-face .sg-a { transform-origin: 24px 14.5px; }
+.qk-face .sg-b { transform-origin: 24px 30.5px; }
+.qk-face .sg-all { transform-box: view-box; transform-origin: 24px 44px; }
+.mo-on.mo-ready .qk-tile .sg-a { animation: sgA 7.2s cubic-bezier(.45,0,.55,1) .25s infinite; }
+.mo-on.mo-ready .qk-tile .sg-b { animation: sgB 7.2s cubic-bezier(.45,0,.55,1) .25s infinite; }
+.mo-on.mo-ready .qk-tile .sg-all { animation: sgAll 7.2s cubic-bezier(.45,0,.55,1) .25s infinite; }
+@keyframes sgA { 0% { transform: none; } 9% { transform: scaleX(.5) skewY(-8deg); } 19% { transform: scaleX(1.05) skewY(2.5deg); } 28% { transform: scaleX(.82) skewY(-3deg); } 36% { transform: scaleX(1.01) skewY(.8deg); } 43%, 100% { transform: none; } }
+@keyframes sgB { 0%, 4% { transform: none; } 14% { transform: scaleX(.6) skewY(7deg); } 24% { transform: scaleX(1.04) skewY(-2.2deg); } 33% { transform: scaleX(.86) skewY(2.4deg); } 41% { transform: scaleX(1.01) skewY(-.6deg); } 48%, 100% { transform: none; } }
+@keyframes sgAll { 0% { transform: none; } 11% { transform: rotate(-5deg); } 23% { transform: rotate(3.6deg); } 34% { transform: rotate(-1.8deg); } 43%, 100% { transform: none; } }
+.qk-tile.mo-off .sg, .qk-tile.mo-off .sg-all { animation-play-state: paused !important; }
+@media (hover: hover) and (pointer: fine) {
+  .qk-tile:hover .qk-face { transform: rotate(-4deg) scale(1.09); border-color: rgba(244,210,127,.75); box-shadow: 0 0 20px -4px rgba(244,210,127,.55); }
+}
+.qk-tile:active .qk-face { transform: scale(1.07) rotate(-3deg); }
+/* on a phone it sways twice and then stays still */
+@media (hover: none) { .mo-on.mo-ready .qk-tile .sg-a, .mo-on.mo-ready .qk-tile .sg-b, .mo-on.mo-ready .qk-tile .sg-all { animation-iteration-count: 2; } }
+
+/* ---- the heading of "what does Kaspchem do", with the place where the coin comes to rest ---- */
+#main { position: relative; }
+.hero > .wrap, #how > .wrap { position: relative; z-index: 2; }   /* the travelling coin passes behind everything that is written or can be pressed */
+#how { overflow-x: hidden; overflow-x: clip; }
+.how-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+.how-title { display: grid; position: relative; min-width: 0; }
+.how-title > h2, .how-title > .how-ghost { grid-area: 1 / 1; margin: 0; font-kerning: none; font-variant-ligatures: none; }
+.how-title .qk-caret { height: 1.9rem; background: var(--gold); box-shadow: 0 0 8px rgba(227,176,75,.7); }
+.how-title.how-wait > h2, .how-title.kt-on > h2 { opacity: 0; }   /* in the page and read aloud all along; only the eye waits */
+@media (max-width: 480px) { .how-head { gap: .75rem; align-items: flex-start; } .how-title .qk-caret { height: 1.6rem; } }
+.mo-journey .how-coin { opacity: 0; }                              /* the place waits empty for the coin from above */
+.mo-journey .how-coin.is-here { opacity: 1; }
+.mo-journey .how-coin.is-new .coin-body { animation: coinRest .55s cubic-bezier(.3,.7,.4,1) 1; }
+@keyframes coinRest { 0% { transform: rotate(10deg); } 38% { transform: rotate(-6deg); } 68% { transform: rotate(2.5deg); } 100% { transform: none; } }
+.coin-rider { position: absolute; left: 0; top: 0; z-index: 1; transform-origin: 0 0; will-change: transform; }
+.coin-rider[hidden] { display: none; }
+
+/* ---- the three steps: each comes a little large and settles into its place; its number lights up and a gold line is drawn along its top ---- */
+.steps { position: relative; }
+.mo-steps .steps li { transition: transform .2s ease-out, opacity .2s ease-out; transform-origin: 50% 40%; }
+.mo-steps .steps li.st-ease { transition: transform .6s cubic-bezier(.2,.8,.2,1), opacity .45s ease; }
+.mo-steps .steps li:focus-within { opacity: 1 !important; }
+.mo-steps .steps li::before { transition: background .45s ease, color .45s ease, box-shadow .45s ease; }
+.mo-steps .steps li.st-in::before { background: linear-gradient(145deg, #fbe3a2, #e3b04b 60%, #c6902f); color: var(--deep-2); box-shadow: 0 0 0 4px rgba(227,176,75,.22); }
+.mo-steps .steps li::after { content: ''; position: absolute; top: -1px; inset-inline: 1.4rem; height: 3px; border-radius: 3px; background: linear-gradient(270deg, var(--gold-l), var(--gold), rgba(227,176,75,.25)); transform: scaleX(0); transform-origin: 100% 50%; transition: transform .7s cubic-bezier(.2,.8,.2,1) .1s; }
+.mo-steps .steps li.st-in::after { transform: scaleX(1); }
+.a11y-still .steps li { opacity: 1 !important; transform: none !important; }
+@media print { .steps li, .how-title > h2 { opacity: 1 !important; transform: none !important; } .how-ghost, .coin-rider { display: none !important; } }
+
+/* ---- the figures: a heading that speaks to people, and a button that shows the counting again (the same figures, nothing is fetched) ---- */
+#impact #imp-h { font-size: clamp(1.75rem, 5.4vw, 2.75rem); font-weight: 900; line-height: 1.3; max-width: 19em; margin-inline: auto; text-wrap: balance; }
+.imp-bsd { color: var(--gold-l); }
+.imp-klal { white-space: nowrap; color: var(--gold-l); padding-bottom: .04em; background: linear-gradient(270deg, var(--gold-l), var(--gold) 60%, rgba(227,176,75,.2)) no-repeat 100% 100% / 100% 3px; }
+.mo-on .imp-klal { background-size: 0% 3px; transition: background-size 1.1s cubic-bezier(.2,.8,.2,1) .15s; }
+.mo-on .imp-seen .imp-klal, .a11y-still .imp-klal { background-size: 100% 3px; }
+.imp-again-row { display: flex; justify-content: center; margin: 1.35rem 0 0; }
+.imp-again { display: inline-flex; align-items: center; gap: .6rem; min-height: 3rem; padding: .5rem 1.35rem .5rem 1.15rem; font: inherit; font-size: 1.02rem; font-weight: 700; color: var(--gold-l); cursor: pointer; border-radius: 999px; border: 1px solid rgba(227,176,75,.65);
+  background: linear-gradient(180deg, rgba(244,210,127,.16), rgba(244,210,127,.04)); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 5px 0 rgba(0,0,0,.32), 0 14px 22px -12px rgba(0,0,0,.7); transition: transform .18s ease, box-shadow .18s ease, background .25s ease, color .25s ease; -webkit-tap-highlight-color: transparent; }
+.imp-again[hidden] { display: none; }
+.imp-again svg { flex: none; transition: transform .35s ease; }
+@media (hover: hover) and (pointer: fine) {
+  .imp-again:hover { color: #fff; transform: translateY(-2px); background: linear-gradient(180deg, rgba(244,210,127,.3), rgba(244,210,127,.08)); box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 7px 0 rgba(0,0,0,.3), 0 0 26px -6px rgba(227,176,75,.7); }
+  .imp-again:hover svg { transform: rotate(-70deg); }
+}
+.imp-again:active { transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 2px 0 rgba(0,0,0,.32), 0 0 22px -6px rgba(227,176,75,.8); }
+.imp-again:focus-visible { outline: 3px solid var(--gold-l); outline-offset: 3px; }
+.imp-again[aria-busy="true"] { cursor: default; }
+.imp-again[aria-busy="true"] svg { animation: impSpin 1.5s cubic-bezier(.3,.7,.3,1) 1; }
+@keyframes impSpin { to { transform: rotate(-720deg); } }
+#impact .imp-v { transform-origin: 50% 60%; }
+#impact .imp-flash .imp-v { animation: impFlash .95s ease-out 1; }
+@keyframes impFlash { 0% { text-shadow: 0 3px 0 rgba(0,0,0,.28); transform: none; } 30% { text-shadow: 0 0 26px rgba(255,226,150,.95), 0 3px 0 rgba(0,0,0,.28); transform: scale(1.045); } 100% { text-shadow: 0 3px 0 rgba(0,0,0,.28); transform: none; } }
+.a11y-still .imp-again-row { display: none; }
+@media (prefers-reduced-motion: reduce) { .imp-again-row { display: none; } }
+@media (forced-colors: active) { .imp-again { border: 1px solid ButtonText; } }
+
+/* one thing at a time: while the coin and the sentence are on their way, the older light that goes round the cubes waits */
+.mo-on:not(.mo-ready) .tile.lit { border-color: rgba(255,255,255,.12); box-shadow: 0 6px 0 #061d21, 0 16px 22px rgba(0,0,0,.28); }
+.mo-on:not(.mo-ready) .tile.lit::before { opacity: 0; }
+.mo-on:not(.mo-ready) .tile.lit .face { color: #d9ece9; background: rgba(255,255,255,.07); }
+.mo-on:not(.mo-ready) .tile.lit .ico .a { stroke: var(--gold); filter: none; }

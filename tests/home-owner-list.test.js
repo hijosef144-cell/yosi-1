@@ -63,28 +63,63 @@ test('the headings, the steps, the providers section and the link to the quick c
   const providers = text(home.slice(home.indexOf('<section class="section providers"'), home.indexOf('</section>', home.indexOf('<section class="section providers"'))));
   assert.ok(providers.includes('שירות מקצועי, כשיוצע דרך כספכם, יינתן על ידי בעל מקצוע עצמאי.') && providers.includes('אנחנו שואפים להתאמה ולאיכות'));
   assert.doesNotMatch(providers, /ניסיון|ותק|מוסמך|הסמכה|נבדק|מומלץ|אחראים/, 'no claim about experience, checks or responsibility that nothing backs yet');
-  assert.ok(home.includes('<h2 id="imp-h">שנגלה לכם כמה עזרנו עד היום?...</h2>'));
+  assert.equal(text(/<h2 id="imp-h">.*?<\/h2>/.exec(home)[0]), 'כמה עזרנו בס״ד עד היום לכלל ישראל?...', "the owner's heading of 4.12, word for word");
   assert.ok(home.includes('<section class="imp imp-off on-dark" id="impact"'), 'the figures stay hidden until verified data arrives');
   assert.ok(text(home).includes('רוצים עזרה מהירה ויעילה? מלאו שאלון חכם ודיסקרטי. נבדוק אילו זכויות וכספים כדאי לכם לברר'));
 });
 
-test('the home page shows the four areas the owner focuses on, each button leading to a questionnaire that exists and points to official sources; nothing was deleted', () => {
+// The five tiles of 4.12, with the owner's corrections of 5.12: the owner's wording, word for word, one person addressed (masculine singular).
+const TILES = [
+  ['mortgage', 'אתה משלם יותר מדי על המשכנתא? לא חבל?', 'ההחזר החודשי חונק אותך? או שאתה בכלל צריך משכנתא בשביל לקנות דירה? בוא נראה מה אפשר לעשות.', 'בוא נבדוק מה אפשר לעשות עם המשכנתא שלך'],
+  ['taxes', 'למה שתשלם למס הכנסה שקל אחד יותר ממה שצריך?', 'אולי מגיע לך החזר מס? אולי פספסת הטבות או נקודות זיכוי? יכול להיות שיש כסף ששווה לך לבדוק!', 'בוא נבדוק אם מגיע לך החזר'],
+  ['insurance', 'כל חודש יורד לך כסף על ביטוחים. אתה בכלל יודע על מה?', 'אולי אתה משלם פעמיים על אותו ביטוח? ומה עם הפנסיה — בדקת שהמעסיק שלך מפריש כמו שצריך? אל תיתן לכסף שלך להיעלם סתם!', 'בוא נעשה סדר בביטוחים ובפנסיה שלך'],
+  ['bureaucracy', 'מס הכנסה? ביטוח לאומי? נמאס לך להסתבך עם הבירוקרטיה הזאת?', 'צריך תיאום מס? קוד אישי? לפתוח אזור אישי בביטוח לאומי? לא חייבים לשבור את הראש לבד!', 'בוא נבדוק איך לסדר את זה'],
+  ['business', 'יש לך עסק? לא פתחת אותו בשביל לרדוף אחרי טפסים!', 'צריך לפתוח תיק עצמאי? הדוח השנתי כבר יושב לך על הראש? מס הכנסה דורש הצהרת הון? אתה תתמקד בעסק שלך — ובוא נראה מה צריך לסדר בניירת.', 'בוא נראה מאיפה מתחילים בעסק שלך'],
+];
+const part = (name) => home.slice(home.indexOf('<!--' + name + ':start-->'), home.indexOf('<!--' + name + ':end-->'));
+
+test('five tiles in the owner\'s wording, each with its own icon, one button and one link; the heading above them', () => {
+  assert.ok(home.includes('<h2 class="tiles-title" id="pick">מה הכי מטריד אותך בכסף שלך? <span>בוא נתחיל משם.</span></h2>'));
+  const baked = part('tiles');
+  const got = [...baked.matchAll(/<article class="tile" data-tile="([a-z]+)">.*?<h3[^>]*>(.*?)<\/h3><p>(.*?)<\/p>(?:<p class="tile-note">.*?<\/p>)?<a class="tile-go"[^>]*><span>(.*?)<\/span>/g)].map((m) => m.slice(1, 5));
+  assert.deepEqual(got, TILES);
+  assert.deepEqual([...baked.matchAll(/data-tile="([a-z]+)">(?:(?!<\/article>).)*?<p class="tile-note">(.*?)<\/p>/g)].map((m) => m.slice(1, 3)), [['business', 'בינתיים: הכוונה לעשייה עצמאית בלבד.']], 'the business tile says that for now it is guidance for doing it oneself');
+  assert.equal((baked.match(/<a /g) || []).length, 5, 'one link per tile');
+  const icons = [...baked.matchAll(/<span class="tile-ico"><svg[^>]*>(.*?)<\/svg>/g)].map((m) => m[1]);
+  assert.equal(new Set(icons).size, 5, 'a different icon for every area');
+});
+
+test('a tile leads only to a questionnaire that exists or to an official page an approved questionnaire already points to; no service, provider, price or promise', () => {
+  const approved = read('kaspchem/content/topics.json');
+  const all = ['topics.json', 'routes.json'].flatMap((f) => JSON.parse(read('kaspchem/content/' + f)).topics);
+  const ready = (t) => !!t && (t.questions || []).length > 0;
+  const baked = part('tiles') + part('tile-extras');
+  const hrefs = [...baked.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+  for (const href of hrefs) {
+    const check = /^\/kaspchem\/check\/([a-z-]+)$/.exec(href);
+    if (check) assert.ok(ready(all.find((t) => t.id === check[1])), href);
+    else { assert.match(href, /^https:\/\/www\.gov\.il\//, href); assert.ok(approved.includes('"' + href + '"'), 'not a page of the approved content: ' + href); }
+  }
+  assert.deepEqual([...part('tiles').matchAll(/href="\/kaspchem\/check\/([a-z-]+)"/g)].map((m) => m[1]), ['mortgage', 'tax-refunds', 'insurance-pension', 'national-insurance', 'quick'], 'where each tile leads without JavaScript');
+  for (const m of baked.matchAll(/<a class="ch-item out"[^>]*>/g)) { assert.match(m[0], /target="_blank"/); assert.match(m[0], /rel="noopener noreferrer"/); }
+  assert.doesNotMatch(baked, /אסקל|ורטהיימר|פרויליך|₪\s*\d|\d+\s*(₪|ש"ח|%)|מובטח|זכאי|נחסוך|תחסוך/, 'no provider, price, entitlement or saving is claimed');
+  // owner, 5.12: what is not here is listed apart, where the choice is made, and nothing in that list can be pressed
+  const off = (id) => { const d = baked.slice(baked.indexOf('id="choose-' + id + '"'), baked.indexOf('</dialog>', baked.indexOf('id="choose-' + id + '"'))); const box = /<div class="ch-off">(.*?)<\/div>/.exec(d)[1]; assert.ok(!/<a |<button/.test(box)); return text(box.replace(/<\/(h3|li)>/g, ' ')); };
+  assert.equal(off('bureaucracy'), 'עדיין אין כאן בעל מקצוע שיטפל בזה במקומך, כולל תיאום מס. שירות כזה עדיין לא פעיל דרך כספכם. קישור או שאלון לקוד אישי ולפתיחת אזור אישי בביטוח לאומי.');
+  assert.equal(off('business'), 'עדיין אין כאן ליווי של בעל מקצוע לעסק. שירות כזה עדיין לא פעיל דרך כספכם. קישור או שאלון לפתיחת תיק עצמאי ולהצהרת הון.');
+  assert.ok(baked.includes('את הבקשות וההגשה אתה עושה בעצמך.') && baked.includes('בינתיים זו הכוונה לעשייה עצמאית בלבד: את הניירת אתה מגיש בעצמך.'));
+});
+
+test('every question area of the system stays reachable from the home page or from the quick check; nothing was deleted', () => {
   const topics = JSON.parse(read('kaspchem/content/topics.json')).topics;
-  const ready = (t) => (t.questions || []).length > 0 && (t.rules || []).some((r) => r.finding && r.finding.official && /^https:\/\//.test(r.finding.official.url));
-  const baked = home.slice(home.indexOf('<!--tiles:start-->'), home.indexOf('<!--tiles:end-->'));
-  assert.deepEqual([...baked.matchAll(/<h3[^>]*>(.*?)<\/h3>/g)].map((m) => m[1]), ['דיור ורכישת דירה', 'מיסים והחזרים', 'מענקים ומלגות', 'ביטוחים ופנסיה']);
-  const links = [...baked.matchAll(/href="\/kaspchem\/check\/([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(links, ['housing', 'mortgage', 'tax-refunds', 'education-work', 'insurance-pension']);
-  for (const id of links) assert.ok(ready(topics.find((t) => t.id === id)), id);
-  assert.deepEqual([...baked.matchAll(/<a class="tile-go"[^>]*>(.*?)<\/a>/g)].map((m) => m[1]), ['ארנונה ושכירות', 'משכנתה'], 'the two housing buttons say what each really checks');
-  assert.doesNotMatch(baked, /סיוע/, 'no questionnaire about help with buying a home exists, so none is promised');
-  assert.equal(topics.filter((t) => t.kind !== 'router' && t.kind !== 'deep').length, 10, 'the other topics stay in the system');
+  assert.equal(topics.filter((t) => t.kind !== 'router' && t.kind !== 'deep').length, 10);
+  for (const id of ['housing', 'mortgage', 'tax-refunds', 'education-work', 'insurance-pension', 'payslip-rights', 'national-insurance']) assert.ok(home.includes('href="/kaspchem/check/' + id + '"'), id);
 });
 
 test('the generator of the tiles gives exactly what is baked into the page', () => {
   const before = read('kaspchem/index.html'), copy = require('os').tmpdir();
   const dir = fs.mkdtempSync(path.join(copy, 'kasp-tiles-'));
-  for (const f of ['scripts/render-tiles.js', 'kaspchem/index.html', 'kaspchem/assets/icons.js', 'kaspchem/content/topics.json']) { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), path.join(dir, f)); }
+  for (const f of ['scripts/render-tiles.js', 'kaspchem/index.html', 'kaspchem/content/topics.json', 'kaspchem/content/routes.json']) { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), path.join(dir, f)); }
   require('child_process').execFileSync(process.execPath, [path.join(dir, 'scripts/render-tiles.js')]);
   assert.equal(fs.readFileSync(path.join(dir, 'kaspchem/index.html'), 'utf8').split('\r\n').join('\n'), before);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -95,8 +130,11 @@ test('the coin beside the quick-questionnaire sentence: loaded from this site on
   assert.equal(home.split('<script src="/kaspchem/assets/coin-lead.js"></script>').length - 1, 1);
   for (const f of PAGES.slice(1)) assert.ok(!read(f).includes('coin-lead.js'), f);
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage/.test(js));
-  assert.ok(js.includes("matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('a11y-still')) return;"), 'no motion for those who asked for less');
-  assert.ok(js.includes('setTimeout(release, 4000)'), 'the sentence is never left hidden');
+  assert.ok(js.includes("matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('a11y-still')") && js.includes('if (calm) return;'), 'no motion for those who asked for less');
+  assert.ok(js.includes('setTimeout(function () { release(); arrived(); }, 4000)'), 'the sentence is never left hidden');
+  assert.ok(home.includes('<a class="qk-text qk-say" href="/kaspchem/check/quick"><p class="qk-lead">'), 'the whole sentence leads to the quick questionnaire');
+  const motion = read('kaspchem/assets/home-motion.js') + read('kaspchem/assets/home-motion.css');
+  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|https?:\/\//.test(motion), 'the motion of the page sends and stores nothing');
   assert.ok(home.indexOf('class="qk-coin"') < home.indexOf('class="qk-lead"'), 'the coin is first, so in a right-to-left row it stands on the right');
 });
 

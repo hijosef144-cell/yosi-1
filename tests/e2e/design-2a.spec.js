@@ -38,7 +38,7 @@ test('headline: loops through its three lines until the visitor acts, then rests
   expect(look.curTop).toBeLessThan(look.txtBottom - 4);                                // the cursor is on a text line, never alone on a line of its own
   expect(await page.evaluate(() => document.body.innerText)).not.toContain('ברגע זה');  // sentence 3 stays off until stage 3
   expect(await page.evaluate(() => /\d/.test(document.getElementById('h').innerText))).toBe(false); // no number anywhere in the headline
-  await expect(page.locator('.tile')).toHaveCount(4);
+  await expect(page.locator('.tile')).toHaveCount(5);
   await noHScroll(page);
 });
 

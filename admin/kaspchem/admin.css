@@ -10,6 +10,7 @@
 .view-h h1 { font-size: 1.8rem; }
 .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
 .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.grid + .grid { margin-top: 1rem; }
 .stat { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 1rem; }
 .stat b { display: block; font-family: var(--font-display); font-size: 2.1rem; line-height: 1.1; }
 .stat span { color: #4a6a6e; font-size: .9rem; }
@@ -29,7 +30,7 @@
 .adm .btn.sec { background: #fff; color: var(--ink); border: 1.5px solid #9db9b6; box-shadow: none; }
 .adm .btn.danger { background: var(--coral); color: #fff; box-shadow: none; }
 .drawer { position: fixed; inset: 0; background: rgba(8,38,43,.5); display: flex; justify-content: flex-start; z-index: 50; }
-.drawer > div { background: #fff; width: min(620px, 100%); height: 100%; overflow: auto; padding: 1.25rem; }
+.drawer > div { background: #fff; width: min(max(38.75rem, 42vw), 56rem, 100%); height: 100%; overflow: auto; padding: 1.25rem; }
 .qa { background: #f4f7f7; border-radius: 10px; padding: .6rem .8rem; margin-bottom: .5rem; }
 .qa b { display: block; font-size: .9rem; color: #4a6a6e; }
 .note-i { border-inline-start: 4px solid var(--teal); padding: .3rem .7rem; margin: .5rem 0; background: #f1f8f7; }
@@ -90,7 +91,7 @@
 .adm input[type=date] { width: 100%; font: inherit; padding: .5rem .65rem; border: 1.5px solid #b6cecb; border-radius: 10px; background: #fff; color: var(--ink); min-height: 2.6rem; }
 .ia-small { color: #3e5f63; font-size: .92rem; margin: .4rem 0 0; }
 .ia-modal { position: fixed; inset: 0; z-index: 60; background: rgba(8,38,43,.55); display: flex; align-items: center; justify-content: center; padding: 1rem; }
-.ia-modal > form { background: #fff; width: min(600px, 100%); max-height: 100%; overflow: auto; border-radius: 16px; padding: 1.25rem; }
+.ia-modal > form { background: #fff; width: min(37.5rem, 100%); max-height: 100%; overflow: auto; border-radius: 16px; padding: 1.25rem; }
 .ia-modal h2 { font-size: 1.35rem; margin-bottom: .3rem; }
 .ia-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; }
 .ia-modal .row { margin-top: .7rem; }
@@ -125,3 +126,13 @@
 .pill.ref-sent, .pill.ref-sunk { background: #d6efdc; } .pill.ref-failed { background: #f6d6d1; } .pill.ref-held, .pill.ref-unconfirmed { background: #ffe9b8; } .pill.ref-pending, .pill.ref-sending { background: #e1eeec; }
 .dt { white-space: nowrap; line-height: 1.4; }
 .recip { color: #5a6f73; }
+
+/* wide screens: on the impact tab the preview stands beside the two small forms instead of far below them */
+@media (min-width: 1200px) {
+  .adm #view:has(> #ia-form) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: auto auto 1fr; column-gap: 1rem; align-items: start; align-content: start; }
+  .adm #view:has(> #ia-form) > * { grid-column: 1 / -1; min-width: 0; }
+  .adm #view:has(> #ia-form) > .ia-card { max-width: none; }
+  .adm #view:has(> #ia-form) > #ia-form { grid-column: 1; grid-row: 2; }
+  .adm #view:has(> #ia-form) > #ia-form + div { grid-column: 1; grid-row: 3; }          /* the on/off switch */
+  .adm #view:has(> #ia-form) > #ia-form + div + div { grid-column: 2; grid-row: 2 / span 2; }   /* "this is how it looks on the site" */
+}

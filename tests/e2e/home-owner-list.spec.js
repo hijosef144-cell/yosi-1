@@ -9,6 +9,8 @@ const fakeConfig = (page, settings, prices) => page.route('**/api/kaspchem/confi
   await route.fulfill({ response: answer, json: { ...body, settings, prices } });
 });
 const configArrived = (page) => page.waitForResponse('**/api/kaspchem/config').then(() => page.waitForTimeout(200));
+// scroll through the whole page so every tile has arrived, then back to the top
+const arriveAll = async (page) => { await page.evaluate(async () => { for (let y = 0; y <= document.documentElement.scrollHeight; y += 300) { window.scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 60)); } window.scrollTo({ top: 0, behavior: 'instant' }); }); await page.waitForTimeout(1100); };
 
 test('requests closed: the page promises nothing; the truthful sentences are shown', async ({ page }) => {
   test.slow();   // six page loads, and each waits until the sentence beside the coin has been typed (about five seconds)
@@ -96,21 +98,86 @@ test('the two floating buttons: accessibility is a small round button at the low
   await expect(page.locator('#a11y-panel')).toBeHidden();
 });
 
-test('the four areas: two columns on a phone, one row on a wide screen, every button opens its questionnaire', async ({ page }) => {
+test('the five tiles: one column on a phone, two on a tablet, three and two centred on a wide screen; nothing sticks out', async ({ page }, ti) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/kaspchem');
-  await expect(page.locator('#tiles > li')).toHaveCount(4);
-  await expect(page.locator('#tiles h3')).toHaveText(['דיור ורכישת דירה', 'מיסים והחזרים', 'מענקים ומלגות', 'ביטוחים ופנסיה']);
-  await expect(page.locator('#tiles p').first()).toBeVisible();
-  const boxes = await page.evaluate(() => [].map.call(document.querySelectorAll('#tiles .tile'), (e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y) }; }));
-  expect(new Set(boxes.map((b) => b.y)).size).toBe(page.viewportSize().width >= 900 ? 1 : 2);
-  expect(boxes[0].x).toBeGreaterThan(boxes[1].x);   // right to left
-  for (const b of await page.locator('.tile-go').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await expect(page.locator('#tiles > li')).toHaveCount(5);
+  await expect(page.locator('#pick')).toHaveText('מה הכי מטריד אותך בכסף שלך? בוא נתחיל משם.');
+  await expect(page.locator('.tile-go > span')).toHaveText(['בוא נבדוק מה אפשר לעשות עם המשכנתא שלך', 'בוא נבדוק אם מגיע לך החזר', 'בוא נעשה סדר בביטוחים ובפנסיה שלך', 'בוא נבדוק איך לסדר את זה', 'בוא נראה מאיפה מתחילים בעסק שלך']);
+  await expect(page.locator('.tile[data-tile="business"] .tile-note')).toHaveText('בינתיים: הכוונה לעשייה עצמאית בלבד.');
+  await arriveAll(page);
+  const boxes = await page.evaluate(() => [].map.call(document.querySelectorAll('#tiles .tile'), (e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y + window.scrollY), w: Math.round(r.width) }; }));
+  const vw = page.viewportSize().width, perRow = vw >= 1000 ? 3 : vw >= 680 ? 2 : 1;
+  expect(new Set(boxes.map((b) => b.y)).size).toBe(Math.ceil(5 / perRow));
+  expect(new Set(boxes.map((b) => b.w)).size).toBe(1);
+  if (perRow > 1) expect(boxes[0].x).toBeGreaterThan(boxes[1].x);   // right to left
+  if (perRow === 3) expect(Math.abs((boxes[3].x + boxes[4].x + boxes[4].w) / 2 - vw / 2)).toBeLessThanOrEqual(12);   // the short last row stands in the middle
+  for (const b of await page.locator('.tile-go, .tiles-more a').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await noHScroll(page);
-  for (const id of ['housing', 'mortgage', 'tax-refunds', 'education-work', 'insurance-pension']) {
-    await page.goto('/kaspchem');
-    await page.locator(`#tiles a[href="/kaspchem/check/${id}"]`).click();
+  await page.screenshot({ path: `tests/shots/${ti.project.name}-home-tiles.png`, fullPage: true });
+  expect(errors).toEqual([]);
+});
+
+test('a tile with one destination goes straight there, from a tap anywhere on it; the two areas without a tile are one tap away', async ({ page }) => {
+  for (const [tile, id] of [['mortgage', 'mortgage'], ['taxes', 'tax-refunds']]) {
+    await page.goto('/kaspchem'); await arriveAll(page);
+    await page.locator(`.tile[data-tile="${tile}"]`).scrollIntoViewIfNeeded();
+    await page.locator(`.tile[data-tile="${tile}"]`).click({ position: { x: 40, y: 40 } });
     await expect(page).toHaveURL(new RegExp('/kaspchem/check/' + id + '$'));
     await expect(page.locator('.opt').first()).toBeVisible();
+  }
+  for (const id of ['housing', 'education-work']) {
+    await page.goto('/kaspchem'); await page.locator(`.tiles-more a[href="/kaspchem/check/${id}"]`).click();
+    await expect(page).toHaveURL(new RegExp('/kaspchem/check/' + id + '$'));
+    await expect(page.locator('.opt').first()).toBeVisible();
+  }
+});
+
+test('a tile with more than one destination opens a short choice: only what exists, closed by the button, the backdrop or Escape, and focus comes back', async ({ page }, ti) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/kaspchem'); await arriveAll(page);
+  const want = { insurance: ['/kaspchem/check/insurance-pension', '/kaspchem/check/payslip-rights'],
+    bureaucracy: ['https://www.gov.il/he/service/tax-coordination-online', '/kaspchem/check/national-insurance', '/kaspchem/check/tax-refunds'],
+    business: ['https://www.gov.il/he/service/reporting-and-payment-2025-annual-tax-report-for-individuals', 'https://www.gov.il/he/service/itc-2216a', '/kaspchem/check/quick'] };
+  for (const [id, hrefs] of Object.entries(want)) {
+    const go = page.locator(`.tile[data-tile="${id}"] .tile-go`), dialog = page.locator('#choose-' + id);
+    await go.scrollIntoViewIfNeeded(); await go.click();
+    await expect(dialog).toBeVisible();
+    expect(await dialog.locator('a.ch-item').evaluateAll((a) => a.map((x) => x.getAttribute('href')))).toEqual(hrefs);
+    if (id !== 'insurance') { await expect(dialog.locator('.ch-lead')).toContainText('בעצמך'); await expect(dialog.locator('.ch-off')).toContainText('שירות כזה עדיין לא פעיל דרך כספכם'); }
+    for (const b of await dialog.locator('a.ch-item, .ch-x').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+    await page.waitForTimeout(400);
+    const box = await dialog.locator('.ch-box').boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width); expect(box.y).toBeGreaterThanOrEqual(0); expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
+    await noHScroll(page);
+    await page.screenshot({ path: `tests/shots/${ti.project.name}-home-choose-${id}.png` });
+    await dialog.getByRole('button', { name: 'סגירה' }).click(); await expect(dialog).toBeHidden(); await expect(go).toBeFocused();
+    await go.press('Enter'); await expect(dialog).toBeVisible(); await page.keyboard.press('Escape'); await expect(dialog).toBeHidden(); await expect(go).toBeFocused();
+    await go.click(); await expect(dialog).toBeVisible(); await page.mouse.click(4, 4); await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/kaspchem$/);
+  }
+  await page.locator('.tile[data-tile="insurance"] .tile-go').click();
+  await page.locator('#choose-insurance a[href="/kaspchem/check/payslip-rights"]').click();
+  await expect(page).toHaveURL(/\/kaspchem\/check\/payslip-rights$/);
+  await page.goBack(); await expect(page.locator('#choose-insurance')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('the tiles arrive while scrolling; not for a visitor who asked for less motion; without the script they are simply there and every tile is a link', async ({ browser }, ti) => {
+  for (const o of [{ motion: true }, { reducedMotion: 'reduce' }, { still: true }, { noScript: true }]) {
+    const ctx = await browser.newContext({ baseURL: ti.project.use.baseURL, viewport: ti.project.use.viewport, locale: 'he-IL', reducedMotion: o.reducedMotion || 'no-preference' });
+    const page = await ctx.newPage();
+    if (o.still) await page.addInitScript(() => localStorage.setItem('kasp:a11y', JSON.stringify({ still: true })));
+    if (o.noScript) await page.route('**/landing.js', (r) => r.abort());
+    await page.goto('/kaspchem');
+    const last = page.locator('#tiles > li').last();
+    if (o.motion) { await expect(page.locator('#tiles')).toHaveClass(/reveal/); await expect(last).toHaveCSS('opacity', '0'); await last.scrollIntoViewIfNeeded(); await expect(last).toHaveCSS('opacity', '1'); }
+    else { await expect(page.locator('#tiles')).not.toHaveClass(/reveal/); await expect(last).toHaveCSS('opacity', '1'); await expect(last).toHaveCSS('transform', 'none'); }
+    if (o.noScript) {
+      await page.locator('.tile[data-tile="business"] .tile-go').click();
+      await expect(page).toHaveURL(/\/kaspchem\/check\/quick$/);
+    }
+    await ctx.close();
   }
 });
 
@@ -118,9 +185,9 @@ test('the coin: it comes from the right, the sentence is typed beside it, and so
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => {
     window.__coin = []; window.__wide = 0; window.__landed = 0; window.__first = 0; window.__caret = []; window.__rows = [];
-    document.addEventListener('animationend', (e) => { if (e.animationName === 'qkCoin') window.__landed = performance.now(); }, true);
     const look = () => {
-      const c = document.querySelector('.qk-coin'); if (c && document.querySelector('.qk-go')) window.__coin.push(c.getBoundingClientRect().width);
+      const c = document.querySelector('.qk-coin'); if (c && document.querySelector('.qk-go')) window.__coin.push(c.getBoundingClientRect().height);
+      if (!window.__landed && document.documentElement && document.documentElement.classList.contains('mo-landed')) window.__landed = performance.now();
       window.__wide = Math.max(window.__wide, window.scrollX ? Math.abs(window.scrollX) : 0, document.documentElement ? document.documentElement.scrollWidth - document.documentElement.clientWidth : 0);
       if (!window.__first && document.querySelector('.qk-ghost .qk-ch.on')) window.__first = performance.now();
       const k = document.querySelector('.qk-caret.on:not(.out)'); if (k) { const r = k.getBoundingClientRect(), o = k.parentNode.getBoundingClientRect(); window.__caret.push([r.x - o.x, r.y - o.y]); }
@@ -137,7 +204,7 @@ test('the coin: it comes from the right, the sentence is typed beside it, and so
   await page.waitForFunction(() => document.querySelectorAll('.qk-ghost .qk-ch.on').length > 20);
   await expect(page.locator('.qk-caret')).toHaveCSS('opacity', /^(?!0$)/);
   await page.screenshot({ path: `tests/shots/${ti.project.name}-home-coin-typing.png` });
-  await expect(page.locator('.qk-ghost')).toHaveCount(0, { timeout: 9000 });
+  await expect(page.locator('.qk-ghost')).toHaveCount(0, { timeout: 14000 });
   await expect(page.locator('.qk-caret')).toHaveCount(0);
   await expect(page.locator('.qk-lead')).toHaveCSS('opacity', '1');
   await expect(page.locator('.qk-lead .qk-hl')).toHaveText(['שאלון חכם ודיסקרטי', 'זכויות וכספים']);
@@ -155,7 +222,7 @@ test('the coin: it comes from the right, the sentence is typed beside it, and so
   });
   if (page.viewportSize().width < 500) expect(lines.length).toBeGreaterThanOrEqual(2);
   for (const n of [0, 1]) { const v = typing.rows.map((r) => r[n]); expect(Math.max(...v) - Math.min(...v), 'nothing below moves while the sentence is typed').toBeLessThanOrEqual(1); }
-  const seen = await page.evaluate(() => ({ max: Math.max(...window.__coin), end: document.querySelector('.qk-coin').getBoundingClientRect().width, wide: window.__wide }));
+  const seen = await page.evaluate(() => ({ max: Math.max(...window.__coin), end: document.querySelector('.qk-coin').getBoundingClientRect().height, wide: window.__wide }));
   expect(seen.max).toBeGreaterThan(seen.end * 1.5);       // it started big
   expect(seen.wide).toBeLessThanOrEqual(0);
   const r = await page.evaluate(() => ({ c: document.querySelector('.qk-coin').getBoundingClientRect().left, t: document.querySelector('.qk-lead').getBoundingClientRect().right }));
@@ -176,7 +243,7 @@ test('the coin: no motion with the system setting or with animations stopped her
     await expect(page.locator('.qk-caret')).toHaveCount(0);
     await expect(page.locator('.qk-lead .qk-hl').first()).toHaveCSS('color', 'rgb(244, 210, 127)');
     await expect(page.locator('.qk-coin')).toBeVisible();
-    expect(await page.locator('.qk-coin').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
+    expect(await page.locator('.qk-coin').evaluate((e) => e.getAnimations().length)).toBe(0);
     await ctx.close();
   }
 });
@@ -196,7 +263,7 @@ test('accessibility tools: a floating button, usable from the keyboard, remember
   await page.getByLabel('עצירת אנימציות').check();
   await expect(page.locator('#h')).toHaveClass(/tw-done/);
   await page.waitForTimeout(1500);
-  await expect(page.locator('.tile.lit')).toHaveCount(0);
+  await expect(page.locator('#tiles > li').last()).toHaveCSS('opacity', '1');   // animations stopped: nothing waits off screen
   await expect(page.locator('.qk-ghost')).toHaveCount(0);
   await expect(page.locator('.qk-caret')).toHaveCount(0);
   await noHScroll(page);

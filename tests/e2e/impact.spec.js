@@ -48,7 +48,7 @@ test('counter: shows exactly two figures, families and shekels (agorot only when
   expect(Object.keys(api).sort()).toEqual(['amount', 'as_of', 'enabled', 'families', 'ok']);
   const sec = page.locator('#impact');
   await expect(sec).toBeVisible();
-  await expect(sec.locator('h2')).toHaveText('שנגלה לכם כמה עזרנו עד היום?...');
+  await expect(sec.locator('h2')).toHaveText('כמה עזרנו בס״ד עד היום לכלל ישראל?...');
   await expect(sec.locator('#imp-fam .imp-fin')).toHaveText('7');
   await expect(sec.locator('#imp-fam .imp-cap')).toHaveText('משפחות נעזרו');
   await expect(sec.locator('#imp-money .imp-fin')).toHaveText('3,000.50 ₪');
@@ -97,7 +97,7 @@ test('counter: the digits roll and stop on the exact figure; the text of the fig
   await expect(page.locator('#imp-money')).toHaveClass(/imp-go/, { timeout: 8000 });       // starts when the figure is in view
   await expect(page.locator('#imp-money .od[data-reel]')).toHaveCount(6);                  // one reel for every digit of 3,000.50
   const at = () => page.evaluate(() => [].map.call(document.querySelectorAll('#imp-money .od'), (e) => new DOMMatrix(getComputedStyle(e, '::after').transform).m42));
-  const early = await at(); await expect(page.locator('#imp-money')).toHaveClass(/imp-done/, { timeout: 8000 }); await page.waitForTimeout(250);
+  const early = await at(); await expect(page.locator('#imp-money')).toHaveClass(/imp-done/, { timeout: 8000 }); await page.waitForTimeout(1200);   // past the short gold flash, which grows the figure a little
   const late = await at();
   expect(late.some((y, i) => Math.abs(y - early[i]) > 10)).toBe(true);                     // they moved ...
   const landed = await page.evaluate(() => [].map.call(document.querySelectorAll('#imp-money .od'), (od) => { const seq = od.getAttribute('data-reel').split('\n'), h = od.getBoundingClientRect().height; return seq[Math.round(-new DOMMatrix(getComputedStyle(od, '::after').transform).m42 / h)]; }).join(''));
@@ -151,7 +151,7 @@ test('counter: a failing endpoint leaves the page exactly as before', async ({ p
   await page.goto('/kaspchem'); await page.waitForTimeout(900);
   await expect(page.locator('#impact')).toBeHidden();
   await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
-  await expect(page.locator('.tile')).toHaveCount(4);
+  await expect(page.locator('.tile')).toHaveCount(5);
 });
 
 // ---------------- dashboard tab ----------------
