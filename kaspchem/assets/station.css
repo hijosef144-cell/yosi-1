@@ -1,0 +1,100 @@
+/* Station mode (assets/station.js, assets/station-start.js, station.html). Loaded only in station mode. Every class starts with kst-. Sizes are in rem so the screen grows with the window (standing rule: every screen size). */
+
+/* ---- the screen: nothing leads away from the check, and the bar never covers an answer ---- */
+html.kst .wz-main { padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
+html.kst { scroll-padding-bottom: 8rem; }
+html.kst-shielded body { overflow: hidden; }
+html.kst .kst-url { overflow-wrap: anywhere; }
+html.kst .kst-u { font-size: .85em; color: #27484c; }
+html.kst .opt, html.kst .btn { -webkit-tap-highlight-color: transparent; }
+html.kst .opt { min-height: 4rem; }
+
+/* ---- the bar ---- */
+.kst-bar { position: fixed; inset-inline: 0; bottom: 0; z-index: 60; background: var(--deep-2); color: #fff; padding: .6rem max(1rem, env(safe-area-inset-right, 0px)) calc(.6rem + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -6px 18px rgba(0,0,0,.25); }
+.kst-bar-in, .kst-confirm { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: center; width: min(var(--page), 100%); margin-inline: auto; }
+.kst-bar-in[hidden], .kst-confirm[hidden] { display: none; }
+.kst-confirm p { margin: 0; font-weight: 700; font-size: 1.1rem; flex: 1 1 14rem; text-align: center; }
+.kst-b { min-height: 3.25rem; min-width: 8.5rem; padding: .6rem 1.2rem; border-radius: 14px; border: 2px solid rgba(255,255,255,.55); background: transparent; color: #fff; font: inherit; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+.kst-b:hover { background: rgba(255,255,255,.12); }
+.kst-b:focus-visible { outline: 3px solid var(--gold-l); outline-offset: 3px; }
+.kst-b-end { background: var(--coral); border-color: var(--coral); }
+.kst-b-end:hover { background: #962d20; }
+.kst-b-go, .kst-b-print { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+.kst-b-go:hover, .kst-b-print:hover { background: var(--gold-l); }
+.kst-b[hidden] { display: none; }
+.kst-status { }
+
+/* ---- dialogs and the shield ---- */
+.kst-ov { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 1rem; background: rgba(8,38,43,.82); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.kst-ov[hidden] { display: none; }
+.kst-dlg { width: min(30rem, 100%); background: #fff; color: var(--ink); border-radius: var(--r-lg); padding: 1.6rem 1.4rem; text-align: center; box-shadow: 0 18px 50px rgba(0,0,0,.4); }
+.kst-dlg h2 { font-size: 1.6rem; margin-bottom: .6rem; }
+.kst-dlg p { font-size: 1.1rem; margin-bottom: 1.1rem; }
+.kst-dlg-row { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
+.kst-dlg .kst-b { color: var(--ink); border-color: var(--line); }
+.kst-dlg .kst-b-go { color: var(--ink); border-color: var(--gold); }
+.kst-dlg .kst-b-end { color: #fff; border-color: var(--coral); }
+.kst-shield { background: var(--deep-2); -webkit-backdrop-filter: none; backdrop-filter: none; z-index: 100; }
+.kst-shield .kst-dlg { background: transparent; color: #fff; box-shadow: none; }
+.kst-shield .kst-dlg .kst-b-go { color: var(--ink); }
+.kst-shield-coin { width: 4.5rem; height: 4.5rem; margin: 0 auto 1rem; border-radius: 50%; background: var(--gold); box-shadow: inset 0 0 0 .5rem rgba(255,255,255,.18), inset 0 0 0 1.2rem var(--deep-2); }
+.kst-wiping { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; background: var(--deep-2); color: #fff; font-size: 1.3rem; }
+
+/* ---- on the result screen ---- */
+.kst-hint { margin: .5rem 0 0; padding: .55rem .85rem; border-radius: 10px; background: #fdf3dc; border-inline-start: 4px solid var(--gold); color: #5c4310; font-size: .95rem; line-height: 1.5; }
+.kst-pickrow { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin-top: .7rem; padding-top: .6rem; border-top: 1px dashed var(--line); }
+.kst-pick { display: inline-flex; align-items: center; gap: .6rem; min-height: 2.75rem; font-weight: 500; cursor: pointer; }
+.kst-pick input { width: 1.4rem; height: 1.4rem; accent-color: var(--teal-d); }
+.kst-priv-t { display: block; }
+.kst-priv-p { margin: .25rem 0 .2rem; opacity: .85; }
+.kst-tools { margin-top: 2rem; padding: 1.2rem; border: 2px solid var(--line); border-radius: var(--r-lg); background: #fff; color: var(--ink); }
+.kst-tools h2, .kst-tools p { color: var(--ink); }
+.kst-tools h2 { font-size: 1.3rem; margin-bottom: .4rem; }
+.kst-tools-row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; }
+.kst-tools .kst-b { color: var(--ink); border-color: var(--teal-d); }
+.kst-tools .kst-b-go { border-color: var(--gold); }
+.kst-qr-box { margin-top: 1rem; display: grid; justify-items: center; gap: .3rem; text-align: center; }
+.kst-qr-box[hidden] { display: none; }
+.kst-qrsvg { width: min(14rem, 60vw); height: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.kst-qr-url { font-size: .9rem; color: #4a6366; word-break: break-all; }
+
+/* ---- the start screen ---- */
+.wz-stage.kst-stage { display: block; width: min(46rem, 100% - 2 * var(--gutter)); margin-inline: auto; }
+.wz-stage.kst-stage .card { width: auto; margin: 0; }
+.kst-start { display: grid; gap: 1rem; }
+.kst-start h1 { font-size: clamp(1.7rem, 4.5vw, 2.4rem); }
+.kst-start-opts { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); margin-top: .5rem; }
+.kst-start-opt { display: flex; flex-direction: column; gap: .35rem; text-align: start; padding: 1.2rem; min-height: 8rem; border: 2px solid var(--line); border-radius: var(--r-lg); background: #fff; color: var(--ink); text-decoration: none; font: inherit; cursor: pointer; box-shadow: 0 3px 0 var(--line); }
+.kst-start-opt:hover { border-color: var(--teal); background: #f7fbfa; }
+.kst-start-opt b { font-family: var(--font-display); font-size: 1.45rem; }
+.kst-start-opt span { color: #3d5659; }
+.kst-start-opt[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
+.kst-start-note { padding: .8rem 1rem; border-radius: 12px; background: #eef6f5; border-inline-start: 4px solid var(--teal); }
+.kst-start .kst-qr-box { padding: 1rem; background: #fff; border: 1px solid var(--line); border-radius: var(--r-md); }
+
+/* ---- the printed sheet: one A4 page set, black on white; shown only when printing ---- */
+.kst-sheet { display: none; }
+@media print {
+  @page { size: A4; margin: 14mm; }
+  html.kst body > *:not(#kst-sheet) { display: none !important; }
+  html.kst .kst-sheet { display: block; color: #000; background: #fff; font-family: var(--font-body); font-size: 10.5pt; line-height: 1.45; }
+  .kst-sh-top { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #000; padding-bottom: 3mm; margin-bottom: 4mm; }
+  .kst-sh-brand { font-family: var(--font-display); font-size: 16pt; }
+  .kst-sheet h1 { font-size: 17pt; margin: 0 0 2mm; }
+  .kst-sheet h2 { font-size: 12.5pt; margin: 5mm 0 2mm; border-bottom: 1px solid #888; padding-bottom: 1mm; }
+  .kst-sheet h3 { font-size: 11.5pt; margin: 0 0 1mm; }
+  .kst-sheet p { margin: 0 0 1.5mm; }
+  .kst-sh-disc { font-style: italic; margin-bottom: 3mm; }
+  .kst-sh-list { margin: 0; padding-inline-start: 6mm; }
+  .kst-sh-item { break-inside: avoid; margin-bottom: 4mm; padding-bottom: 2mm; border-bottom: 1px dotted #999; }
+  .kst-sh-url bdi { word-break: break-all; font-size: 9.5pt; }
+  .kst-sh-box { display: inline-block; width: 4mm; height: 4mm; border: 1.2px solid #000; vertical-align: -1mm; }
+  .kst-sh-next { break-inside: avoid; }
+  .kst-sh-next ul { margin: 0 0 2mm; padding-inline-start: 6mm; }
+  .kst-sh-qr { display: flex; flex-direction: column; align-items: flex-start; gap: 1mm; }
+  .kst-sh-qr .kst-qrsvg { width: 32mm; height: 32mm; border: 0; }
+  .kst-sh-foot { margin-top: 5mm; font-size: 9.5pt; border-top: 1px solid #000; padding-top: 2mm; }
+}
+@media (prefers-reduced-motion: reduce) { .kst-ov { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (forced-colors: active) { .kst-bar, .kst-dlg, .kst-tools { border: 2px solid CanvasText; } .kst-b { forced-color-adjust: auto; border: 2px solid ButtonText; } }
+@media (max-width: 30em) { .kst-b { flex: 1 1 8rem; } }

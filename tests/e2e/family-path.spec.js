@@ -17,7 +17,7 @@ async function pick(page, label) {
 }
 async function runTaxCheck(page) {
   await page.goto('/kaspchem');
-  await page.getByRole('link', { name: /מי?סים והחזרים/ }).first().click();   // the home tile is spelled "מיסים" since the home fixes (PR 27)
+  await page.locator('a[href="/kaspchem/check/tax-refunds"]').first().click();   // the home tile: found by its address, not its wording (the tile wording was rewritten in PR 34)
   await expect(page).toHaveURL(/\/kaspchem\/check\/tax-refunds/);
   await pick(page, 'עבדתי חלק מהשנה');
   await pick(page, 'כן');

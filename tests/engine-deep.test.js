@@ -759,6 +759,7 @@ test('wording: every deep string (route, screens, tile, load/unavailable/coming-
   (function walk(o, p) { if (typeof o === 'string') texts.push([p, o]); else if (o && typeof o === 'object') Object.keys(o).forEach((k) => walk(o[k], p + '.' + k)); })(ROUTE, 'route');
   const lits = (file) => { const src = fs.readFileSync(path.join(root, file), 'utf8'); (src.match(/'[^'\n]*[א-ת][^'\n]*'/g) || []).concat(src.match(/"[^"\n]*[א-ת][^"\n]*"/g) || []).forEach((l) => texts.push([file, l])); };
   lits('kaspchem/assets/deep.js');
+  lits('kaspchem/assets/deep-lanes.js');
   const wz = fs.readFileSync(path.join(root, 'kaspchem', 'assets', 'wizard.js'), 'utf8');
   (wz.match(/(dp-soon|dp-fail|loadFail|unavailable)[^\n]*/g) || []).forEach((l) => texts.push(['wizard.js deep/fail lines', l]));
   const tile = /id="dp-tile"[\s\S]*?<\/a>/.exec(fs.readFileSync(path.join(root, 'kaspchem', 'index.html'), 'utf8'));
