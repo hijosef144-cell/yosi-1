@@ -99,6 +99,27 @@ test.describe('station mode on the published ten (deep switched on)', () => {
     if (/check\/quick/.test(page.url())) { const first = E.nextQuestion(topic, {}); await expect(page.locator('.q h1')).toHaveText(first.text); } // a fresh start, not a continuation
   });
 
+  test('"end and delete" also clears every site key the earlier person left (display choices, hints), and no answer was ever in the address, the title or the history entry', async ({ page }) => {
+    const topic = (await config()).topics.find((t) => t.kind === 'router');
+    await page.goto(base + '/kaspchem/check/quick?station=1');
+    await page.locator('#kst-end').waitFor();
+    await page.evaluate(() => { localStorage.setItem('kasp:a11y', JSON.stringify({ large: true })); localStorage.setItem('kasp:dp', '1'); localStorage.setItem('kasp:imp', '{}'); localStorage.setItem('other:keep', 'x'); });
+    await page.reload(); await page.locator('#kst-end').waitFor();
+    await expect(page.locator('html')).toHaveClass(/a11y-large/); // the earlier person's choice is in force
+    const title0 = await page.title();
+    await driveQuick(page, topic, 3);
+    const seen = await page.evaluate(() => ({ url: location.pathname + location.search + location.hash, title: document.title, state: JSON.stringify(history.state) }));
+    expect(seen.url, 'the address never holds an answer').toBe('/kaspchem/check/quick?station=1');
+    expect(seen.title, 'the title never holds an answer').toBe(title0);
+    expect(seen.state, 'the history entry holds a count, nothing else').toMatch(/^[{]"n":[0-9]+[}]$/);
+    await page.locator('#kst-end').click(); await page.locator('#kst-yes').click();
+    await page.waitForURL(/[/]kaspchem[/]station$/);
+    const left = await page.evaluate(() => Object.keys(localStorage));
+    expect(left.filter((k) => /^kasp/i.test(k)), 'no key of this site is left').toEqual([]);
+    expect(left, 'a key of another site is not touched').toContain('other:keep');
+    await expect(page.locator('html')).not.toHaveClass(/a11y-large/); // the next person does not inherit the earlier person's display choices
+  });
+
   test('"hide screen": a neutral screen covers the check, the answers stay, and "continue" gives it back', async ({ page }) => {
     const topic = (await config()).topics.find((t) => t.kind === 'router');
     await page.goto(base + '/kaspchem/check/quick?station=1');

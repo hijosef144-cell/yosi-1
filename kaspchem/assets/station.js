@@ -154,7 +154,8 @@
   function wipe() {
     clearTimers();
     try { win.sessionStorage.clear(); } catch (e) {}
-    try { Object.keys(win.localStorage).forEach(function (k) { if (/^kaspchem/i.test(k)) win.localStorage.removeItem(k); }); } catch (e) {}
+    // every key of this site (also the display choices of the earlier person and the page hints), not only the check's own
+    try { Object.keys(win.localStorage).forEach(function (k) { if (/^kasp/i.test(k)) win.localStorage.removeItem(k); }); } catch (e) {}
     if (obs) { try { obs.disconnect(); } catch (e) {} }
     if (app) app.innerHTML = '';
     var s = $('kst-sheet'); if (s) s.parentNode.removeChild(s);
