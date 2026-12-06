@@ -90,7 +90,7 @@
 .how-title { display: grid; position: relative; min-width: 0; }
 .how-title > h2, .how-title > .how-ghost { grid-area: 1 / 1; margin: 0; font-kerning: none; font-variant-ligatures: none; }
 .how-title .qk-caret { height: 1.9rem; background: var(--gold); box-shadow: 0 0 8px rgba(227,176,75,.7); }
-.how-title.how-wait > h2, .how-title.kt-on > h2 { opacity: 0; }   /* in the page and read aloud all along; only the eye waits */
+.how-title.how-wait > h2:not(.how-ghost), .how-title.kt-on > h2:not(.how-ghost) { opacity: 0; }   /* in the page and read aloud all along; only the eye waits. The typed copy is an h2 too (a clone), so it is left out here or it would be hidden as well */
 @media (max-width: 480px) { .how-head { gap: .75rem; align-items: flex-start; } .how-title .qk-caret { height: 1.6rem; } }
 .mo-journey .how-coin { opacity: 0; }                              /* the place waits empty for the coin from above */
 .mo-journey .how-coin.is-here { opacity: 1; }
