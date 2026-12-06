@@ -113,7 +113,8 @@ test('structured data: a WebSite and an Organization, in the cautious wording, n
   assert.deepEqual(data['@graph'].map((x) => x['@type']), ['WebSite', 'Organization']);
   const [site, org] = data['@graph'];
   assert.equal(site.url, 'https://kaspchem.com/'); assert.equal(org.url, 'https://kaspchem.com/'); assert.equal(site.name, 'כספכם'); assert.equal(org.name, 'כספכם'); assert.equal(site.inLanguage, 'he');
-  assert.match(org.description, /אינה ייעוץ ואינה מבטיחה זכאות, החזר או חיסכון/);
+  assert.equal(org.description, 'כספכם הוא ארגון חסד הפועל בשיתוף מצפן כלכלי ומסייע למשפחות לזהות כספים, זכויות והוצאות שכדאי לבדוק.'); // the owner's wording, 06.12
+  assert.doesNotMatch(org.description, /מבטיח|מובטח|בטוח|בוודאי|חינם|חינמ|תוך |דקות|אחוז|ציון|ייעוץ מקצועי|הצלחה/, 'a plain description, no promise, no time, no score');
   const text = m[0][1];
   assert.ok(!/FAQPage|Question|telephone|email|logo|sameAs|address|offers|price|aggregateRating|review/i.test(text), 'no rich-result types, no contact details, no logo, no services or prices');
   assert.ok(!/matzpenkalkali/.test(text), 'nothing of the parent site');
