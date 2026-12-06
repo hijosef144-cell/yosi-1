@@ -53,16 +53,29 @@
       }
       if (!topic) { app.innerHTML = '<h1>התחום לא נמצא</h1><p><a href="/kaspchem">חזרה לכל התחומים</a></p>'; return; }
       document.title = topic.kind === 'router' ? topic.name + ' – כספכם' : topic.name + ' – בדיקה בכספכם';
-      if (topic.kind === 'deep') return startDeep();
-      load();
-      answers = E.pruneAnswers(topic, answers);
-      Object.keys(answers).forEach(function (k) { var qd = topic.questions.filter(function (x) { return x.id === k; })[0]; if (!qd || !!qd.multi !== Array.isArray(answers[k]) || [].concat(answers[k]).some(function (id) { return !qd.options.some(function (o) { return o.id === id; }); })) delete answers[k]; }); // stale shape or a removed option after a questionnaire edit
-      answers = E.pruneAnswers(topic, answers); // an answer dropped above may have been what made a later question visible
-      order = order.filter(function (id) { return answers[id] != null; });
-      history.replaceState({ n: order.length }, '');
-      step();
+      return withStation(function () { // station mode (?station=1) loads its own script first; every other visit goes straight on
+        if (topic.kind === 'deep') return startDeep();
+        load();
+        answers = E.pruneAnswers(topic, answers);
+        Object.keys(answers).forEach(function (k) { var qd = topic.questions.filter(function (x) { return x.id === k; })[0]; if (!qd || !!qd.multi !== Array.isArray(answers[k]) || [].concat(answers[k]).some(function (id) { return !qd.options.some(function (o) { return o.id === id; }); })) delete answers[k]; }); // stale shape or a removed option after a questionnaire edit
+        answers = E.pruneAnswers(topic, answers); // an answer dropped above may have been what made a later question visible
+        order = order.filter(function (id) { return answers[id] != null; });
+        history.replaceState({ n: order.length }, '');
+        step();
+      });
     })
     .catch(function () { loadFail(topicId === 'deep', false); });
+  }
+
+  /* ---------- station mode: the stand at a synagogue event (assets/station.js, loaded only when the address says so) ---------- */
+  var STATION = /(?:^|[?&])station=1(?:&|$)/.test(location.search), stationOn = false;
+  function withStation(next) {
+    if (!STATION || stationOn) return next();
+    stationOn = true;
+    var sc = document.createElement('script'); sc.src = '/kaspchem/assets/station.js';
+    sc.onload = function () { try { window.KaspStation.init(ctx); } catch (e) {} next(); };
+    sc.onerror = function () { stationOn = false; next(); };
+    document.head.appendChild(sc);
   }
 
   /* ---------- the deep check: composed here from the route and the served topics; its screens live in assets/deep.js ---------- */

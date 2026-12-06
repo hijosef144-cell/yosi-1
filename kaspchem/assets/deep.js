@@ -164,7 +164,7 @@
   function cardHtml(c, i, tier) {
     var title = c.parts ? c.title : c.title;
     var weak = tier === 'low' ? (c.parts ? c.parts[0] : c).weakNote : '';
-    return '<li class="find dp-card dp-card-' + tier + (c.subject ? ' dp-card-for' : '') + '" style="animation-delay:' + (reduce ? 0 : 300 + i * 140) + 'ms"><i class="mk" aria-hidden="true"></i><div><b>' + esc(title) + '</b>' + subjectHtml(c) +
+    return '<li class="find dp-card dp-card-' + tier + (c.subject ? ' dp-card-for' : '') + '" data-cid="' + esc(c.id || '') + '" style="animation-delay:' + (reduce ? 0 : 300 + i * 140) + 'ms"><i class="mk" aria-hidden="true"></i><div><b>' + esc(title) + '</b>' + subjectHtml(c) +
       (tier === 'missing' ? missingLine(c) : '') + (weak ? '<p class="dp-weak">' + esc(weak) + '</p>' : '') + partsHtml(c, tier) + '</div></li>';
   }
   function tierHtml(tier, cards, title, sub) {

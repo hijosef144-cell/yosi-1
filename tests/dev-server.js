@@ -68,6 +68,7 @@ async function start(port, opts) {
       }
       if (/^\/kaspchem\/check\/[a-z-]+\/?$/.test(p)) p = '/kaspchem/check.html';
       else if (p === '/kaspchem' || p === '/kaspchem/') p = '/kaspchem/index.html';
+      else if (p === '/kaspchem/station') p = '/kaspchem/station.html'; // the stand's start screen (Netlify serves it without .html)
       else if (p === '/admin/kaspchem' || p === '/admin/kaspchem/') p = '/admin/kaspchem/index.html';
       const file = path.normalize(path.join(ROOT, p));
       if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('not found'); }
