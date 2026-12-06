@@ -666,9 +666,63 @@ details.fold > summary::after { content: '▾'; font-size: .85em; }
 details.fold[open] > summary::after { content: '▴'; }
 
 /* ---- owner list #19: the header stays on top, the quick questionnaire lead, gate-dependent sentences, back to top, accessibility tools ---- */
-html { scroll-padding-top: 5rem; }                      /* an anchor or a focused element never ends up under the header */
+html { scroll-padding-top: calc(var(--hdr-h, 4.25rem) + .75rem); }   /* an anchor or a focused element never ends up under the header */
 .top { position: sticky; top: 0; z-index: 50; box-shadow: 0 1px 0 rgba(255,255,255,.08); }
 .top .parent { white-space: nowrap; }
+
+/* ---- the soft header of the public pages (owner, 6.12): one surface with the page, delicate, never a separate strip ----
+   Only headers that carry .hd (the home page, the check page, the legal pages) look like this; the admin keeps the plain .top above.
+   At the very top of the page the header is transparent: the home hero runs on behind it (pulled up by exactly its height), a light page shows its own colour.
+   Once the page has scrolled, site-tools.js removes html.hdr-flat and the header turns to soft glass. Its height is the same fixed value in both states, so nothing moves.
+   Colours come from the --hd-* variables: dark glass by default, light glass on the pages with a light body (.hd-light) and, on the home page, wherever a light section is under the header (site-tools.js sets html.hdr-lite then),
+   so that it never reads as a dark strip laid across a light page. */
+:root { --hdr-h: 4.25rem; }
+@media (max-width: 40em) { :root { --hdr-h: 5.8rem; } }     /* em in a media query is the browser's own text size, so larger text switches earlier: the three buttons then stand in a slim row of their own under the logo, none is ever hidden */
+.hd { --hd-ink: #fff; --hd-ink-2: #e3efed; --hd-glass: rgba(10, 45, 51, .76); --hd-solid: #0e3b41; --hd-hair: rgba(244, 210, 127, .14); --hd-edge: rgba(244, 210, 127, .5); --hd-drop: rgba(2, 16, 19, .5);
+  --hd-line: rgba(255, 255, 255, .17); --hd-fill: rgba(255, 255, 255, .06); --hd-ext: rgba(255, 255, 255, .36); --hd-hot: rgba(244, 210, 127, .75); --hd-hot-fill: rgba(244, 210, 127, .14); }
+.hd.hd-light, .hdr-lite .top.hd { --hd-ink: var(--deep); --hd-ink-2: #1b4d53; --hd-glass: rgba(246, 250, 249, .82); --hd-solid: #f4f8f7; --hd-hair: var(--line); --hd-edge: #8db0ab; --hd-drop: rgba(10, 42, 47, .3);
+  --hd-line: #bcd2cf; --hd-fill: rgba(14, 59, 65, .045); --hd-ext: #7fa39e; --hd-hot: var(--teal-d); --hd-hot-fill: rgba(23, 117, 108, .1); }
+.top.hd { position: sticky; top: 0; z-index: 50; height: 4.25rem; color: var(--hd-ink); background: var(--hd-glass);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 1px 0 var(--hd-hair), 0 14px 32px -18px var(--hd-drop);
+  transition: background-color .3s ease, box-shadow .3s ease, -webkit-backdrop-filter .3s ease, backdrop-filter .3s ease; }
+.top.hd.hd-3 { height: var(--hdr-h); }
+.hdr-flat .top.hd { background-color: transparent; -webkit-backdrop-filter: blur(0) saturate(1); backdrop-filter: blur(0) saturate(1); box-shadow: 0 1px 0 transparent, 0 14px 32px -18px transparent; }
+.top.hd .wrap { display: flex; align-items: center; justify-content: space-between; gap: .75rem; height: 100%; padding-block: 0; }
+.hd .brand { gap: .55rem; color: var(--hd-ink); font-size: 1.5rem; line-height: 1.2; transition: color .3s ease; }
+.top.hd nav { display: flex; align-items: center; gap: .5rem; font-size: .9rem; }
+/* the buttons: soft pills; the one that opens another site is only outlined and carries a small arrow */
+.top.hd nav a, .wz-bar.hd a:not(.brand) { display: inline-flex; align-items: center; justify-content: center; gap: .3em; min-height: 2.5rem; padding: 0 1rem; border: 1px solid var(--hd-line); border-radius: 999px; background: var(--hd-fill); color: var(--hd-ink-2);
+  font-size: .9rem; line-height: 1.2; text-decoration: none; white-space: nowrap; transition: border-color .3s ease, background-color .3s ease, color .3s ease; }
+.top.hd nav a.parent { background: transparent; border-color: var(--hd-ext); }
+.top.hd nav a:hover, .wz-bar.hd a:not(.brand):hover { color: var(--hd-ink); border-color: var(--hd-hot); background: var(--hd-hot-fill); }
+.hd .ext { font-size: .85em; line-height: 1; }
+.hd :focus-visible { outline-offset: 2px; }
+.top.hd nav a:focus-visible, .wz-bar.hd a:not(.brand):focus-visible { border-radius: 999px; border-color: var(--hd-hot); }
+.wz-bar.hd { background: transparent; color: var(--hd-ink); }
+.wz-bar.hd .wrap { padding-block: .6rem; gap: .75rem; }
+.wz-bar.hd #all-topics { padding: 0 1rem; min-height: 2.5rem; }   /* the id rule of the plain bar (padding, 40px) would win over the pill's */
+.hero { margin-top: calc(-1 * var(--hdr-h)); padding: calc(2.25rem + var(--hdr-h)) 0 3.25rem; }   /* the hero starts at the very top of the page, behind the transparent header, and keeps its own air below it */
+@media (max-width: 40em) {
+  .top.hd-3 .wrap { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: .2rem; padding-top: .45rem; }   /* room above the logo row for its focus ring */
+  .top.hd-3 .brand { align-self: flex-start; height: 2.4rem; }
+  .top.hd-3 nav { gap: .4rem; }
+  .top.hd-3 nav a { flex: 1 1 auto; min-width: 0; min-height: 2.4rem; padding: 0 .45rem; font-size: .85rem; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .top.hd { background: var(--hd-solid); } }   /* no blur available: the glass would let the page show through the text, so it is solid (the transparent top state is unaffected) */
+@media (prefers-reduced-motion: reduce) { .top.hd, .hd .brand, .top.hd nav a, .wz-bar.hd a { transition: none; } }
+@media (prefers-reduced-transparency: reduce) {
+  .top.hd, .hdr-flat .top.hd { background: var(--hd-solid); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 1px 0 var(--hd-edge); }
+}
+@media (forced-colors: active) {
+  .top.hd, .hdr-flat .top.hd { background: Canvas; color: CanvasText; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border-bottom: 1px solid CanvasText; }
+}
+@media print {
+  .top.hd, .top.hd.hd-3 { position: static; height: auto; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; color: #000; }
+  .top.hd nav, .wz-bar.hd a:not(.brand) { display: none; }
+  .hd .brand { color: #000; }
+  .hero { margin-top: 0; padding-top: 2.25rem; }
+}
 /* the sentence above the quick questionnaire, with its coin (coin-lead.js): without motion the coin simply stands beside the whole sentence */
 .hero { overflow-x: hidden; overflow-x: clip; }        /* the coin comes in from beyond the right edge: never a sideways scroll */
 .qk-row { display: flex; align-items: center; gap: .85rem; margin: 1rem 0 .85rem; max-width: 50rem; }
@@ -727,7 +781,7 @@ html.a11y-large { font-size: calc(118.75% + var(--grow) * 1.1875); }
 
 /* wide screens: the headline and its sentence on the right, the quick questionnaire beside them as a large button, so no half of the page stays empty */
 @media (min-width: 1500px) {
-  .hero { padding-top: clamp(2.25rem, 4vh, 4rem); }
+  .hero { padding-top: calc(clamp(2.25rem, 4vh, 4rem) + var(--hdr-h)); }
   .hero > .wrap { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); column-gap: clamp(2.5rem, 3.5vw, 5rem); align-content: start; }
   .hero > .wrap > * { grid-column: 1 / -1; min-width: 0; }
   .hero > .wrap > h1 { grid-column: 1; grid-row: 1; }
@@ -765,14 +819,14 @@ html.a11y-large { font-size: calc(118.75% + var(--grow) * 1.1875); }
 
 /* small laptops (a wide but low window): the quick questionnaire stays in the first screen, and a question fits together with its answers */
 @media (min-width: 900px) and (max-height: 760px) {
-  .hero { padding-top: 1.25rem; }
+  .hero { padding-top: calc(1.25rem + var(--hdr-h)); }
   .hero h1 { font-size: clamp(2.35rem, 8.6vh, 4.4rem); }
   .qk-row { margin: .55rem 0 .6rem; }
   .qk-tile { min-height: 5rem; padding-block: .8rem; margin-bottom: 1.1rem; }
   .qk-face { width: 3.4rem; height: 3.4rem; }
   .tiles-title { margin: 1rem auto 1.1rem; }
   .section { padding: 2.5rem 0; }
-  .wz-bar .wrap { padding-block: .45rem; }
+  .wz-bar .wrap, .wz-bar.hd .wrap { padding-block: .45rem; }
   .wz-main { padding-top: .75rem; }
   .wz-stage .side { padding-top: 1rem; }
   .pmeta { margin-bottom: .8rem; }

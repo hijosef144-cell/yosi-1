@@ -17,6 +17,21 @@
   function store() { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} }
   apply();
 
+  // The header of the public pages (kaspchem.css, .hd): transparent while the page is at its very top, soft glass once it has scrolled, and light glass wherever a light section is under it.
+  // Only two classes on the root change (hdr-flat, hdr-lite), never a size.
+  function headerState() {
+    var bar = document.querySelector('.top.hd'), flat = (window.pageYOffset || 0) < 8, dark = false, y;
+    root.classList.toggle('hdr-flat', flat);
+    if (!bar) return;
+    y = bar.getBoundingClientRect().bottom / 2;
+    [].forEach.call(document.querySelectorAll('.on-dark:not(.top)'), function (s) { var r = s.getBoundingClientRect(); if (r.top <= y && r.bottom > y) dark = true; });
+    root.classList.toggle('hdr-lite', !flat && !dark);
+  }
+  headerState();
+  window.addEventListener('scroll', headerState, { passive: true });
+  window.addEventListener('resize', headerState, { passive: true });
+  document.addEventListener('DOMContentLoaded', headerState);
+
   function el(tag, attrs, text) { var n = document.createElement(tag); Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); }); if (text) n.textContent = text; return n; }
 
   function buildTools() {

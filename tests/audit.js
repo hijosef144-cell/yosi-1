@@ -49,7 +49,7 @@ function pageChecks() {
   // contrast
   const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
   const parse = (s) => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return { c: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 }; };
-  const bgOf = (el) => { let e = el; while (e) { const s = getComputedStyle(e); const b = parse(s.backgroundColor); if (b && b.a > 0.9) return { c: b.c }; if (s.backgroundImage !== 'none' && /gradient/.test(s.backgroundImage)) { const m = s.backgroundImage.match(/rgba?\([^)]+\)/g); if (m) { const first = parse(m[m.length - 1]); if (first && first.a > 0.9) return { c: first.c, grad: true }; } } e = e.parentElement; } return { c: [255, 255, 255] }; };
+  const bgOf = (el) => { let e = el; while (e) { const s = getComputedStyle(e); const b = parse(s.backgroundColor); if (b && b.a > 0.9) return { c: b.c }; if (e.matches('.top.hd') && document.querySelector('.hero')) { e = document.querySelector('.hero'); continue; } /* the soft header is transparent at the top of the page: the hero runs on behind it */ if (s.backgroundImage !== 'none' && /gradient/.test(s.backgroundImage)) { const m = s.backgroundImage.match(/rgba?\([^)]+\)/g); if (m) { const first = parse(m[m.length - 1]); if (first && first.a > 0.9) return { c: first.c, grad: true }; } } e = e.parentElement; } return { c: [255, 255, 255] }; };
   const seen = new Set(); let low = 0, checked = 0;
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (w.nextNode()) {
