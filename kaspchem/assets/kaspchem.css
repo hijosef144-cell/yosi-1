@@ -546,7 +546,7 @@ details.dp-low[open] > summary.dp-tier-h::after { content: '−'; }
 .btn.link.dp-fill { color: var(--gold-l); min-height: 2.25rem; padding-inline: .3rem; font-size: .95rem; }
 .find .dp-weak { margin: .45rem 0 0; color: #e6f1ef; font-size: .95rem; line-height: 1.5; }
 .find .dp-part { margin-top: .6rem; padding-top: .5rem; border-top: 1px solid rgba(255,255,255,.14); }
-.find .dp-pt { margin: 0 0 .1rem; font-family: var(--font-body); font-size: .98rem; font-weight: 700; color: #fff; }
+.find .dp-pt, .find .dp-bt { margin: 0 0 .1rem; font-family: var(--font-body); font-size: .98rem; font-weight: 700; color: #fff; }
 .find .dp-part p { margin: .2rem 0; color: #cfe3e0; font-size: .96rem; line-height: 1.6; }
 .find .dp-part b { display: inline; margin: 0; font-size: inherit; color: #fff; }
 .find .dp-det > summary { cursor: pointer; min-height: 2rem; display: list-item; font-weight: 700; color: #fff; }
@@ -572,6 +572,63 @@ details.dp-low[open] > summary.dp-tier-h::after { content: '−'; }
 .dp-fail p { color: #3e5f63; max-width: 32em; margin-inline: auto; }
 .dp-fail .cta-row { margin-top: 1.2rem; }
 .dp-fail .btn.link { color: var(--teal-d); }
+/* picture answer cards and the scale (assets/deep-art.js, deep.js). The pictures are decoration: the label is the answer */
+.dp-ill { flex: none; width: 3.4rem; height: 3.4rem; }
+.ill-bg { fill: #e7f4f2; }
+.ill-w, .ill-g, .ill-t, .ill-s { stroke: #0a2a2f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ill-w { fill: #fff; } .ill-g { fill: #e3b04b; } .ill-t { fill: #7fd0c7; } .ill-s { fill: none; }
+.opt[aria-checked="true"] .ill-bg { fill: #fff1c2; }
+.dp-picopt { gap: .85rem; min-height: 4.8rem; }
+.dp-picopt .dp-ill { order: 1; }
+.dp-picopt .dp-lbl { order: 2; flex: 1 1 auto; }
+.dp-picopt .dot { order: 3; margin-inline-start: auto; }
+.dp-opts-cards, .dp-opts-cards .dp-group { display: grid; gap: .6rem; }
+.dp-opts-cards .dp-group, .dp-opts-cards .dp-pna { grid-column: 1 / -1; }
+@media (min-width: 40em) { .dp-opts-cards, .dp-opts-cards .dp-group { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dp-opts-cards .dp-gl { grid-column: 1 / -1; } }
+.dp-scale { margin: 1.4rem 0 1rem; padding: 1.2rem 1.1rem; display: grid; gap: .8rem; border: 2px solid var(--line); border-radius: var(--r-lg); background: #fff; }
+.dp-scale-val { display: block; min-height: 2.2rem; text-align: center; font-family: var(--font-display); font-size: 1.35rem; font-weight: 700; line-height: 1.4; color: var(--ink); }
+.dp-range { width: 100%; height: 2.75rem; margin: 0; accent-color: var(--teal-d); cursor: pointer; }
+.dp-range:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+.dp-ends { display: flex; justify-content: space-between; gap: 1rem; font-size: .95rem; color: #3e5f63; }
+.dp-scale .multi-go { margin: 0; text-align: center; }
+.dp-scale-opts { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (forced-colors: active) { .dp-picopt { border: 2px solid ButtonText; } .dp-picopt[aria-checked="true"] { outline: 3px solid Highlight; } .dp-scale { border: 2px solid CanvasText; } }
+/* the result as a view: domain map (dm-), action lanes (dl-), why it came up (dp-because). Drawn by deep.js from assets/deep-lanes.js */
+.dp-card[hidden], .dp-tier[hidden], .dp-tog-row[hidden] { display: none; }
+.dm-map { margin: 1.5rem 0 0; }
+.dm-map h2 { margin: 0 0 .25rem; font-family: var(--font-body); font-size: 1.3rem; font-weight: 700; line-height: 1.35; color: #fff; }
+.dm-sub { margin: 0 0 .8rem; color: #bcd6d2; font-size: .95rem; line-height: 1.55; }
+.dm-tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 40em) { .dm-tiles { gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); } }
+.dm-tile { display: flex; flex-direction: column; gap: .15rem; width: 100%; height: 100%; min-height: 4.4rem; padding: .65rem .8rem; overflow-wrap: anywhere; text-align: start; border-radius: 14px; border: 2px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); color: #fff; font: inherit; }
+.dm-tile b { display: block; font-size: 1.02rem; line-height: 1.35; }
+.dm-tile span { display: block; font-size: .93rem; line-height: 1.45; color: #cfe3e0; }
+button.dm-tile { cursor: pointer; }
+button.dm-tile:hover { background: rgba(255,255,255,.12); }
+button.dm-tile:focus-visible, .dl-lane:focus-visible { outline: 3px solid var(--gold-l); outline-offset: 3px; }
+.dm-found { border-color: rgba(227,176,75,.8); }
+.dm-missing { border-style: dashed; border-color: #6fb3ab; }
+.dm-none { border-color: rgba(255,255,255,.12); background: transparent; }
+.dm-none b, .dm-none span { color: #a9c6c2; }
+button.dm-tile[aria-pressed="true"] { background: rgba(227,176,75,.22); border-color: var(--gold-l); }
+.dl-lanes { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.6rem 0 .4rem; }
+.dl-lane { min-height: 2.75rem; padding: .4rem 1.05rem; border-radius: 999px; border: 2px solid rgba(255,255,255,.4); background: transparent; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.dl-lane .dp-n { color: inherit; opacity: .8; }
+.dl-lane:hover { background: rgba(255,255,255,.1); }
+.dl-lane[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.dl-sub { margin: .1rem 0 .7rem; color: #bcd6d2; font-size: .95rem; line-height: 1.55; }
+.dl-empty { margin: 1rem 0; padding: .8rem 1rem; border-radius: 12px; background: rgba(255,255,255,.08); color: #e6f1ef; }
+.dl-empty .btn.link { color: var(--gold-l); }
+.find .dl-tags { display: flex; flex-wrap: wrap; gap: .35rem; margin: .25rem 0 .15rem; }
+.find .dl-tag { display: inline-block; padding: .05rem .65rem; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); font-size: .85rem; font-weight: 700; color: #e6f1ef; }
+.find .dl-tag-claim { border-color: rgba(227,176,75,.75); color: var(--gold-l); }
+.find .dp-because ul { list-style: none; margin: .2rem 0 0; padding: 0; display: grid; gap: .45rem; }
+.find .dp-because li { color: #e6f1ef; font-size: .95rem; line-height: 1.5; }
+.find .dp-bq { display: block; color: #bcd6d2; font-size: .9rem; }
+.find .dp-ba { font-weight: 700; }
+.find .dl-pro .btn.link { color: var(--gold-l); min-height: 2.25rem; padding-inline: .3rem; }
+@media (max-width: 30em) { .dl-lane { flex: 1 1 auto; } }
+@media (forced-colors: active) { .dm-tile, .dl-lane { border: 2px solid CanvasText; } .dl-lane[aria-pressed="true"], button.dm-tile[aria-pressed="true"] { outline: 3px solid Highlight; } }
 @media (forced-colors: active) { .dp-tile { border: 2px solid CanvasText; } .dp-ph-cur { outline: 2px solid Highlight; } }
 
 /* the way on from a result (only while the lead gate is open): act yourself, or ask for a professional */

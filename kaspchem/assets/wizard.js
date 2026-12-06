@@ -87,9 +87,16 @@
     dcfg = E.buildDeep(topic, topics);
     if (dcfg.unavailable) { dcfg = null; return loadFail(true, true); }
     if (window.KaspDeep) return deepReady(); // loaded on an earlier try
-    var sc = document.createElement('script');
-    sc.src = '/kaspchem/assets/deep.js';
-    sc.onload = deepReady;
+    // two optional files first: the result view (map, lanes, reasons) and the pictures of the answer cards. If one does not load, that part is simply absent (three tiers, plain answer buttons).
+    var pre = ['/kaspchem/assets/deep-lanes.js', '/kaspchem/assets/deep-art.js'];
+    (function nextPre() { var src = pre.shift(); if (!src) return loadDeep(); var ps = document.createElement('script'); ps.src = src; ps.onload = ps.onerror = nextPre; document.head.appendChild(ps); })();
+    function loadDeep() {
+      var sc = document.createElement('script');
+      sc.src = '/kaspchem/assets/deep.js';
+      sc.onload = deepReady;
+      sc.onerror = function () { dcfg = null; loadFail(true, false); };
+      document.head.appendChild(sc);
+    }
     function deepReady() {
       D = window.KaspDeep; D.init(ctx);
       load();
@@ -100,13 +107,11 @@
       history.replaceState({ n: order.length }, '');
       step();
     }
-    sc.onerror = function () { dcfg = null; loadFail(true, false); };
-    document.head.appendChild(sc);
   }
   // what the deep screens may use of this file (they never touch the lead form or the stored answers except through these)
   var ctx = {
     app: app, E: E, esc: esc, reduce: reduce,
-    topic: function () { return topic; }, cfg: function () { return dcfg; }, topics: function () { return topics; }, settings: function () { return settings; },
+    topic: function () { return topic; }, cfg: function () { return dcfg; }, topics: function () { return topics; }, settings: function () { return settings; }, prices: function () { return prices; },
     answers: function () { return answers; }, order: function () { return order; }, goingBack: function () { var g = goingBack; goingBack = false; return g; },
     onPick: function (ev) { return onPick(ev); }, onToggle: function (ev) { return onToggle(ev); }, commitMulti: function (q) { return commitMulti(q); },
     crumb: function () { return crumb(); }, focusMain: function () { return focusMain(); }, findingExtras: function (f) { return findingExtras(f); },
