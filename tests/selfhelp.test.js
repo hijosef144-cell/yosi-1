@@ -62,7 +62,7 @@ test('no text on the public pages promises help, a call back or personal advice 
   const BAD = /נעזור|נחזור אליכם|נטפל|נסייע|נלווה|נשמח|אשמח|להשאיר פרטים|השארת פרטים|יחזרו אליכם|נציג(ה|י)? (כספכם|שלנו|מטעמנו)|ייעוץ אישי|הכוונה אישית|אני רוצה עזרה/;
   const all = strings(topics, [], 'topics').concat(strings(routes, [], 'routes'));
   all.forEach(([p, s]) => assert.doesNotMatch(s, BAD, p + ': ' + s.slice(0, 80)));
-  ['kaspchem/index.html', 'kaspchem/check.html', 'kaspchem/assets/wizard.js', 'kaspchem/assets/deep.js', 'kaspchem/assets/landing.js', 'kaspchem/assets/headline.js'].forEach((f) => {
+  ['kaspchem/index.html', 'kaspchem/check.html', 'kaspchem/assets/wizard.js', 'kaspchem/assets/deep.js', 'kaspchem/assets/deep-lanes.js', 'kaspchem/assets/landing.js', 'kaspchem/assets/headline.js'].forEach((f) => {
     assert.doesNotMatch(f.endsWith('wizard.js') ? withoutGatedReferral(read(f)) : f.endsWith('index.html') ? withoutGatedHome(read(f)) : read(f), BAD, f);
   });
 });
@@ -96,7 +96,7 @@ test('the professional option and the form exist only behind the lead gate AND a
 });
 
 test('the result screens and the landing page have no help button, contact form or call-back wording', () => {
-  const wiz = withoutGatedReferral(read('kaspchem/assets/wizard.js')) + read('kaspchem/assets/deep.js');
+  const wiz = withoutGatedReferral(read('kaspchem/assets/wizard.js')) + read('kaspchem/assets/deep.js') + read('kaspchem/assets/deep-lanes.js');
   ['id="cta"', 'lead-slot', '/api/kaspchem/lead', 'openForm', 'c-contact', 'f-phone'].forEach((s) => assert.ok(!wiz.includes(s), 'still in the result code: ' + s));
   const home = withoutGatedHome(read('kaspchem/index.html'));
   assert.ok(!home.includes('נחזור'), 'landing page promises a call back');

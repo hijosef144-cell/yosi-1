@@ -887,25 +887,31 @@
             "options": [
               {
                 "id": "owner",
-                "label": "דירה בבעלותנו, וגרים בה"
+                "label": "דירה בבעלותנו, וגרים בה",
+                "icon": "home-owner"
               },
               {
                 "id": "renter",
-                "label": "שוכרים דירה, ואין לנו דירה בבעלות"
+                "label": "שוכרים דירה, ואין לנו דירה בבעלות",
+                "icon": "home-rent"
               },
               {
                 "id": "renter_owns",
-                "label": "שוכרים דירה, ויש לנו דירה בבעלות (למשל מושכרת לאחרים)"
+                "label": "שוכרים דירה, ויש לנו דירה בבעלות (למשל מושכרת לאחרים)",
+                "icon": "home-both"
               },
               {
                 "id": "other_bill",
-                "label": "דיור ציבורי או מקום אחר, וחשבון הארנונה על שמנו"
+                "label": "דיור ציבורי או מקום אחר, וחשבון הארנונה על שמנו",
+                "icon": "home-bill"
               },
               {
                 "id": "other",
-                "label": "גרים אצל משפחה או במקום אחר, ואין חיוב ארנונה על שמנו"
+                "label": "גרים אצל משפחה או במקום אחר, ואין חיוב ארנונה על שמנו",
+                "icon": "home-family"
               }
-            ]
+            ],
+            "display": "cards"
           },
           {
             "id": "mortgage",
@@ -914,17 +920,21 @@
             "options": [
               {
                 "id": "yes",
-                "label": "יש לנו משכנתה"
+                "label": "יש לנו משכנתה",
+                "icon": "mortgage-yes"
               },
               {
                 "id": "plan",
-                "label": "מתכננים לקחת משכנתה"
+                "label": "מתכננים לקחת משכנתה",
+                "icon": "mortgage-plan"
               },
               {
                 "id": "no",
-                "label": "אין ואין תכנון"
+                "label": "אין ואין תכנון",
+                "icon": "mortgage-no"
               }
-            ]
+            ],
+            "display": "cards"
           },
           {
             "id": "worknow",
@@ -933,25 +943,31 @@
             "options": [
               {
                 "id": "employee",
-                "label": "שכיר/ה"
+                "label": "שכיר/ה",
+                "icon": "work-employee"
               },
               {
                 "id": "self",
-                "label": "עצמאי/ת"
+                "label": "עצמאי/ת",
+                "icon": "work-self"
               },
               {
                 "id": "notworking",
-                "label": "לא עובד/ת כרגע"
+                "label": "לא עובד/ת כרגע",
+                "icon": "work-stopped"
               },
               {
                 "id": "retired",
-                "label": "גמלאי/ת"
+                "label": "גמלאי/ת",
+                "icon": "work-retired"
               },
               {
                 "id": "student",
-                "label": "סטודנט/ית, חייל/ת או משוחרר/ת"
+                "label": "סטודנט/ית, חייל/ת או משוחרר/ת",
+                "icon": "work-student"
               }
-            ]
+            ],
+            "display": "cards"
           },
           {
             "id": "workhist",
@@ -961,18 +977,22 @@
             "options": [
               {
                 "id": "emp",
-                "label": "כשכיר/ה (גם חלק מהשנים או חלק מהשנה)"
+                "label": "כשכיר/ה (גם חלק מהשנים או חלק מהשנה)",
+                "icon": "work-employee"
               },
               {
                 "id": "self",
-                "label": "כעצמאי/ת (גם חלק מהשנים)"
+                "label": "כעצמאי/ת (גם חלק מהשנים)",
+                "icon": "work-self"
               },
               {
                 "id": "none",
                 "label": "לא עבדתי",
-                "exclusive": true
+                "exclusive": true,
+                "icon": "none"
               }
-            ]
+            ],
+            "display": "cards"
           },
           {
             "id": "family",
@@ -982,42 +1002,52 @@
             "options": [
               {
                 "id": "birth",
-                "label": "נולד או אומץ ילד בשנה האחרונה, או שאישה במשפחה בהריון"
+                "label": "נולד או אומץ ילד בשנה האחרונה, או שאישה במשפחה בהריון",
+                "icon": "birth"
               },
               {
                 "id": "kids",
-                "label": "יש ילדים מתחת לגיל 18 במשפחה"
+                "label": "יש ילדים מתחת לגיל 18 במשפחה",
+                "icon": "kids"
               },
               {
                 "id": "stopped",
-                "label": "מישהו מבני המשפחה הפסיק לעבוד בשנה האחרונה (כשכיר/ה או כעצמאי/ת)"
+                "label": "מישהו מבני המשפחה הפסיק לעבוד בשנה האחרונה (כשכיר/ה או כעצמאי/ת)",
+                "icon": "work-stopped"
               },
               {
                 "id": "health",
-                "label": "מישהו מבני המשפחה נפגע או חולה, והדבר מקשה עליו/ה לעבוד"
+                "label": "מישהו מבני המשפחה נפגע או חולה, והדבר מקשה עליו/ה לעבוד",
+                "icon": "health"
               },
               {
                 "id": "reserve",
-                "label": "מישהו מבני המשפחה שירת במילואים בשנה האחרונה"
+                "label": "מישהו מבני המשפחה שירת במילואים בשנה האחרונה",
+                "icon": "reserve"
               },
               {
                 "id": "retire",
-                "label": "יש במשפחה אדם שהגיע לגיל הפרישה או מעליו (כולל הורים)"
+                "label": "יש במשפחה אדם שהגיע לגיל הפרישה או מעליו (כולל הורים)",
+                "icon": "retire"
               },
               {
                 "id": "care",
-                "label": "מישהו מבני המשפחה זקוק לעזרה של אדם אחר בפעולות יומיומיות, בגלל גיל או מוגבלות"
+                "label": "מישהו מבני המשפחה זקוק לעזרה של אדם אחר בפעולות יומיומיות, בגלל גיל או מוגבלות",
+                "icon": "care"
               },
               {
                 "id": "death",
-                "label": "בן/בת זוג או הורה של ילדי המשפחה נפטרו (גם לפני יותר משנה)"
+                "label": "בן/בת זוג או הורה של ילדי המשפחה נפטרו (גם לפני יותר משנה)",
+                "icon": "candle"
               },
               {
                 "id": "none",
                 "label": "אף אחד מאלה",
-                "exclusive": true
+                "exclusive": true,
+                "icon": "none"
               }
-            ]
+            ],
+            "display": "cards"
           },
           {
             "id": "who_stopped",
@@ -1033,19 +1063,23 @@
             "options": [
               {
                 "id": "me",
-                "label": "אני"
+                "label": "אני",
+                "icon": "who-me"
               },
               {
                 "id": "spouse",
-                "label": "בן/בת הזוג"
+                "label": "בן/בת הזוג",
+                "icon": "who-spouse"
               },
               {
                 "id": "child",
-                "label": "ילד/ה"
+                "label": "ילד/ה",
+                "icon": "who-child"
               },
               {
                 "id": "parent",
-                "label": "הורה"
+                "label": "הורה",
+                "icon": "who-parent"
               },
               {
                 "id": "pna",
@@ -1054,7 +1088,8 @@
                 "pna": true,
                 "exclusive": true
               }
-            ]
+            ],
+            "display": "cards"
           },
           {
             "id": "who_health",
@@ -1070,19 +1105,23 @@
             "options": [
               {
                 "id": "me",
-                "label": "אני"
+                "label": "אני",
+                "icon": "who-me"
               },
               {
                 "id": "spouse",
-                "label": "בן/בת הזוג"
+                "label": "בן/בת הזוג",
+                "icon": "who-spouse"
               },
               {
                 "id": "child",
-                "label": "ילד/ה"
+                "label": "ילד/ה",
+                "icon": "who-child"
               },
               {
                 "id": "parent",
-                "label": "הורה"
+                "label": "הורה",
+                "icon": "who-parent"
               },
               {
                 "id": "pna",
@@ -1091,7 +1130,8 @@
                 "pna": true,
                 "exclusive": true
               }
-            ]
+            ],
+            "display": "cards"
           },
           {
             "id": "who_reserve",
@@ -1107,19 +1147,23 @@
             "options": [
               {
                 "id": "me",
-                "label": "אני"
+                "label": "אני",
+                "icon": "who-me"
               },
               {
                 "id": "spouse",
-                "label": "בן/בת הזוג"
+                "label": "בן/בת הזוג",
+                "icon": "who-spouse"
               },
               {
                 "id": "child",
-                "label": "ילד/ה"
+                "label": "ילד/ה",
+                "icon": "who-child"
               },
               {
                 "id": "parent",
-                "label": "הורה"
+                "label": "הורה",
+                "icon": "who-parent"
               },
               {
                 "id": "pna",
@@ -1128,7 +1172,8 @@
                 "pna": true,
                 "exclusive": true
               }
-            ]
+            ],
+            "display": "cards"
           },
           {
             "id": "who_retire",
@@ -1144,15 +1189,18 @@
             "options": [
               {
                 "id": "me",
-                "label": "אני"
+                "label": "אני",
+                "icon": "who-me"
               },
               {
                 "id": "spouse",
-                "label": "בן/בת הזוג"
+                "label": "בן/בת הזוג",
+                "icon": "who-spouse"
               },
               {
                 "id": "parent",
-                "label": "הורה"
+                "label": "הורה",
+                "icon": "who-parent"
               },
               {
                 "id": "pna",
@@ -1161,7 +1209,8 @@
                 "pna": true,
                 "exclusive": true
               }
-            ]
+            ],
+            "display": "cards"
           }
         ]
       },
@@ -2015,7 +2064,38 @@
         }
       ],
       "approved": false,
-      "maxPath": 90
+      "maxPath": 90,
+      "lanes": {
+        "claim": [
+          "lost-funds.lf-inherit-open",
+          "tax-refunds.tx-jobs",
+          "tax-refunds.tx-self",
+          "tax-refunds.tx-grant-2024",
+          "tax-refunds.tx-grant-2025",
+          "housing.hs-disc",
+          "housing.hs-rentaid",
+          "housing.hs-empty",
+          "housing.hs-damaged",
+          "housing.hs-daycare",
+          "national-insurance.ni-birth-claim",
+          "national-insurance.ni-unemp",
+          "national-insurance.ni-selfclosed",
+          "national-insurance.ni-workinjury",
+          "national-insurance.ni-reserve-emp",
+          "national-insurance.ni-reserve-self",
+          "national-insurance.ni-reserve-other",
+          "national-insurance.ni-oldage",
+          "national-insurance.ni-supplement",
+          "national-insurance.ni-ltc",
+          "national-insurance.ni-child-disabled",
+          "national-insurance.ni-survivors",
+          "education-work.ed-vet-prep",
+          "education-work.ed-vet-degree",
+          "education-work.ed-aid",
+          "education-work.ed-voucher",
+          "education-work.ed-grad"
+        ]
+      }
     }
   ]
 }
