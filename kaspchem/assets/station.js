@@ -36,10 +36,10 @@
     printed: 'הסיכום נשלח להדפסה. אפשר לקחת אותו, ואז ללחוץ על ״סיום ומחיקה״.',
     toStart: 'סיום וחזרה למסך הפתיחה',
     sheetTitle: 'סיכום הבדיקה שלכם – כספכם',
-    sheetDisc: 'ממצאים ראשוניים לפי התשובות שנמסרו עכשיו. זו לא זכאות מאומתת ולא ייעוץ. את הזכאות קובע רק הגוף המוסמך, ולכן בודקים כל נושא מולו.',
+    sheetDisc: 'ממצאים ראשוניים לפי התשובות שנמסרו עכשיו. זו לא זכאות מאומתת ולא ייעוץ: את הזכאות קובע רק הגוף המוסמך.',
     sheetPrivItem: 'בבדיקה עלו גם נושאים אישיים. הם לא מפורטים בדף, ואפשר לראות אותם בבדיקה חוזרת בבית.',
-    sheetWhy: 'למה זה עלה', sheetDo: 'מה עושים עכשיו', sheetTag: 'לבדיקה', sheetOne: 'נושא שכדאי לבדוק', sheetMany: 'נושאים שכדאי לבדוק', sheetRouter: 'עונים על השאלות של התחום ומקבלים את הצעדים והקישורים.',
-    sheetNextT: 'ומה עכשיו?', sheetNext1: 'מתחילים מנושא אחד: מקלידים בדפדפן את הכתובת שמופיעה לידו, ומסמנים ✓ כשבדקתם.',
+    sheetDo: 'מה עושים', sheetAt: 'איפה', sheetFirst: 'מתחילים מכאן', sheetRest: 'ועוד נושאים לבדיקה', sheetOne: 'נושא שכדאי לבדוק', sheetMany: 'נושאים שכדאי לבדוק', sheetRouter: 'עונים על כמה שאלות בתחום ומקבלים צעדים וקישורים.',
+    sheetNextT: 'ומה עכשיו?', sheetNext1: 'בוחרים נושא אחד ומסמנים ✓ אחרי שבדקתם. באתר: מקלידים את הכתובת הקצרה ומחפשים בו את המילים שבמרכאות.',
     sheetNext2: 'אפשר להמשיך בטלפון: סרקו את הקוד. הבדיקה תיפתח מההתחלה, בלי התשובות שמסרתם כאן.', // used only when FEATURES.qr is on
     sheetFoot: 'בדף אין שם, טלפון, תעודת זהות או תשובות גולמיות. הוא שלכם: לקחת או להשליך.'
   };
@@ -115,35 +115,58 @@
   }
   // the explanation on paper is one sentence; a long sentence loses its long aside in brackets, never its end
   function brief(text) { var s = firstSentences([text])[0] || ''; return s.length > 150 ? s.replace(/\s*\([^()]{40,}\)/g, '') : s; }
-  function shortUrl(u) { return shownUrl(u).replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''); }
+  function uniq(list) { return list.filter(function (x, i) { return x && list.indexOf(x) === i; }); }
+  // Where one goes: an address short enough to type (the site, not the page) and what to look for on it. A page of law text or a document is no address for a family.
+  function where(url, label) {
+    var u = String(url || ''); if (!u) return '';
+    if (u.indexOf('https:') !== 0) return u.split('/')[0] + (label ? ' · בוחרים ״' + label + '״' : '');
+    var host = u.replace(/^https:\/\/(www\.)?/, '').split(/[\/?#]/)[0];
+    if (host === 'nevo.co.il' || /\.pdf($|[?#])/i.test(u)) return '';
+    var name = String(label || '').replace(/\s*\([^()]*\)\s*$/, '');
+    return host + (name ? ' · לחפש ״' + name + '״' : '');
+  }
+  // What one finding says on paper. The content may carry a short text of its own for it (finding.print, one for every rule of the card);
+  // without that, the first sentences of what the screen says are taken. The title is written as a line of a list: without its opening word "כדאי".
+  function paper(it) {
+    var all = it.print || [], p = all.filter(Boolean), own = p.length > 0 && p.length === all.length;
+    var title = String((own && p.length === 1 && p[0].title) || it.title || '').replace(/^כדאי /, '');
+    if (own) return { title: title, why: uniq(p.map(function (x) { return x.why; })).join(' '), act: uniq(p.map(function (x) { return x['do']; })), at: uniq(p.map(function (x) { return x.at; })).join(' · ') };
+    return { title: title, why: brief((it.why || [])[0] || ''), act: firstSentences(it.step).slice(0, 2), at: where(it.url, it.label) };
+  }
+  // a web address (and a star number) keeps its own direction inside the Hebrew line
+  function ltr(text) { return esc(text).replace(/([A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)+|\*\d+)/g, '<bdi dir="ltr">$1</bdi>'); }
 
   // The printed sheet (owner, 7.12): a dignified document of Kaspchem, short, readable in black and white, and nothing of the web page around it. It carries no logo or mark of any public body.
-  // `m`: { date, no, groups: [{ name, items: [{ kind: 'full'|'private', icon?, title, why[], step[], url, by? }] }], qr: { svg, url } | null }
+  // `m`: { date, no, groups: [{ name, items: [{ kind: 'full'|'private', icon?, title, why[], step[], url, label?, print?[] }] }], qr: { svg, url } | null } — in the order of the screen ("where to start").
+  // The first page holds a few findings with room around them; the others follow on the second page, shorter. The letters are the same size however many there are.
   // The official logo has white lettering, so it stands on a dark band. The band is DRAWN (an SVG rectangle), not a page background, so it prints also when "background graphics" is off.
-  var LOGO = '/kaspchem/assets/brand/03-transparent.png', CONTACT = 'fxpfofxpfo@gmail.com';
+  var LOGO = '/kaspchem/assets/brand/03-transparent.png', CONTACT = 'fxpfofxpfo@gmail.com', FIRST = 5, REST_WITH_STEPS = 14;
+  function sheetItem(it, domain, big, steps) {
+    var p = paper(it);
+    return '<li class="kst-sh-item' + (domain ? '' : ' kst-sh-nodom') + '"><p class="kst-sh-meta1">' + (it.icon ? '<span class="kst-sh-ico" aria-hidden="true">' + it.icon + '</span>' : '') + '<span class="kst-sh-dom">' + esc(domain) + '</span></p>' +
+      '<h2><span class="kst-sh-box" aria-hidden="true"></span> ' + esc(p.title) + '</h2>' +
+      (big && p.why ? '<p class="kst-sh-why">' + esc(p.why) + '</p>' : '') +
+      (steps && p.act.length ? '<p class="kst-sh-act"><b>' + esc(T.sheetDo) + ':</b> ' + p.act.map(esc).join('<br>') + '</p>' : '') +
+      (p.at ? '<p class="kst-sh-url"><b>' + esc(T.sheetAt) + ':</b> ' + ltr(p.at) + '</p>' : '') + '</li>';
+  }
   function sheetHtml(m) {
-    var cards = '', n = 0, personal = 0;
+    var list = [], personal = 0;
     m.groups.forEach(function (g) {
-      g.items.forEach(function (it) {
-        if (it.kind === 'private') { personal++; return; }
-        n++;
-        var why = (it.why || []).slice(0, 1).map(brief).filter(Boolean), act = firstSentences(it.step).slice(0, 3);
-        cards += '<li class="kst-sh-item"><p class="kst-sh-meta1">' + (it.icon ? '<span class="kst-sh-ico" aria-hidden="true">' + it.icon + '</span>' : '') + '<span class="kst-sh-dom">' + esc(g.name) + '</span><span class="kst-sh-tag">' + esc(T.sheetTag) + '</span></p>' +
-          '<h2><span class="kst-sh-box" aria-hidden="true"></span> ' + esc(it.title) + '</h2>' +
-          why.map(function (w) { return '<p class="kst-sh-why">' + esc(w) + '</p>'; }).join('') +
-          (act.length ? '<p class="kst-sh-do">' + esc(T.sheetDo) + '</p>' + act.map(function (x) { return '<p class="kst-sh-act">' + esc(x) + '</p>'; }).join('') : '') +
-          (it.url ? '<p class="kst-sh-url">' + (it.by ? '<span>' + esc(it.by) + ':</span> ' : '') + '<bdi dir="ltr">' + esc(shortUrl(it.url)).replace(/\//g, '/<wbr>') + '</bdi></p>' : '') + '</li>';
-      });
+      g.items.forEach(function (it) { if (it.kind === 'private') personal++; else list.push({ it: it, domain: g.name }); });
     });
-    var size = n <= 3 ? ' kst-few' : n > 16 ? ' kst-many' : '';   // few findings: one wide column; many: tighter, so that two pages are enough
-    return '<div id="kst-sheet" class="kst-sheet' + size + '" dir="rtl" lang="he">' +
+    var n = list.length, first = list.slice(0, FIRST), rest = list.slice(FIRST), steps = rest.length <= REST_WITH_STEPS;
+    var section = function (title, cls, items, big, withSteps) {
+      return '<h2 class="kst-sh-sec ' + cls + '-h">' + esc(title) + '</h2><ol class="' + cls + '">' + items.map(function (x) { return sheetItem(x.it, x.domain, big, withSteps); }).join('') + '</ol>';
+    };
+    return '<div id="kst-sheet" class="kst-sheet" dir="rtl" lang="he">' +
       '<div class="kst-sh-head"><svg class="kst-sh-band" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="10" fill="#0e3b41"/><rect y="9.4" width="100" height="0.6" fill="#e3b04b"/></svg>' +
       '<img class="kst-sh-logo" src="' + LOGO + '" width="915" height="300" alt="כספכם – אל תוותרו על שלכם.">' +
       '<p class="kst-sh-date">תאריך: ' + esc(m.date) + '<br>דף מס׳ <bdi dir="ltr">' + esc(m.no) + '</bdi></p></div>' +
       '<div class="kst-sh-lead"><h1>' + esc(T.sheetTitle) + '</h1>' +
       (n ? '<p class="kst-sh-count"><b>' + n + '</b> ' + esc(n === 1 ? T.sheetOne : T.sheetMany) + '</p>' : '') + '</div>' +
       '<p class="kst-sh-disc">' + esc(T.sheetDisc) + '</p>' +
-      (n ? '<ol class="kst-sh-list">' + cards + '</ol>' : '') +
+      (n ? section(T.sheetFirst, 'kst-sh-first', first, true, true) : '') +
+      (rest.length ? section(T.sheetRest, 'kst-sh-list', rest, false, steps) : '') +
       (personal ? '<p class="kst-sh-priv">' + esc(T.sheetPrivItem) + '</p>' : '') +
       '<div class="kst-sh-end"><div class="kst-sh-next"><p><b>' + esc(T.sheetNextT) + '</b> ' + esc(T.sheetNext1) + '</p>' + (m.qr ? '<p>' + esc(T.sheetNext2) + '</p><div class="kst-sh-qr">' + m.qr.svg + '<p><bdi dir="ltr">' + esc(m.qr.url) + '</bdi></p></div>' : '') + '</div>' +
       '<div class="kst-sh-foot"><p class="kst-sh-sign">כספכם – אל תוותרו על שלכם.</p><p class="kst-sh-site"><bdi dir="ltr">kaspchem.com</bdi> · <bdi dir="ltr">' + CONTACT + '</bdi></p>' +
@@ -270,7 +293,12 @@
     if (t.kind === 'deep') {
       var cfg = C.cfg(), res = E.evaluateDeep(cfg, answers), q = byId(cfg.questions), r = byId(cfg.rules);
       var RV = win.KaspResults, high = RV ? RV.current(res.highCards, RV.today(), cfg.rules) : res.highCards; // what the screen shows: nothing whose last day passed
-      return { kind: 'deep', cfg: cfg, cards: high.map(function (c) { var n = norm(c); n.sensitive = cardSensitive(cfg, c, q, r); return n; }),
+      var claim = {}; ((t.lanes || {}).claim || []).forEach(function (id) { claim[id] = true; });
+      if (RV) high = RV.order(high, function (c) { return (c.parts || [c]).some(function (f) { return !!claim[f.base || f.id] || !!claim[f.id]; }); });   // the screen's "where to start"
+      return { kind: 'deep', cfg: cfg, cards: high.map(function (c) {
+        var n = norm(c); n.sensitive = cardSensitive(cfg, c, q, r);
+        n.print = (c.parts && c.parts.length ? c.parts : [c]).map(function (p) { var rule = r[p.id] || r[String(p.id).replace(/#\d+$/, '')]; return (rule && rule.finding && rule.finding.print) || null; });
+        return n; }),
         // cards without a finding (an answer is missing) are never printed, but a personal one still names the topic and, for another person, the person: covered on the shared screen too
         openPriv: (res.missingCards || []).concat(res.lowCards || []).filter(function (c) { return cardSensitive(cfg, c, q, r); }).map(cardKey) };
     }
@@ -385,14 +413,13 @@
     var data = store.cards ? { cards: store.cards } : collect();
     if (!data) return;
     if (!store.cards && C.topic().kind === 'router') { store.cards = data.cards; data.cards.forEach(function (c) { store.sel[c.id] = true; }); }
-    var groups = [], idx = {};
+    var groups = [];
     data.cards.forEach(function (c) {
       if (store.sel[c.id] === false) return;
-      var name = C.topic().kind === 'deep' ? topicName(c.topicId) || 'נושאים נוספים' : 'כדאי להתחיל כאן';
-      if (!idx[name]) { idx[name] = { name: name, items: [] }; groups.push(idx[name]); }
+      var router = C.topic().kind === 'router', name = router ? '' : topicName(c.topicId) || 'נושאים נוספים';   // in the quick check the title is the subject itself
       var hide = c.sensitive && !store.shown[c.id];
-      var router = C.topic().kind === 'router', RV = win.KaspResults;
-      idx[name].items.push(hide ? { kind: 'private' } : { kind: 'full', icon: topicIcon(c.topicId), title: c.title, why: c.why, step: router && c.url ? [T.sheetRouter] : c.step, url: c.url, by: router ? 'כספכם' : RV ? RV.authorityOf(c.urlLabel) : '' });
+      // one group for every finding: the sheet keeps the order of the screen
+      groups.push({ name: name, items: [hide ? { kind: 'private' } : { kind: 'full', icon: topicIcon(c.topicId), title: c.title, why: c.why, step: router && c.url ? [T.sheetRouter] : c.step, url: c.url, label: c.urlLabel, print: c.print }] });
     });
     var bytes = new Uint8Array(4); (win.crypto || win.msCrypto).getRandomValues(bytes);
     var url = win.location.origin + '/kaspchem/check/' + (deepAvailable() ? 'deep' : 'quick');
@@ -429,5 +456,5 @@
     obs.observe(app, { childList: true, subtree: true });
   }
 
-  return { init: init, wipe: function () { return wipe(); }, T: T, ruleSensitive: ruleSensitive, cardSensitive: cardSensitive, cardKey: cardKey, norm: norm, sheetNo: sheetNo, sheetHtml: sheetHtml, shownUrl: shownUrl, shortUrl: shortUrl, firstSentences: firstSentences, brief: brief, qrSvg: qrSvg, FEATURES: FEATURES, heDate: heDate, esc: esc };
+  return { init: init, wipe: function () { return wipe(); }, T: T, ruleSensitive: ruleSensitive, cardSensitive: cardSensitive, cardKey: cardKey, norm: norm, sheetNo: sheetNo, sheetHtml: sheetHtml, shownUrl: shownUrl, firstSentences: firstSentences, brief: brief, where: where, paper: paper, qrSvg: qrSvg, FEATURES: FEATURES, heDate: heDate, esc: esc };
 });

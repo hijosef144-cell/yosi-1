@@ -79,7 +79,9 @@ function stripModule(doc) {
 }
 
 function addModule(doc) {
-  const { Q, TX_WHY, TX_STEP, PEN_WHY, PEN_STEP, TX_TITLE, TX_NOTE, PEN_TITLE, PEN_NOTE } = texts();
+  const { Q, TX_WHY, TX_STEP, PEN_WHY, PEN_STEP, TX_TITLE, TX_NOTE, PEN_TITLE, PEN_NOTE, TX_PRINT, PEN_PRINT } = texts();
+  // the short text of the printed summary: the copy never keeps the original's, which speaks to the respondent
+  const printAs = (r, p) => { if (p) r.finding.print = clone(p); else delete r.finding.print; };
   stripModule(doc);
   // ---------- tax-refunds ----------
   {
@@ -97,7 +99,7 @@ function addModule(doc) {
     const o = find(t.rules, 'tx-jobs', 'rule'), r = clone(o);
     r.id = 'tx-jobs-sp'; r.subject = 'spouse'; r.deepOnly = true; r.when = mapCond(o.when, map, fix);
     r.finding.title = TX_TITLE;
-    r.finding.why = TX_WHY; r.finding.step = TX_STEP;
+    r.finding.why = TX_WHY; r.finding.step = TX_STEP; printAs(r, TX_PRINT);
     r.adminNote = TX_NOTE;
     delete r.mergedFrom;
     t.rules.push(r);
@@ -116,7 +118,7 @@ function addModule(doc) {
     const o = find(t.rules, 'ps-pen', 'rule'), r = clone(o);
     r.id = 'ps-pen-sp'; r.subject = 'spouse'; r.deepOnly = true; r.when = mapCond(o.when, map, null);
     r.finding.title = PEN_TITLE;
-    r.finding.why = PEN_WHY; r.finding.step = PEN_STEP;
+    r.finding.why = PEN_WHY; r.finding.step = PEN_STEP; printAs(r, PEN_PRINT);
     r.adminNote = PEN_NOTE;
     t.rules.push(r);
   }

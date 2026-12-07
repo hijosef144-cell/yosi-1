@@ -79,7 +79,7 @@ html.kst .opt { min-height: 4rem; }
   html.kst, html.kst body { background: #fff !important; margin: 0 !important; padding: 0 !important; min-height: 0 !important; height: auto !important; }
   html.kst body::before, html.kst body::after { display: none !important; }
   html.kst body > *:not(#kst-sheet) { display: none !important; }
-  html.kst .kst-sheet { display: block; color: #0a2a2f; font-family: var(--font-body); font-size: 9.6pt; line-height: 1.38; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html.kst .kst-sheet { display: block; color: #0a2a2f; font-family: var(--font-body); font-size: 10pt; line-height: 1.42; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .kst-sheet * { box-sizing: border-box; animation: none !important; transition: none !important; }
   .kst-sheet p, .kst-sheet h1, .kst-sheet h2, .kst-sheet ol { margin: 0; }
   .kst-sh-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6mm; min-height: 25mm; padding: 2.5mm 5mm 3.5mm; color: #fff; }
@@ -91,26 +91,26 @@ html.kst .opt { min-height: 4rem; }
   .kst-sheet .kst-sh-count { font-weight: 700; font-size: 11pt; color: #17756c; white-space: nowrap; }
   .kst-sh-count b { font-family: var(--font-display); font-size: 21pt; color: #8a5d0c; margin-inline-end: 1mm; }
   .kst-sheet .kst-sh-disc { margin: 2mm 0 3mm; padding: 1.8mm 3mm; border: .25mm solid #d9c08a; border-inline-start: 1.4mm solid #e3b04b; border-radius: 1.5mm; font-size: 8.8pt; }
-  /* two columns that each fill on their own: a long card does not leave a hole beside it */
-  .kst-sh-list { columns: 2; column-gap: 3mm; padding: 0; list-style: none; }
-  .kst-few .kst-sh-list { columns: 1; }
-  .kst-sh-item { break-inside: avoid; margin-bottom: 2.4mm; padding: 2mm 2.8mm; border: .25mm solid #c4d8d5; border-top: 1mm solid #17756c; border-radius: 2mm; background: #fff; min-width: 0; }
-  .kst-sheet .kst-sh-meta1 { display: flex; align-items: center; gap: 1.4mm; font-size: 8pt; color: #17756c; font-weight: 700; margin-bottom: .8mm; }
+  .kst-sheet h2.kst-sh-sec { font-family: var(--font-display); font-size: 12.5pt; font-weight: 700; color: #17756c; margin: 0 0 2mm; padding-bottom: .8mm; border-bottom: .3mm solid #c4d8d5; }
+  .kst-sh-first, .kst-sh-list { padding: 0; list-style: none; }
+  .kst-sh-first .kst-sh-item { margin-bottom: 3.2mm; padding: 2.6mm 4mm; }
+  /* the others: a page of their own, two columns that each fill on their own, so that a long card leaves no hole beside it */
+  .kst-sheet h2.kst-sh-list-h { break-before: page; }
+  .kst-sh-list { columns: 2; column-gap: 4mm; }
+  .kst-sh-list .kst-sh-dom { display: none; }   /* the picture of the subject stands beside the title and costs no line of its own */
+  .kst-sheet .kst-sh-list .kst-sh-meta1, .kst-sheet .kst-sh-nodom .kst-sh-meta1 { float: left; margin: 0 2mm 0 0; }
+  .kst-sh-item { break-inside: avoid; margin-bottom: 3mm; padding: 2.2mm 3mm; border: .25mm solid #c4d8d5; border-inline-start: 1.1mm solid #17756c; border-radius: 2mm; background: #fff; min-width: 0; }
+  .kst-sheet .kst-sh-meta1 { display: flex; align-items: center; gap: 1.4mm; font-size: 8.4pt; color: #17756c; font-weight: 700; margin-bottom: .6mm; }
   .kst-sh-ico { display: inline-flex; color: #17756c; }
   .kst-sh-ico svg { width: 4.4mm; height: 4.4mm; }
   .kst-sh-ico .a { stroke: #8a5d0c; }
-  .kst-sh-tag { margin-inline-start: auto; padding: 0 1.8mm; border: .25mm solid #17756c; border-radius: 3mm; font-weight: 500; }
-  .kst-sheet h2 { font-family: var(--font-body); font-size: 10.4pt; font-weight: 900; line-height: 1.3; color: #0a2a2f; margin-bottom: .8mm; }
-  .kst-sh-box { display: inline-block; width: 3.3mm; height: 3.3mm; border: .3mm solid #0a2a2f; border-radius: .5mm; vertical-align: -.4mm; margin-inline-end: .6mm; }
-  .kst-sheet .kst-sh-why { color: #35565a; margin-bottom: .8mm; }
-  .kst-sheet .kst-sh-do { font-weight: 700; color: #0e3b41; }
-  .kst-sheet .kst-sh-url { margin-top: 1mm; padding-top: .8mm; border-top: .2mm dashed #c4d8d5; font-size: 8.4pt; }
-  .kst-sh-url span { color: #17756c; font-weight: 700; }
-  .kst-sh-url bdi { overflow-wrap: anywhere; }   /* a long address breaks after a slash first (see the <wbr> marks) */
-  .kst-many { font-size: 8.7pt !important; line-height: 1.28 !important; }
-  .kst-many .kst-sh-item { margin-bottom: 1.8mm; padding: 1.4mm 2.2mm; }
-  .kst-many h2 { font-size: 9.4pt; }
-  .kst-many .kst-sh-url, .kst-many .kst-sh-meta1 { font-size: 7.6pt; }
+  .kst-sheet h2 { font-family: var(--font-body); font-size: 11pt; font-weight: 900; line-height: 1.3; color: #0a2a2f; margin-bottom: .9mm; }
+  .kst-sh-box { display: inline-block; width: 3.4mm; height: 3.4mm; border: .3mm solid #0a2a2f; border-radius: .5mm; vertical-align: -.4mm; margin-inline-end: .8mm; }
+  .kst-sheet .kst-sh-why { color: #35565a; margin-bottom: .9mm; }
+  .kst-sheet .kst-sh-act b { color: #0e3b41; }
+  .kst-sheet .kst-sh-url { margin-top: .9mm; font-size: 9.4pt; color: #17756c; }
+  .kst-sh-url b { font-weight: 700; }
+  .kst-sh-url bdi { overflow-wrap: anywhere; font-weight: 700; color: #0a2a2f; }
   .kst-sheet .kst-sh-priv { break-inside: avoid; margin-top: .6mm; padding: 1.8mm 3mm; border: .25mm dashed #8aa6a3; border-radius: 1.5mm; }
   .kst-sh-end { break-inside: avoid; margin-top: 1.5mm; }
   .kst-sh-qr { display: flex; flex-direction: column; align-items: flex-start; gap: 1mm; }

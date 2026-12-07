@@ -285,9 +285,11 @@ test.describe('station mode: the extended check on the V6 draft (real content)',
     await page.emulateMedia({ media: 'print' });
     const sheet = page.locator('#kst-sheet'); await expect(sheet).toBeVisible();
     const text = await sheet.innerText();
-    expect(text).not.toContain(off.title);                                         // unticked: not printed
-    for (const c of hit.ord.slice(1, 3)) expect(text).toContain(c.title);            // ticked: printed
-    for (const c of hit.sens) { expect(text).not.toContain(c.title); }              // personal and not shown: no title...
+    // on paper a title is a line of a list (without "כדאי"), or the rule's own short title
+    const onPaper = (c) => S.paper({ title: c.title, print: (c.parts || [c]).map((p) => { const r = cfg.rules.find((x) => x.id === p.id); return (r && r.finding.print) || null; }) }).title;
+    expect(text).not.toContain(onPaper(off));                                        // unticked: not printed
+    for (const c of hit.ord.slice(1, 3)) expect(text).toContain(onPaper(c));         // ticked: printed
+    for (const c of hit.sens) { expect(text).not.toContain(c.title); expect(text).not.toContain(onPaper(c)); }   // personal and not shown: no title...
     expect(text).toContain(S.T.sheetPrivItem);                                       // ...only the neutral line
     for (const c of hit.sens) for (const w of c.why ? [c.why] : []) expect(text).not.toContain(String(w).slice(0, 25));
     for (const q of Object.keys(answers)) { const o = cfg.questions.find((x) => x.id === q); [].concat(answers[q]).forEach((id) => { const lab = o.options.find((x) => x.id === id).label; if (lab.length > 12) expect(text, 'a raw answer is on the sheet: ' + lab).not.toContain(lab); }); }
@@ -298,7 +300,8 @@ test.describe('station mode: the extended check on the V6 draft (real content)',
     // now show the personal finding and print again: its detail is printed, because the participant chose to show it
     await li1.locator('.kst-reveal').click();
     await page.locator('#kst-print').click(); await expect(page.locator('#kst-sheet')).toHaveCount(1);
-    expect(await page.locator('#kst-sheet').innerText()).toContain(one.title);
+    expect(await page.locator('#kst-sheet').innerText()).toContain(onPaper(one));
+    await expect(page.locator('#kst-sheet a, #kst-sheet [href]')).toHaveCount(0);
     // the branded sheet: the official logo is loaded, and no button, link or field of the page is on it
     expect(await page.locator('#kst-sheet .kst-sh-logo').evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
     await expect(page.locator('#kst-sheet button, #kst-sheet a, #kst-sheet input')).toHaveCount(0);
