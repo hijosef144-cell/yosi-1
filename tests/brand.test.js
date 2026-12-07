@@ -126,7 +126,8 @@ test('the site of Matzpen Calkali is exactly as it was: the root pages are byte-
   const root = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && f !== '404.html').sort();   // 404.html belongs to the SEO work (PR 36), it is neutral and carries no brand
   const h = crypto.createHash('sha256');
   for (const f of root) { h.update(f); h.update(read(f)); }
-  assert.equal(h.digest('hex').slice(0, 32), '487594f2e7a723a6429a1fa1b52a6b9d', 'a root page changed: the owner said the Matzpen Calkali site stays unchanged');
+  // 1.1 (owner, 7.12: Google only): ONE line of index.html changed — the forwarder of Netlify Identity e-mail links now points at /admin/, the one place that still signs in that way. Nothing visible.
+  assert.equal(h.digest('hex').slice(0, 32), '7b61de6177e51b8bfd39e292021b3623', 'a root page changed: the owner said the Matzpen Calkali site stays unchanged');
   for (const f of root) assert.ok(!/kaspchem\/assets\/brand|og-image\.png.*kaspchem|אל תוותרו על שלכם/.test(read(f)), f + ' carries nothing of the new Kaspchem brand');
 });
 

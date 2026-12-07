@@ -311,7 +311,7 @@ on('PUT', '/questionnaires/([a-z-]+)/draft', async (c, topic) => {
   if (!seedT || seedT.kind === 'deep') throw new HttpError(404, 'not_found');
   const cfg = c.body.content;
   if (!cfg || typeof cfg !== 'object' || JSON.stringify(cfg).length > 120000) throw new HttpError(400, 'bad_content');
-  const errors = engine.lint(cfg);
+  const errors = await content.contentErrors(topic, cfg);
   const existing = (await db.query("SELECT id FROM questionnaire_versions WHERE topic = $1 AND status = 'draft'", [topic]))[0];
   if (existing) {
     await db.query('UPDATE questionnaire_versions SET content = $1::jsonb, note = $2, created_by = $3 WHERE id = $4', [JSON.stringify(cfg), optText(c.body.note, 300), c.me.email, existing.id]);
@@ -325,8 +325,15 @@ on('PUT', '/questionnaires/([a-z-]+)/draft', async (c, topic) => {
 on('POST', '/questionnaires/([a-z-]+)/publish', async (c, topic) => {
   const d = (await db.query("SELECT id, version, content FROM questionnaire_versions WHERE topic = $1 AND status = 'draft'", [topic]))[0];
   if (!d) throw new HttpError(400, 'no_draft');
-  const errors = engine.lint(d.content);
+  const errors = await content.contentErrors(topic, d.content);
   if (errors.length) return { ok: false, errors };
+  // The first publication of a topic: the questionnaire the site shows now is kept as version 0, so there is always a version to go back to.
+  const seedT = content.seedTopic(topic);
+  if (seedT) await db.query(
+    `INSERT INTO questionnaire_versions (topic, version, status, content, note, created_by, published_at)
+     SELECT $1::text, 0, 'archived', $2::jsonb, $3::text, $4::text, now()
+     WHERE NOT EXISTS (SELECT 1 FROM questionnaire_versions WHERE topic = $1::text AND (version = 0 OR status <> 'draft'))`,
+    [topic, JSON.stringify(seedT), 'השאלון שהיה באתר לפני הפרסום הראשון', c.me.email]);
   await db.query("UPDATE questionnaire_versions SET status = 'archived' WHERE topic = $1 AND status = 'published'", [topic]);
   await db.query("UPDATE questionnaire_versions SET status = 'published', published_at = now() WHERE id = $1", [d.id]);
   await audit(c.me.email, 'questionnaire.publish', 'topic', topic, { version: d.version });

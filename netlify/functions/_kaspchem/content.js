@@ -1,10 +1,12 @@
 'use strict';
 const db = require('./db');
 const engine = require('../../../kaspchem/assets/engine.js');
+const deepLint = require('../../../kaspchem/assets/engine-deep-lint.js');
 let seed = require('../../../kaspchem/content/topics.json');
 // Entry routes (stage 4: the quick check; later the deep check) live in their own file, never in topics.json: topics.json is the ten check topics and may be
 // replaced wholesale (e.g. by a V6 publish); routes.json is separate so nothing that regenerates topics.json can drop a route.
 const routes = require('../../../kaspchem/content/routes.json');
+const routeNotes = require('./route-notes.json'); // working notes of the deep check: for the owners' screens only, never part of what the public receives
 const setSeed = (s) => { seed = s; module.exports.seed = s; }; // used ONLY by the local test server to preview drafts
 
 const allSeed = () => seed.topics.concat(routes.topics);
@@ -44,6 +46,36 @@ async function loadTopic(id) {
   return (await loadTopics()).find((t) => t.id === id) || null;
 }
 
+// What ONE topic's own check is made of. Questions and rules marked deepOnly (the spouse module) exist only inside the deep check: the topic check never asks them and never
+// shows their findings. The browser applies the same filter (wizard.js, and the preview in the admin).
+function standalone(topic) {
+  if (!topic || topic.kind === 'router' || topic.kind === 'deep' || !Array.isArray(topic.questions)) return topic;
+  const rules = Array.isArray(topic.rules) ? topic.rules : [];
+  if (!topic.questions.some((q) => q && q.deepOnly) && !rules.some((r) => r && r.deepOnly)) return topic;
+  return Object.assign({}, topic, { questions: topic.questions.filter((q) => !(q && q.deepOnly)), rules: rules.filter((r) => !(r && r.deepOnly)) });
+}
+
+// What a questionnaire must satisfy before it is published: the topic check on its own is sound, and — when it carries deep-only items, which only make sense inside the
+// deep check — putting it into the deep check adds no new problem there. While the deep check cannot run at all on the published content (a part it requires is still
+// missing) there is nothing to compare with; the whole is checked when the last part arrives.
+async function contentErrors(topicId, draft) {
+  const alone = standalone(draft);
+  const errors = engine.lint(alone);
+  if (errors.length || alone === draft) return errors;
+  const all = await loadTopics();
+  const route = all.find((t) => t.kind === 'deep');
+  if (!route) return errors;
+  const served = all.filter((t) => t.kind !== 'router' && t.kind !== 'deep');
+  try {
+    const check = (list) => deepLint.lintDeep(route, list, { noStats: true });
+    const after = check(served.map((t) => (t.id === topicId ? Object.assign({}, t, draft, { id: t.id }) : t)));
+    if (after.cfg.unavailable) return errors;
+    const before = check(served);
+    const known = new Set(before.cfg.unavailable ? [] : before.errors);
+    return after.errors.filter((e) => !known.has(e));
+  } catch (e) { return ['לא ניתן להרכיב את הבדיקה המעמיקה עם התוכן הזה']; }
+}
+
 // Stage 5, the deep check. It ships gated OFF: nothing about it is served, and no lead for it is accepted, unless the public setting `deep_enabled` is true.
 // An unreadable setting or no database means "off".
 async function deepEnabled() {
@@ -75,10 +107,10 @@ async function deepReadiness() {
   const unverified = route ? (route.unverified || []) : [];
   const items = [
     { id: 'content', ok: contentOk, label: 'תוכן V6 מפורסם והתחומים הנדרשים זמינים' },
-    { id: 'verified', ok: !!route && unverified.length === 0, label: 'כל כללי V6 הרלוונטיים אומתו מקצועית', detail: unverified.map((u) => u.id + ': ' + u.reason) },
+    { id: 'verified', ok: !!route && unverified.length === 0, label: 'כל כללי V6 הרלוונטיים אומתו מקצועית', detail: unverified.map((u) => (routeNotes.unverified[u.id] ? u.id + ': ' + routeNotes.unverified[u.id] : u.id)) },
     { id: 'approved', ok: !!route && route.approved === true, label: 'נוסח הבדיקה אושר על ידי הבעלים' }
   ];
   return { ready: items.every((i) => i.ok), items, on: await deepEnabled() };
 }
 
-module.exports = { loadTopics, loadTopic, seed, routes, seedTopic, setSeed, routeProblems, deepEnabled, loadDeepConfig, deepReadiness };
+module.exports = { loadTopics, loadTopic, seed, routes, seedTopic, setSeed, routeProblems, standalone, contentErrors, deepEnabled, loadDeepConfig, deepReadiness };

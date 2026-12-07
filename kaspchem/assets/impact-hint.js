@@ -7,4 +7,6 @@
       var d = document.documentElement; d.style.setProperty('--imp-h', h.h + 'px'); d.classList.add('imp-expect');
     }
   } catch (e) {}
+  // The same for the deep-check tile of the home page: a browser that was shown it last time keeps its place (an inline script here would be blocked by the page's policy).
+  try { if (localStorage.getItem('kasp:dp') === '1') document.documentElement.classList.add('dp-expect'); } catch (e) {}
 })();

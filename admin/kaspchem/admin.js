@@ -648,10 +648,40 @@
   }
 
   /* ---------- questionnaire editor ---------- */
-  function forms() {
+  // Questions and rules marked deepOnly belong to the deep check only (same filter as the server and the public wizard).
+  function alone(c) { function keep(x) { return !x.deepOnly; } return Object.assign({}, c, { questions: (c.questions || []).filter(keep), rules: (c.rules || []).filter(keep) }); }
+  // A content file (all topics, or one) is loaded as DRAFTS only. Nothing reaches the site until each topic is published by hand.
+  function loadContentFile(file, known) {
+    var out = document.getElementById('qfile-out');
+    var reader = new FileReader();
+    reader.onload = function () {
+      var data; try { data = JSON.parse(String(reader.result)); } catch (e) { out.innerHTML = '<p class="warn">הקובץ אינו קובץ JSON תקין.</p>'; return; }
+      var list = (data && Array.isArray(data.topics) ? data.topics : [data]).filter(function (t) { return t && known[t.id] && Array.isArray(t.questions) && Array.isArray(t.rules); });
+      if (!list.length) { out.innerHTML = '<p class="warn">לא נמצאו בקובץ תחומים מוכרים.</p>'; return; }
+      if (!confirm('בקובץ ' + list.length + ' תחומים. הם יישמרו כטיוטות, וטיוטות קיימות בתחומים האלה יוחלפו. להמשיך?')) return;
+      var results = [];
+      list.reduce(function (p, t) {
+        return p.then(function () {
+          return api('PUT', '/questionnaires/' + t.id + '/draft', { content: t, note: 'נטען מקובץ' })
+            .then(function (r) { results.push({ name: known[t.id], errors: r.errors || [] }); }, function () { results.push({ name: known[t.id], failed: true }); });
+        });
+      }, Promise.resolve()).then(function () { forms(results); });
+    };
+    reader.readAsText(file);
+  }
+  function loadSummary(results) {
+    if (!results) return '';
+    return '<ul>' + results.map(function (r) {
+      return '<li><b>' + esc(r.name) + '</b>: ' + (r.failed ? 'לא נשמר' : r.errors.length ? 'נשמר כטיוטה, ויש לתקן לפני פרסום: ' + esc(r.errors.join(' · ')) : 'נשמר כטיוטה') + '</li>';
+    }).join('') + '</ul>';
+  }
+  function forms(loaded) {
     api('GET', '/questionnaires').then(function (r) {
       view.innerHTML = H('עריכת שאלונים') + '<p class="warn">עריכה נשמרת כטיוטה. רק ״פרסום״ מעדכן את האתר הציבורי, ואפשר לחזור לגרסה קודמת.</p><div class="scroll"><table class="tbl"><thead><tr><th>תחום</th><th>גרסה חיה</th><th>טיוטה</th><th></th></tr></thead><tbody>' +
-        r.topics.map(function (t) { var d = t.versions.filter(function (v) { return v.status === 'draft'; })[0]; return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.live) + '</td><td>' + (d ? 'יש טיוטה (v' + d.version + ')' : '—') + '</td><td>' + (t.kind === 'deep' ? '<small>נערך בקובץ התוכן</small>' : '<button class="btn mini" data-e="' + t.id + '">עריכה</button>') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        r.topics.map(function (t) { var d = t.versions.filter(function (v) { return v.status === 'draft'; })[0]; return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.live) + '</td><td>' + (d ? 'יש טיוטה (v' + d.version + ')' : '—') + '</td><td>' + (t.kind === 'deep' ? '<small>נערך בקובץ התוכן</small>' : '<button class="btn mini" data-e="' + t.id + '">עריכה</button>') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+        '<div class="panel"><label for="qfile">טעינת תוכן מקובץ (JSON). נשמר כטיוטות בלבד, בלי פרסום.</label><input type="file" id="qfile" accept=".json,application/json"><div id="qfile-out" role="status">' + loadSummary(Array.isArray(loaded) ? loaded : null) + '</div></div>';
+      var known = {}; r.topics.forEach(function (t) { if (t.kind !== 'deep') known[t.id] = t.name; });
+      document.getElementById('qfile').onchange = function () { if (this.files && this.files[0]) loadContentFile(this.files[0], known); this.value = ''; };
       [].forEach.call(view.querySelectorAll('[data-e]'), function (b) { b.onclick = function () { edit(b.dataset.e); }; });
     }).catch(fail);
   }
@@ -666,6 +696,8 @@
       function condEditor(cond, hk, ownIdx) {
         // Flat editor: mode (all/any) + list of {q,in}. Anything more nested stays editable as raw JSON.
         var flat = !cond || cond.q || ((cond.all || cond.any) && (cond.all || cond.any).every(function (c) { return c.q; }));
+        // A condition on something this topic does not hold (a per-person copy that exists only in the deep check) stays as raw text: the menus would silently replace it.
+        if (flat && flatten(cond).list.some(function (c) { return !cfg.questions.some(function (x) { return x.id === c.q; }); })) flat = false;
         if (!flat) return '<label>תנאי (מתקדם, JSON)</label><textarea data-f="cjson" data-h="' + hk + '">' + esc(JSON.stringify(cond, null, 1)) + '</textarea>';
         var fl = flatten(cond);
         return '<div><label>תנאי</label><select data-f="cmode" data-h="' + hk + '" aria-label="סוג תנאי"><option value="all"' + (fl.mode === 'all' ? ' selected' : '') + '>כל התנאים מתקיימים</option><option value="any"' + (fl.mode === 'any' ? ' selected' : '') + '>לפחות אחד מתקיים</option></select>' +
@@ -754,9 +786,9 @@
           draw();
         };
         document.getElementById('sd').onclick = function () { sync(); save().then(function (r) { showErrs(r.errors); toast('הטיוטה נשמרה'); draftMode = true; }).catch(fail); };
-        document.getElementById('pub').onclick = function () { sync(); var errs = E.lint(clean()); if (errs.length) return showErrs(errs); if (!confirm('לפרסם את השאלון לאתר הציבורי?')) return; save().then(function () { return api('POST', '/questionnaires/' + topic + '/publish', {}); }).then(function (r) { if (!r.ok) return showErrs(r.errors); toast('פורסם (גרסה ' + r.version + ')'); forms(); }).catch(fail); };
+        document.getElementById('pub').onclick = function () { sync(); var errs = E.lint(alone(clean())); if (errs.length) return showErrs(errs); if (!confirm('לפרסם את השאלון לאתר הציבורי?')) return; save().then(function () { return api('POST', '/questionnaires/' + topic + '/publish', {}); }).then(function (r) { if (!r.ok) return showErrs(r.errors); toast('פורסם (גרסה ' + r.version + ')'); forms(); }).catch(fail); };
         var dis = document.getElementById('dis'); if (dis) dis.onclick = function () { if (confirm('לבטל את הטיוטה?')) api('POST', '/questionnaires/' + topic + '/discard', {}).then(forms).catch(fail); };
-        document.getElementById('pv').onclick = function () { sync(); preview(clean()); };
+        document.getElementById('pv').onclick = function () { sync(); preview(alone(clean())); };
       }
       function save() { return api('PUT', '/questionnaires/' + topic + '/draft', { content: clean() }); }
       function showErrs(errs) { document.getElementById('errs').innerHTML = errs && errs.length ? '<div class="errs" role="alert"><b>יש לתקן לפני פרסום:</b><ul>' + errs.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : ''; }

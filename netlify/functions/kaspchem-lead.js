@@ -30,8 +30,9 @@ exports.handler = async (event) => {
     const gate = await db.query("SELECT value FROM settings WHERE key = 'public.legal_approved'");
     if (!gate.length || gate[0].value !== true) throw new HttpError(403, 'not_open', 'השארת פרטים תיפתח בקרוב.');
 
-    const topic = await content.loadTopic(String(b.topic || ''));
+    let topic = await content.loadTopic(String(b.topic || ''));
     if (!topic) throw new HttpError(400, 'bad_topic');
+    topic = content.standalone(topic); // a topic check is judged without the deep-only questions and rules
     // The deep check is accepted only while it is switched on (public.deep_enabled). Switched off, it is an unknown topic: visitors cannot use it.
     let deep = null;
     if (topic.kind === 'deep') {

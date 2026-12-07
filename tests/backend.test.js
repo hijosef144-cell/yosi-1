@@ -126,8 +126,13 @@ test('questionnaire: draft is private, publish goes live, lint blocks bad conten
   assert.equal(pub.body.ok, false); assert.ok(pub.body.errors.length);
   await call('POST', '/api/kaspchem/admin/questionnaires/household/discard', {}, ADMIN);
   const v = await call('GET', '/api/kaspchem/admin/questionnaires', null, ADMIN);
-  const archived = v.body.topics.find((t) => t.id === 'household').versions;
-  assert.equal(archived.length, 1);
+  const versions = v.body.topics.find((t) => t.id === 'household').versions;
+  // the first publication keeps the built-in questionnaire as version 0, so there is a way back
+  assert.deepEqual(versions.map((x) => [x.version, x.status]), [[1, 'published'], [0, 'archived']]);
+  assert.equal((await call('POST', '/api/kaspchem/admin/questionnaires/household/rollback', { id: versions[1].id }, ADMIN)).body.ok, true);
+  assert.equal(await pubText(), live.questions[0].text, 'rolling back returns the site to what it showed before the first publication');
+  assert.equal((await call('POST', '/api/kaspchem/admin/questionnaires/household/rollback', { id: versions[0].id }, ADMIN)).body.ok, true);
+  assert.ok((await pubText()).includes('נוסח חדש'));
 });
 
 test('lead: rate limit after 5 per hour', async () => {

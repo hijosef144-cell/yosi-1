@@ -2,6 +2,8 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
+<!-- On kaspchem.com this page answers at "/", where the header rule for /kaspchem/* does not apply, so the page carries the same policy itself (frame-ancestors exists only as a header). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'">
 <script src="/kaspchem/assets/identity-shim.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>כספכם – מאתרים את הכסף האבוד שלכם</title>
@@ -29,7 +31,6 @@
 <script src="/kaspchem/assets/site-tools.js" data-totop></script>
 <script src="/kaspchem/assets/coin-lead.js"></script>
 <script src="/kaspchem/assets/impact-hint.js"></script>
-<script>try{if(localStorage.getItem('kasp:dp')==='1')document.documentElement.classList.add('dp-expect')}catch(e){}</script>
 <script src="/kaspchem/assets/impact.js" defer></script>
 </head>
 <body>

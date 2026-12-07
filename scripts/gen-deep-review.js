@@ -12,6 +12,9 @@ const L = require('../kaspchem/assets/engine-deep-lint.js');
 const root = path.join(__dirname, '..');
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const ROUTE = read(path.join(root, 'kaspchem', 'content', 'routes.json')).topics.find((t) => t.id === 'deep');
+const NOTES = read(path.join(root, 'netlify', 'functions', '_kaspchem', 'route-notes.json'));
+ROUTE.unverified.forEach((u) => { u.reason = NOTES.unverified[u.id] || ''; });
+Object.keys(ROUTE.persons.classes).forEach((id) => { ROUTE.persons.classes[id].why = NOTES.classes[id] || ''; });
 const TEN = read(path.join(root, 'kaspchem', 'content', 'topics.json')).topics;
 const V6F = path.join(root, 'docs', 'research', 'drafts-v6', 'PUBLISHABLE-v6.draft.json');
 if (!fs.existsSync(V6F)) { console.error('V6 draft not found: link docs/research first'); process.exit(1); }

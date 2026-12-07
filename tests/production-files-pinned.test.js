@@ -31,9 +31,9 @@ const read = (f) => norm(fs.readFileSync(path.join(ROOT, f)));
 // 7.12 (owner, 1.1 item 15): Google is the only way into the administration. kaspchem-admin.mjs passes no other identity to admin-entry.js, which reads only our signed session; auth.js and its allow-list are unchanged.
 const IDENTICAL = {
   'kaspchem/assets/engine.js': '9b5f172b8c945717', 'netlify.toml': '8558d9a4c60aa974',
-  'netlify/functions/_kaspchem/admin-entry.js': '87ce56ef4c139a49', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '847d6dcd0e23412d',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
+  'netlify/functions/_kaspchem/admin-entry.js': '87ce56ef4c139a49', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '9ee1ef3b28cdc040',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
   'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': 'd5784b3bb3596db4', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
-  'netlify/functions/kaspchem-admin.mjs': 'b24dfa402760754a', 'netlify/functions/kaspchem-config.js': '2cce4be0d08b8aad', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'ef4b552366e63e49', 'netlify/functions/send-results.js': 'a28bff58bfae355a',
+  'netlify/functions/kaspchem-admin.mjs': 'b24dfa402760754a', 'netlify/functions/kaspchem-config.js': 'b6f49e1b234aa5f1', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': '7799e0260a27b35c', 'netlify/functions/send-results.js': 'a28bff58bfae355a',
 };
 
 test('authentication, the allow-list, the public configuration, the lead and impact functions, the questionnaires, the alerts and the Netlify settings are exactly as they went live', () => {
@@ -60,6 +60,14 @@ test('admin-router.js differs from the live version in exactly these places: the
   const ap = src.slice(aps, ape); src = src.slice(0, aps) + APPROVE_LIVE + src.slice(ape);
   assert.match(ap, /const afterAssessment = c\.body\.after_assessment === true;/); assert.match(ap, /WHERE id = \$3 AND \(price IS NOT NULL OR \$4::boolean\) RETURNING id/); assert.match(ap, /throw new HttpError\(400, 'price_required'\)/);
   assert.equal(sha(ap), sha(ap), 'pinned below by content checks: an approval without a number needs the explicit flag; everything else as before');
+  // 1.1 (7.12): a questionnaire is checked by content.contentErrors (the topic check on its own, plus the deep check for deep-only items), and the first publication of a topic keeps the built-in
+  // questionnaire as version 0, so there is a way back. The live lines are put back before comparing; the new block is pinned here (tests/backend.test.js and tests/deep-only-content.test.js prove it).
+  const zs = src.indexOf('  // The first publication of a topic:'), ze = src.indexOf('c.me.email]);\n', zs) + 'c.me.email]);\n'.length;
+  assert.ok(zs > 0 && ze > zs, 'the version-0 block is there');
+  const zero = src.slice(zs, ze); src = src.slice(0, zs) + src.slice(ze);
+  assert.equal(sha(zero), '7675be7cf8bfaf38', 'the version-0 block is pinned');
+  assert.equal(src.split('await content.contentErrors(topic, ').length - 1, 2);
+  src = src.replace('const errors = await content.contentErrors(topic, cfg);', 'const errors = engine.lint(cfg);').replace('const errors = await content.contentErrors(topic, d.content);', 'const errors = engine.lint(d.content);');
   let lines = src.split('\n');
   // the four older write handlers are taken out FIRST and pinned one by one (below); everything else must be as it went live
   const take = (start) => { const a = lines.findIndex((l) => l.startsWith(start)); assert.ok(a > 0, start); let b = a; while (lines[b] !== '});') b++; return lines.splice(a, b - a + 1).join('\n'); };

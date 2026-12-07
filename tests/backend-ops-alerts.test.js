@@ -48,12 +48,11 @@ test('publishing alerts without applicant data', async () => {
   assert.ok(noPii(), 'no name, phone or e-mail in any alert');
 });
 
-test('a signed-in user who is not an admin triggers an alert (without their address); an anonymous call does not', async () => {
+test('a refused administrator call sends no mail: with Google only, nobody outside the list ever holds a session, and an outsider must not be able to make the system send mail', async () => {
   sent.length = 0;
   assert.equal((await call('GET', A + '/me', null, STRANGER)).status, 403);
   assert.equal((await call('GET', A + '/me')).status, 401);
-  assert.deepEqual(subjects(), ['כספכם: ניסיון כניסה של משתמש לא מורשה']);
-  assert.ok(!sent[0].text.includes('stranger@'));
+  assert.deepEqual(subjects(), []);
 });
 
 test('a flood of different senders alerts once per hour, and the visitor is still refused politely', async () => {

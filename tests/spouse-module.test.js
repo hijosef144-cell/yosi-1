@@ -15,6 +15,7 @@ const S = require('../kaspchem/assets/station.js');
 const SPM = require('../scripts/add-spouse-module.js');
 
 const root = path.join(__dirname, '..');
+const NOTES = require('../netlify/functions/_kaspchem/route-notes.json');
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const ROUTE = read(path.join(root, 'kaspchem', 'content', 'routes.json')).topics.find((t) => t.id === 'deep');
@@ -64,7 +65,7 @@ test('route: the one profile question, the derived fact, classification, sensiti
   assert.deepEqual(f.map.other, { 'tax-refunds.kind_sp': ['none'], 'payslip-rights.emp_sp': 'other' });
   ['tax-refunds.tx-jobs-sp', 'payslip-rights.ps-pen-sp'].forEach((id) => assert.equal(ROUTE.persons.classes[id].class, 'other-person', id));
   SP_ASKED.forEach((id) => assert.ok(ROUTE.tune[id] && ROUTE.tune[id].sensitive && ROUTE.tune[id].sensitive.why.length > 10, id + ' is marked sensitive (it is about another person)'));
-  assert.equal(ROUTE.unverified.length, 14); assert.ok(ROUTE.unverified.some((u) => u.id === 'tax-refunds.tx-jobs-sp' && u.reason.length > 20));
+  assert.equal(ROUTE.unverified.length, 14); assert.ok(ROUTE.unverified.some((u) => u.id === 'tax-refunds.tx-jobs-sp') && NOTES.unverified['tax-refunds.tx-jobs-sp'].length > 20);
   assert.ok(!ROUTE.unverified.some((u) => u.id === 'payslip-rights.ps-pen-sp'), 'ps-pen is verified; its copy says the same');
   assert.ok(ROUTE.lanes.claim.includes('tax-refunds.tx-jobs-sp') && !ROUTE.lanes.claim.includes('payslip-rights.ps-pen-sp'));
   assert.equal(ROUTE.approved, false, 'the deep check stays not approved');
@@ -262,7 +263,7 @@ test('wording: the new questions, answers, cards and route texts promise nothing
   const texts = [];
   const pq = ROUTE.profile.questions.find((q) => q.id === 'spouseworks'); texts.push(pq.text, pq.help); pq.options.forEach((o) => texts.push(o.label));
   SP_ASKED.concat(['tax-refunds.tx-jobs-sp']).forEach((id) => { if (ROUTE.tune[id]) texts.push(ROUTE.tune[id].sensitive.why); });
-  texts.push(ROUTE.unverified.find((u) => u.id === 'tax-refunds.tx-jobs-sp').reason, ROUTE.persons.classes['tax-refunds.tx-jobs-sp'].why, ROUTE.persons.classes['payslip-rights.ps-pen-sp'].why);
+  texts.push(NOTES.unverified['tax-refunds.tx-jobs-sp'], NOTES.classes['tax-refunds.tx-jobs-sp'], NOTES.classes['payslip-rights.ps-pen-sp']);
   V6.forEach((t) => { t.questions.filter((q) => /_sp$/.test(q.id)).forEach((q) => { texts.push(q.text, q.help || ''); q.options.forEach((o) => texts.push(o.label)); });
     t.rules.filter((r) => /-sp$/.test(r.id)).forEach((r) => { assert.match(r.finding.title, /^כדאי לבדוק/); assert.match(r.finding.title, /בן\/בת הזוג/); texts.push(r.finding.title, r.finding.step, r.finding.refer); if (r.id === 'tx-jobs-sp') texts.push(r.finding.why); }); });
   assert.ok(texts.length > 40);

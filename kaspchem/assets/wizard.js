@@ -55,6 +55,7 @@
       document.title = topic.kind === 'router' ? topic.name + ' – כספכם' : topic.name + ' – בדיקה בכספכם';
       return withStation(function () { // station mode (?station=1) loads its own script first; every other visit goes straight on
         if (topic.kind === 'deep') return startDeep();
+        topic = alone(topic);
         load();
         answers = E.pruneAnswers(topic, answers);
         Object.keys(answers).forEach(function (k) { var qd = topic.questions.filter(function (x) { return x.id === k; })[0]; if (!qd || !!qd.multi !== Array.isArray(answers[k]) || [].concat(answers[k]).some(function (id) { return !qd.options.some(function (o) { return o.id === id; }); })) delete answers[k]; }); // stale shape or a removed option after a questionnaire edit
@@ -65,6 +66,13 @@
       });
     })
     .catch(function () { loadFail(topicId === 'deep', false); });
+  }
+
+  // A topic's own check leaves out what exists only for the deep check (questions and rules marked deepOnly). Same filter as the server (content.js: standalone).
+  function alone(t) {
+    function keep(x) { return !x.deepOnly; }
+    return t.kind === 'router' || !t.questions.concat(t.rules || []).some(function (x) { return x.deepOnly; }) ? t
+      : Object.assign({}, t, { questions: t.questions.filter(keep), rules: (t.rules || []).filter(keep) });
   }
 
   /* ---------- station mode: the stand at a synagogue event (assets/station.js, loaded only when the address says so) ---------- */

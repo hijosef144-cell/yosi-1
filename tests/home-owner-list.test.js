@@ -142,6 +142,6 @@ test('the helpers are loaded from this site on every Kaspchem page; the arrow is
   for (const f of PAGES) assert.equal(read(f).split('<script src="/kaspchem/assets/site-tools.js"').length - 1, 1, f);
   assert.ok(!/site-tools\.js" data-totop/.test(read('kaspchem/check.html')));
   for (const f of ['kaspchem/index.html', 'kaspchem/privacy.html', 'kaspchem/terms.html']) assert.ok(read(f).includes('site-tools.js" data-totop></script>'), f);
-  assert.equal((home.match(/<script>(?!<)/g) || []).length, 1, 'only the older inline script is there');
+  assert.equal((home.match(/<script>(?!<)/g) || []).length, 0, 'no inline script: the page policy would block it (the older one moved to impact-hint.js)');
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(read('kaspchem/assets/site-tools.js')), 'the helpers send nothing');
 });
