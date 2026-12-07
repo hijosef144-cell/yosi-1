@@ -79,7 +79,10 @@ html.kst .opt { min-height: 4rem; }
   html.kst body > *:not(#kst-sheet) { display: none !important; }
   html.kst .kst-sheet { display: block; color: #000; background: #fff; font-family: var(--font-body); font-size: 10.5pt; line-height: 1.45; }
   .kst-sh-top { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #000; padding-bottom: 3mm; margin-bottom: 4mm; }
+  .kst-sh-id { display: flex; flex-direction: column; gap: .5mm; }
   .kst-sh-brand { font-family: var(--font-display); font-size: 16pt; }
+  .kst-sh-slogan { font-size: 10pt; font-weight: 700; }   /* the official slogan as plain text: the print sheet is black on white and the logo kit has no light or mono version yet */
+  .kst-sh-site { margin: 1mm 0 0; font-size: 10pt; font-weight: 700; }
   .kst-sheet h1 { font-size: 17pt; margin: 0 0 2mm; }
   .kst-sheet h2 { font-size: 12.5pt; margin: 5mm 0 2mm; border-bottom: 1px solid #888; padding-bottom: 1mm; }
   .kst-sheet h3 { font-size: 11.5pt; margin: 0 0 1mm; }

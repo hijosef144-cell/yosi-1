@@ -303,6 +303,7 @@
     html += tierHtml('low', lo, M('lowTitle', 'סבירות נמוכה'), M('lowSub', ''));
     html += '<div class="cta-row dp-cta">' +
       (!n ? '<button type="button" class="btn link" id="fix">לחזור ולתקן תשובות</button>' : '') + '<a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>';
+    html += '<p class="brand-sign">כספכם · אל תוותרו על שלכם.</p>';   // the official slogan, as plain text, at the foot of every result
     box.innerHTML = html;
     if (n) box.classList.add('found');
     var rt = document.getElementById('rt'); rt.setAttribute('tabindex', '-1'); rt.focus({ preventScroll: true });

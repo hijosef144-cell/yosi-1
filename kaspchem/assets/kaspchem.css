@@ -45,6 +45,16 @@ p { margin: 0 0 1rem; }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .85rem; }
 .brand { display: flex; align-items: center; gap: .6rem; color: #fff; text-decoration: none; font-family: var(--font-display); font-weight: 900; font-size: 1.6rem; letter-spacing: .01em; }
 .brand svg { flex: none; }
+/* ---- the approved logo (brand book 1.0, 7.12.2026): the transparent files of Kaspchem_Logo_Kit are made for a DARK surface; never stretched, never recoloured, never redrawn ---- */
+.brand-logo { display: block; height: 2.4rem; width: auto; max-width: 100%; }   /* width and height attributes give the ratio (no layout shift); only the height is set */
+.wz-bar .brand-logo { height: 2.05rem; }
+.foot-brand { margin: 0 0 1.25rem; }
+.foot-logo { display: block; width: min(320px, 100%); height: auto; aspect-ratio: 915 / 300; }   /* the full logo with the slogan: 320 px wide is the smallest size the brand book approves for screens */
+/* the soft header of PR 35 turns light over a light page, and the white wordmark must never stand on white: the logo then sits on its own deep-turquoise plate (palette colour #0a2a2f) */
+.hd.hd-light .brand-logo, .hdr-lite .top.hd .brand-logo { background: #0a2a2f; padding: .3rem .7rem; border-radius: .6rem; box-sizing: content-box; max-width: calc(100% - 1.4rem); }
+/* the sign-off of a result screen: the official slogan as plain text (a normal full stop), quiet, at the foot of the (dark) result card */
+.brand-sign { margin: 1.4rem 0 0; text-align: center; font-size: .95rem; font-weight: 700; color: var(--gold-l); }   /* a result card is always the deep turquoise one: light gold on it is 8:1 */
+@media print { .brand-logo { background: #0a2a2f; padding: .3rem .7rem; border-radius: .6rem; box-sizing: content-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .foot-brand { display: none; } }
 .top nav { display: flex; align-items: center; gap: 1.25rem; font-size: .95rem; }
 #all-topics { display: inline-flex; align-items: center; min-height: 40px; padding: 0 .35rem; }   /* the "all topics" link of the check page: a tap target, not a 25px line */
 .top nav a { color: #cfe3e0; text-decoration: none; padding: .35rem .1rem; border-bottom: 2px solid transparent; }
