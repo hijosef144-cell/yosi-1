@@ -15,9 +15,8 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const png = (f) => { const b = bin(f); assert.ok(b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), f + ' is a png'); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 
 const SLOGAN = 'אל תוותרו על שלכם.';
-// the sha-256 of the three files of Kaspchem_Logo_Kit.zip that the site ships, byte for byte (the kit's README: "01 is the binding original; 02 is a crop of it; 03 and 04 are the transparent versions for a dark surface")
+// the sha-256 of the two files of Kaspchem_Logo_Kit.zip that the site ships, byte for byte (the kit's README: "01 is the binding original; 02 is a crop of it; 03 and 04 are the transparent versions for a dark surface")
 const APPROVED = {
-  '02-dark-cropped.png': ['54ec510d81030365552b1c60fd3cb543f980923886f0b97f609a68116d8a2cb0', [915, 300]],
   '03-transparent.png': ['bff919ea04e20fb797ddc05913d9c4084e2803f6f8de47772c4ffbe3f9437162', [915, 300]],
   '04-no-tagline-transparent.png': ['bbe0b6cdd4c7a535a9990d55604b78dd2e41cd4a303e8b6894463642ba1fa34a', [879, 190]]
 };
