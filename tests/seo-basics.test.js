@@ -1,6 +1,6 @@
 'use strict';
 // 6.12 (owner, basic SEO, separate from the header): pages of matzpenkalkali.com no longer answer on kaspchem.com under the name of Kaspchem, a Hebrew 404 page, a real favicon, structured data of the home
-// page, preloaded Hebrew fonts, noindex for the administration screens. Nothing here changes a gate, a price, a provider, the API or the questionnaire. (The host rules cannot run on a Deploy Preview, whose host is
+// page, noindex for the administration screens. Nothing here changes a gate, a price, a provider, the API or the questionnaire. (The host rules cannot run on a Deploy Preview, whose host is
 // not kaspchem.com: this file checks what is written, and the live addresses are read once, read only, after the owner publishes.)
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -119,19 +119,15 @@ test('structured data: a WebSite and an Organization, in the cautious wording, n
   assert.ok(m[0][1].length < 700, 'small');
 });
 
-test('the two Hebrew fonts are preloaded: the files are the ones fonts.css uses, with the cross-origin mode a font request needs, and nothing else is preloaded', () => {
-  const links = [...home.matchAll(/<link rel="preload"[^>]*>/g)].map((x) => x[0]);
-  assert.equal(links.length, 2);
+// 7.12: the two font preload lines of 6.12 were taken out again. With them the first paint sometimes used the fallback font, the headline wrapped to two lines and the page jumped about 80 px
+// a moment later (measured at desktop and tablet widths, locally and on the Deploy Preview; the live site, without them, did not jump).
+test('no font is preloaded on the home page (the preload made the headline jump), and the Hebrew files fonts.css names are there', () => {
+  assert.equal([...home.matchAll(/<link rel="preload"[^>]*>/g)].length, 0);
   const css = read('kaspchem/assets/fonts.css');
-  for (const l of links) {
-    const href = /href="([^"]+)"/.exec(l)[1];
-    assert.match(l, /as="font"/); assert.match(l, /type="font\/woff2"/); assert.match(l, / crossorigin>/);
-    assert.ok(/-hebrew\.woff2$/.test(href), 'the Hebrew subset only: ' + href);
-    assert.ok(fs.existsSync(path.join(root, href.replace(/^\//, ''))), href + ' exists');
-    assert.ok(css.includes('url(' + href + ')'), href + ' is the address fonts.css uses');
+  for (const f of ['heebo-hebrew.woff2', 'frank-ruhl-libre-hebrew.woff2']) {
+    assert.ok(fs.existsSync(path.join(root, 'kaspchem', 'assets', 'fonts', f)), f + ' exists');
+    assert.ok(css.includes('url(/kaspchem/assets/fonts/' + f + ')'), f + ' is used by fonts.css');
   }
-  assert.deepEqual(links.map((l) => /href="\/kaspchem\/assets\/fonts\/([^"]+)"/.exec(l)[1]).sort(), ['frank-ruhl-libre-hebrew.woff2', 'heebo-hebrew.woff2']);
-  assert.ok(home.indexOf('rel="preload"') < home.indexOf('assets/fonts.css'), 'before the style sheet that needs them');
 });
 
 test('administration screens are never indexed: the Kaspchem ones as before, and now every /admin/ address', () => {
