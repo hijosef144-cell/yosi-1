@@ -69,12 +69,14 @@
     var items = card.parts && card.parts.length ? card.parts : [card];
     return items.some(function (p) { return ruleSensitive(cfg, p.id, q, r); });
   }
+  // A card of several rules folded into one right (the work grant) has no rule id of its own: it is keyed by topic and group. Without a key the stand could not cover it. deep.js writes the same key.
+  function cardKey(card) { return card.id || (card.group ? 'group:' + (card.topicId || '') + '/' + card.group : ''); }
   // One flat shape for the screen and the sheet, whether the finding is one rule or several.
   function norm(card) {
     var items = card.parts && card.parts.length ? card.parts : [card];
     var off = card.official || (items[0] && items[0].official) || null;
     return {
-      id: card.id, topicId: card.topicId || (items[0] && items[0].topicId) || '', title: card.title,
+      id: cardKey(card), topicId: card.topicId || (items[0] && items[0].topicId) || '', title: card.title,
       why: items.map(function (p) { return p.why; }).filter(Boolean),
       step: items.map(function (p) { return p.step; }).filter(Boolean),
       url: off && /^https:\/\//.test(off.url || '') ? off.url : '', urlLabel: off ? off.label || '' : ''
@@ -244,7 +246,9 @@
     var t = C.topic(), answers = C.answers();
     if (t.kind === 'deep') {
       var cfg = C.cfg(), res = E.evaluateDeep(cfg, answers), q = byId(cfg.questions), r = byId(cfg.rules);
-      return { kind: 'deep', cfg: cfg, cards: res.highCards.map(function (c) { var n = norm(c); n.sensitive = cardSensitive(cfg, c, q, r); return n; }) };
+      return { kind: 'deep', cfg: cfg, cards: res.highCards.map(function (c) { var n = norm(c); n.sensitive = cardSensitive(cfg, c, q, r); return n; }),
+        // cards without a finding (an answer is missing) are never printed, but a personal one still names the topic and, for another person, the person: covered on the shared screen too
+        openPriv: (res.missingCards || []).concat(res.lowCards || []).filter(function (c) { return cardSensitive(cfg, c, q, r); }).map(cardKey) };
     }
     if (t.kind === 'router') {
       var rr = E.evaluate(t, answers), names = {}; C.topics().forEach(function (x) { names[x.id] = x.name; });
@@ -264,12 +268,19 @@
     if (!data) return;
     if (!store.cards) {
       store.cards = data.cards;
+      store.openPriv = {}; (data.openPriv || []).forEach(function (id) { store.openPriv[id] = true; });
       data.cards.forEach(function (c) { store.sel[c.id] = true; });
     }
     var map = {}; store.cards.forEach(function (c) { map[c.id] = c; });
     [].forEach.call(app.querySelectorAll('li.dp-card[data-cid]'), function (li) {
       var id = li.getAttribute('data-cid'), c = map[id], box = li.lastElementChild;
-      if (!c || li.getAttribute('data-kst')) return;
+      if (li.getAttribute('data-kst')) return;
+      if (!c) {
+        if (!(store.openPriv && store.openPriv[id])) return;
+        li.setAttribute('data-kst', '1');
+        if (store.shown[id]) box.appendChild(againRow(id)); else { store.orig[id] = box.innerHTML; box.innerHTML = openPrivHtml(id); }
+        return;
+      }
       li.setAttribute('data-kst', '1');
       if (c.sensitive && !store.shown[id]) { store.orig[id] = box.innerHTML; box.innerHTML = privHtml(id); }
       else box.appendChild(pickRow(id, c));
@@ -288,6 +299,12 @@
     tools.querySelector('#kst-print2').addEventListener('click', print);
     if (FEATURES.qr) tools.querySelector('#kst-qr-btn').addEventListener('click', toggleQr);
   }
+  function openPrivHtml(id) {
+    return '<b class="kst-priv-t">' + esc(T.privT) + '</b><p class="kst-priv-p">' + esc(T.privP) + '</p><button type="button" class="btn link kst-reveal" data-cid="' + esc(id) + '">' + esc(T.reveal) + '</button>';
+  }
+  function againRow(id) { return el('div', 'kst-pickrow', '<button type="button" class="btn link kst-hideagain" data-cid="' + esc(id) + '">' + esc(T.hideAgain) + '</button>'); }
+  // the "complete the answer" buttons of an open card are new elements after it is shown again: their action is attached again
+  function wireFill(box) { [].forEach.call(box.querySelectorAll('.dp-fill'), function (b) { b.addEventListener('click', function () { C.goTo(b.getAttribute('data-ask')); }); }); }
   function privHtml(id) {
     return '<b class="kst-priv-t">' + esc(T.privT) + '</b><p class="kst-priv-p">' + esc(T.privP) + '</p>' +
       '<button type="button" class="btn link kst-reveal" data-cid="' + esc(id) + '">' + esc(T.reveal) + '</button>' + pickRow(id, store.cards.filter(function (c) { return c.id === id; })[0], true, true);
@@ -304,9 +321,9 @@
       var id = b.getAttribute('data-cid');
       if (b.classList.contains('kst-pickbox')) { b.addEventListener('change', function () { store.sel[id] = b.checked; }); return; }
       b.addEventListener('click', function () {
-        var li = b.closest('li.dp-card'), box = li.lastElementChild;
-        if (b.classList.contains('kst-reveal')) { store.shown[id] = true; box.innerHTML = store.orig[id]; var c = store.cards.filter(function (x) { return x.id === id; })[0]; box.appendChild(pickRow(id, c)); }
-        else { store.shown[id] = false; store.orig[id] = box.innerHTML.replace(/<div class="kst-pickrow">[\s\S]*$/, ''); box.innerHTML = privHtml(id); }
+        var li = b.closest('li.dp-card'), box = li.lastElementChild, open = !!(store.openPriv && store.openPriv[id]);
+        if (b.classList.contains('kst-reveal')) { store.shown[id] = true; box.innerHTML = store.orig[id]; if (open) { box.appendChild(againRow(id)); wireFill(box); } else { var c = store.cards.filter(function (x) { return x.id === id; })[0]; box.appendChild(pickRow(id, c)); } }
+        else { store.shown[id] = false; store.orig[id] = box.innerHTML.replace(/<div class="kst-pickrow">[\s\S]*$/, ''); box.innerHTML = open ? openPrivHtml(id) : privHtml(id); }
         neutralizeLinks(); wireCardButtons();
         var nb = box.querySelector(store.shown[id] ? '.kst-hideagain' : '.kst-reveal'); if (nb) nb.focus();
       });
@@ -383,5 +400,5 @@
     obs.observe(app, { childList: true, subtree: true });
   }
 
-  return { init: init, wipe: function () { return wipe(); }, T: T, ruleSensitive: ruleSensitive, cardSensitive: cardSensitive, norm: norm, sheetNo: sheetNo, sheetHtml: sheetHtml, shownUrl: shownUrl, qrSvg: qrSvg, FEATURES: FEATURES, heDate: heDate, esc: esc };
+  return { init: init, wipe: function () { return wipe(); }, T: T, ruleSensitive: ruleSensitive, cardSensitive: cardSensitive, cardKey: cardKey, norm: norm, sheetNo: sheetNo, sheetHtml: sheetHtml, shownUrl: shownUrl, qrSvg: qrSvg, FEATURES: FEATURES, heDate: heDate, esc: esc };
 });
