@@ -31,7 +31,7 @@ test('every request is a GET to the admin API: the screens never send, save or c
   await page.locator('button[data-ct=open-service]').first().click(); await ready(page);
   expect(calls.length).toBeGreaterThan(8);
   expect(calls.filter((c) => !c.startsWith('GET '))).toEqual([]);
-  expect(calls.filter((c) => !/^GET \/api\/kaspchem\/admin\/(me|questionnaires|stats|revenue-report|catalog\/)|^GET \/api\/kaspchem\/admin\/(requests|referrals|settings)$/.test(c))).toEqual([]);   // the last three: what the overview reads before the catalog is opened (issue 23)
+  expect(calls.filter((c) => !/^GET \/api\/kaspchem\/admin\/(me|questionnaires|stats|revenue-report|catalog\/)|^GET \/api\/kaspchem\/admin\/(requests|referrals|settings|system)$/.test(c))).toEqual([]);   // the last four: what the overview reads before the catalog is opened (issue 23, and the system state of 1.1: yes / no only)
   expect(calls.some((c) => c.includes('/catalog/engagements?') && c.includes('limit=200'))).toBe(true);
 });
 

@@ -26,7 +26,8 @@ async function serve(ti, slot, set, flag, degrade) {
   process.env.TOPICS_FILE = set === 'v6' ? V6F : '';
   if (!process.env.TOPICS_FILE) delete process.env.TOPICS_FILE;
   content = require(path.join(ROOT, 'netlify', 'functions', '_kaspchem', 'content'));
-  if (origSeed === null) { const rt = content.routes.topics.find((t) => t.kind === 'deep'); REAL_READY = { unverified: rt.unverified, approved: rt.approved }; origSeed = content.seed; REAL_REQUIRES = JSON.parse(JSON.stringify(content.routes.topics.find((t) => t.kind === 'deep').requires)); }
+  // the real requirements are read from the file: another spec in the same worker may have left the module's copy emptied by its own reduced server
+  if (origSeed === null) { const rt = content.routes.topics.find((t) => t.kind === 'deep'); REAL_READY = { unverified: rt.unverified, approved: rt.approved }; origSeed = content.seed; REAL_REQUIRES = JSON.parse(fs.readFileSync(path.join(ROOT, 'kaspchem', 'content', 'routes.json'), 'utf8')).topics.find((t) => t.kind === 'deep').requires; }
   content.setSeed(origSeed); // the published ten, unless the dev server swaps in the V6 draft below
   const { start } = require(path.join(ROOT, 'tests', 'dev-server'));
   setReady(true); // TEST FIXTURE: the real route is not approved and lists unverified rules; the readiness gate is tested on its own below
