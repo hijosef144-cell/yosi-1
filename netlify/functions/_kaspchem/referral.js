@@ -23,6 +23,7 @@ const { opsAlert } = require('./ops-alert');
 const SWITCH_KEY = 'private.referral_email_enabled';
 const PREFIX = 'private.referral.';
 const CONSENT_VERSION = 'single-2026-12-v1';     // the one box of the automatic route; bump whenever its wording in kaspchem/assets/wizard.js changes (a test pins that wording and the version)
+const MULTI_CONSENT_VERSION = 'multi-2026-12-v1';   // several services at once (1.1 item 16, multi-service.js): one box per provider above the same lawyer's box; bump with the CONSENT-MULTI block of wizard.js
 const FAMILY_FIRST_DAYS = 14;                    // the lawyer's approval of 04.12.2026: later than this after the consent, the family is asked first and only then is anything sent again
 const MAX_ATTEMPTS = 3;                          // in all: the automatic ones at submit time plus the retries from the administration
 const AUTO_ATTEMPTS = 2;                         // at submit time: one immediate second try, only after a failure that certainly sent nothing
@@ -54,7 +55,7 @@ async function mailContext(event) { const e = await readEnv(); return { host: ho
 
 // 1. Before anything is stored. Throws HttpError (nothing was written) or returns { offer, ctx }.
 const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/;
-async function precheck(event, pricingId, topic) {
+async function precheck(event, pricingId, topic, opts) {
   const ctx = await mailContext(event);
   const unavailable = () => new HttpError(409, 'offer_unavailable', 'השירות הזה כרגע אינו זמין. אפשר לנסות שוב מאוחר יותר.');
   if (ctx.dbEnv === 'production' && !mailer.PRODUCTION_HOSTS.includes(ctx.host)) throw unavailable();   // a Deploy Preview or a local server in front of the production database never creates a referral
@@ -64,12 +65,27 @@ async function precheck(event, pricingId, topic) {
   if (r.ambiguous) { await opsAlert('שירות עם יותר מנותן שירות פעיל אחד', 'בחירת שירות נדחתה כי למחיר מקושרים כמה נותני שירות פעילים. יש להשאיר אחד.'); throw unavailable(); }
   if (!r.offer) throw unavailable();
   const o = r.offer;
-  if (!topic || o.topic !== topic.id) throw new HttpError(400, 'bad_service', 'השירות שנבחר אינו שייך לבדיקה הזו.');
+  // one service after a topic check must belong to that check; among several, each service has a field of its own (and one without a field is never offered)
+  if ((opts && opts.anyTopic) ? !o.topic : (!topic || o.topic !== topic.id)) throw new HttpError(400, 'bad_service', 'השירות שנבחר אינו שייך לבדיקה הזו.');
   if (!o.provider_email || !EMAIL_RE.test(o.provider_email)) { await opsAlert('לנותן שירות פעיל אין כתובת דוא״ל תקינה', 'בחירת שירות נדחתה כי לנותן השירות של "' + o.service_name + '" אין כתובת דוא״ל תקינה בפרופיל.'); throw unavailable(); }
   return { offer: o, ctx };
 }
 
 const titlesOf = (topic, ids) => (ids || []).map((fid) => { const rule = (topic.rules || []).find((x) => x.id === fid); const t = (((rule || {}).finding) || {}).title; return t || null; }).filter(Boolean).slice(0, MAX_TITLES);
+
+// Several providers at once: the titles that may go to ONE of them are those of its own field only. A topic check gives them to a service of that topic; the deep check gives its likely ("high")
+// findings of the service's topic; the quick check gives none (it only points at topics and establishes nothing).
+async function titlesForService(requestTopic, findingIds, serviceTopic) {
+  if (!requestTopic || !serviceTopic) return [];
+  const content = require('./content');
+  const topic = await content.loadTopic(requestTopic);
+  if (!topic || topic.kind === 'router') return [];
+  if (topic.kind !== 'deep') return requestTopic === serviceTopic ? titlesOf(topic, findingIds) : [];
+  const cfg = await content.loadDeepConfig({ ignoreRequires: true });
+  if (!cfg) return [];
+  const ids = (findingIds || []).map(String).filter((x) => x.startsWith('high:')).map((x) => x.slice(5)).filter((id) => (cfg.rules.find((r) => r.id === id) || {}).topicId === serviceTopic);
+  return Array.from(new Set(titlesOf(cfg, ids)));
+}
 
 // The message the provider receives. The contact details and the topics found, the service and the price shown, the consent in one line, and what was NOT passed on.
 function buildMessage(v, applicant, titles) {
@@ -201,11 +217,12 @@ async function attempt(v, applicant, titles, ctx, opts) {
 
 // 2-4 together, called by the lead function right after the request was stored. Never throws: the family's request is already safe.
 async function refer(p) {
-  const { rid, applicantId, offer, applicant, topic, findingIds, ipHash, ctx } = p;
-  const titles = titlesOf(topic, findingIds);
+  const { rid, applicantId, offer, applicant, topic, findingIds, ipHash, ctx, serviceTopic } = p;
+  const titles = p.titles || titlesOf(topic, findingIds);
   const v = { v: 1, request_id: Number(rid), applicant_id: Number(applicantId), service_id: offer.service_id, service_name: offer.service_name, pricing_id: offer.pricing_id, price: offer.price, price_label: offer.label,
-    professional_id: offer.professional_id, provider_name: offer.provider_name, recipient: offer.provider_email, consent_version: CONSENT_VERSION, consent_at: new Date().toISOString(), consent_ip_hash: ipHash || null,
+    professional_id: offer.professional_id, provider_name: offer.provider_name, recipient: offer.provider_email, consent_version: p.consentVersion || CONSENT_VERSION, consent_at: new Date().toISOString(), consent_ip_hash: ipHash || null,
     fields_sent: FIELDS_SENT, finding_ids: findingIds || [], status: 'pending', attempts: 0, last_error: null, last_attempt_at: null, sent_at: null, mail_mode: null, message_id: null, created_at: new Date().toISOString() };
+  if (serviceTopic) v.service_topic = serviceTopic;   // several services at once: the field of THIS service, which may differ from the field of the check the family made
   v.contact_hash = contactHash(applicant);   // F3: a fingerprint of the tuple the first message carries (see contactCheck); no name, phone or e-mail in the ledger
   v.contact_key = saltId();
   let row;
@@ -287,7 +304,8 @@ async function stillOffered(v, requestTopic) {
   if (Number(o.professional_id) !== Number(v.professional_id)) return { ok: false, reason: 'provider_changed' };
   if (Number(o.service_id) !== Number(v.service_id) || Number(o.pricing_id) !== Number(v.pricing_id)) return { ok: false, reason: 'service_changed' };
   if ((o.price == null ? null : Number(o.price)) !== (v.price == null ? null : Number(v.price))) return { ok: false, reason: 'price_changed' };
-  if (!requestTopic || o.topic !== requestTopic) return { ok: false, reason: 'topic_changed' };
+  const field = v.service_topic || requestTopic;   // set only on a referral that was one of several
+  if (!field || o.topic !== field) return { ok: false, reason: 'topic_changed' };
   if (!o.provider_email || !EMAIL_RE.test(o.provider_email)) return { ok: false, reason: 'bad_recipient' };
   if (String(o.provider_email).toLowerCase() !== String(v.recipient || '').toLowerCase()) return { ok: false, reason: 'recipient_changed' };
   return { ok: true };
@@ -324,11 +342,12 @@ async function retry(rid, sid, actor, event, opts) {
     await audit('referral.retry_refused', rid, { service_id: sid, professional_id: v.professional_id, reason: check.reason, by: actor });
     throw new HttpError(409, 'offer_changed', 'ההפניה לא נשלחה: ' + OFFER_REASONS[check.reason] + '.');
   }
-  const topic = await require('./content').loadTopic(r.topic);
-  const titles = topic ? titlesOf(topic, r.findings) : [];
+  let titles;
+  if (v.service_topic) titles = await titlesForService(r.topic, r.findings, v.service_topic);
+  else { const topic = await require('./content').loadTopic(r.topic); titles = topic ? titlesOf(topic, r.findings) : []; }
   await audit('referral.retry', rid, Object.assign({ service_id: sid, by: actor }, consentIsOld(v) ? { family_contacted: true } : {}));
   const out = await attempt(v, applicant, titles, ctx, { allowStale, confirmed });
   return view(out || v, new Date().toISOString());
 }
 
-module.exports = { precheck, refer, mailContext, hostOf, list, forRequest, forApplicant, counts, setSwitch, retry, summary, titlesOf, buildMessage, keyOf, contactHash, saltId, saltReady, CONSENT_VERSION, FAMILY_FIRST_DAYS, SWITCH_KEY, PREFIX, MAX_ATTEMPTS, FIELDS_SENT };
+module.exports = { precheck, refer, mailContext, hostOf, list, forRequest, forApplicant, counts, setSwitch, retry, summary, titlesOf, titlesForService, buildMessage, keyOf, contactHash, saltId, saltReady, CONSENT_VERSION, MULTI_CONSENT_VERSION, FAMILY_FIRST_DAYS, SWITCH_KEY, PREFIX, MAX_ATTEMPTS, FIELDS_SENT };

@@ -101,6 +101,14 @@ on('GET', '/requests/(\\d+)', async (c, id) => {
     findings = topic ? (r.findings || []).map((fid) => fTitle(topic.rules.find((x) => x.id === fid), fid)) : r.findings;
     findingDetails = topic ? (r.findings || []).map((fid) => { const rule = topic.rules.find((x) => x.id === fid) || {}; return { id: fid, title: fTitle(rule, fid), refer: (rule.finding || {}).refer || null, serviceTag: rule.serviceTag || null }; }) : [];
   }
+  // >>> 1.1 item 16
+  // The family's other requests (the same applicant record, that is the same phone number), so several services chosen together are followed together.
+  r.siblings = await db.query(
+    `SELECT x.id, x.status, x.created_at, sv.name AS service_name, pf.name AS provider_name,
+            (SELECT st.value->>'status' FROM settings st WHERE st.key = 'private.referral.' || x.id || '.' || x.service_id) AS referral_status
+     FROM treatment_requests x LEFT JOIN services sv ON sv.id = x.service_id LEFT JOIN professionals pf ON pf.id = x.professional_id
+     WHERE x.applicant_id = $1 AND x.id <> $2 ORDER BY x.id DESC LIMIT 30`, [r.applicant_id, rid]);
+  // <<< 1.1 item 16
   await audit(c.me.email, 'request.view', 'request', rid, {}); // who looked at personal details, not only who changed something
   const otherContact = notes.some((n) => n.author === contactNote.AUTHOR);
   return { request: Object.assign({}, r, { other_contact: otherContact, contact_warning: otherContact ? contactNote.WARNING : null, status: closing ? closing.kind : r.status, closure_reason: closing ? closing.reason : null, readable, findingTitles: findings, findingDetails }), notes, consents, revenues, outcome: (() => { const own = outcomeRows.filter((o) => o.amount_basis === 'documented' && Number(o.amount) > 0); return { any: outcomeRows.length, count: own.length, id: own.length === 1 ? Number(own[0].id) : null, amount: own.reduce((t, o) => t + Math.round(Number(o.amount) * 100), 0) / 100 }; })() };
@@ -458,10 +466,12 @@ on('PUT', '/settings', async (c) => {
   if (impact.MANAGED_KEYS.includes(key)) throw new HttpError(400, 'use_impact_api'); // the impact counter, its cutoff and its approval change only through the validated, audited impact routes
   if (JSON.stringify(c.body.value).length > 4000) throw new HttpError(400, 'too_large');
   if (key === 'private.compensation_topics' && !(Array.isArray(c.body.value) && c.body.value.every((t) => typeof t === 'string' && /^[a-z-]{1,40}$/.test(t)))) throw new HttpError(400, 'bad_value');
+  if (key === 'public.multi_service_enabled' && typeof c.body.value !== 'boolean') throw new HttpError(400, 'bad_value');   // 1.1 item 16
   await db.query('INSERT INTO settings (key, value, updated_by) VALUES ($1,$2::jsonb,$3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()', [key, JSON.stringify(c.body.value), c.me.email]);
   await audit(c.me.email, 'settings.update', 'settings', key, {});
   if (key === 'public.legal_approved') await opsAlert(c.body.value === true ? 'שער קבלת הפניות נפתח' : 'שער קבלת הפניות נסגר', 'שונה על ידי ' + c.me.email + '.');
   else if (key === 'private.compensation_topics') await opsAlert('שונתה הפעלת תגמול על הפניות לתחומים', 'שונה על ידי ' + c.me.email + '. תחומים מופעלים כעת: ' + (Array.isArray(c.body.value) && c.body.value.length ? c.body.value.join(', ') : 'אין (הכול חסום)') + '.');
+  if (key === 'public.multi_service_enabled') await opsAlert(c.body.value === true ? 'בחירת כמה שירותים בפנייה אחת הופעלה' : 'בחירת כמה שירותים בפנייה אחת הושבתה', 'שונה על ידי ' + c.me.email + '.');   // 1.1 item 16
   return { ok: true };
 });
 on('GET', '/audit', async () => ({ audit: await db.query('SELECT actor, action, entity, entity_id, created_at FROM audit_log ORDER BY id DESC LIMIT 200') }));

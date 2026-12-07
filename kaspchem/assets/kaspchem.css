@@ -678,6 +678,16 @@ button.dm-tile[aria-pressed="true"] { background: rgba(227,176,75,.22); border-c
 .refno { margin: .2rem 0 .6rem; font-size: 1.05rem; }
 .testmode { margin: .6rem 0 0; padding: .55rem .8rem; border-radius: 10px; background: #fff6dc; border: 1px solid var(--gold, #e3b04b); font-size: .92rem; }
 .nowrap { white-space: nowrap; }
+/* ---- 1.1: several services together (assets/service-picker.js; nothing of it shows while the switch is off) ---- */
+.svc-multi .svc-list { min-width: 0; }
+.svc-g { font-weight: 700; margin: .6rem 0 .1rem; padding: 0; }
+.svm-quick { font-weight: 700; color: var(--gold-l, #f4d27f); }
+.multi-consent { min-width: 0; margin: .9rem 0 0; padding: .2rem .9rem .8rem; border: 1px solid var(--line); border-radius: 12px; }
+.multi-consent legend { padding: 0 .3rem; font-weight: 700; }
+.multi-consent .sent-line { margin: .7rem 0 0; font-size: .9rem; line-height: 1.5; color: #3e5f63; }
+.multi-done { list-style: none; margin: .6rem 0; padding: 0; display: grid; gap: .6rem; text-align: start; }
+.multi-done li { padding: .6rem .8rem; border-radius: 12px; background: var(--mist); border: 1px solid var(--line); line-height: 1.5; color: var(--ink); }
+.multi-done .fx { display: block; margin-top: .2rem; font-size: .95rem; }
 /* 3.12 UX round: the short result (summary first, explanations folded), the folded consent details */
 .summary { margin: 1.3rem 0 0; text-align: start; }
 .summary h2 { font-size: 1.25rem; margin: 0 0 .6rem; }

@@ -18,6 +18,18 @@ test('the transfer consent wording is exactly the pinned one, and its version la
   assert.equal(referral.CONSENT_VERSION, PINNED.version);
 });
 
+// 1.1 item 16: several services at once. NOT yet approved by the lawyer (the switch public.multi_service_enabled stays off until it is); pinned so that what is approved is what is shown.
+test('the several-services wording is exactly the pinned one, its version is the one recorded, and the lawyer box stays word for word', () => {
+  const x = WORDING.indexOf('/* CONSENT-MULTI-BEGIN'), y = WORDING.indexOf('/* CONSENT-MULTI-END */');
+  assert.ok(x > 0 && y > x, 'the wording block is in wizard.js');
+  const multi = WORDING.slice(x, y + '/* CONSENT-MULTI-END */'.length);
+  assert.equal(crypto.createHash('sha256').update(multi).digest('hex').slice(0, 16), '7f82b908ddcca433', 'the wording changed: new version in referral.js and a new pin here, in the same commit, and the lawyer approves the new wording');
+  assert.equal(referral.MULTI_CONSENT_VERSION, 'multi-2026-12-v1');
+  assert.ok(multi.includes("var SHOWN_MULTI = '" + referral.MULTI_CONSENT_VERSION + "';"), 'the page sends the version the server records');
+  assert.ok(multi.includes('+ consentText() +'), 'the box of the lawyer, as it is');
+  for (const m of ['אני מאשר/ת להעביר את פרטיי אל ', 'לכל נותן שירות יועברו רק: שם, טלפון, דוא״ל, השירות שבחרתם אצלו וכותרות הממצאים מהבדיקה בתחום שלו.']) assert.ok(multi.includes(m), 'the wording contains: ' + m);
+});
+
 test('the one box is the wording of the lawyer with the no-marketing sentence in bold, the line beside the choice names what is passed on, and the message carries only that', () => {
   const must = ['אני מאשר/ת שכספכם או נותן השירות מטעמם הפועל כעצמאי, ייצור איתי קשר בנושאים שהוצגו לי, בהתאם ל', '/kaspchem/privacy', 'מדיניות הפרטיות</a>', '<b class="no-mkt">אנחנו לא שולחים מיילים שיווקיים כלל!</b>',
     'יועברו לנותן השירות: שם, טלפון, דוא״ל, השירות שבחרתם וכותרות הממצאים מהבדיקה.', "var SHOWN_CONSENT = 'single-2026-12-v1';"];

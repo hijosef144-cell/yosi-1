@@ -281,6 +281,15 @@
   }
 
   var moreOpenFor = null;   // "more details" stays open when the same request is drawn again after a save
+  // 1.1 item 16: the other requests of the same family (the same phone number). Each one is followed on its own; this only shows them together.
+  function familyBlock(list) {
+    if (!list || !list.length) return '';
+    return '<div class="panel" id="family"><h3>בקשות נוספות של המשפחה</h3><p class="ia-small">לפי אותו מספר טלפון. כל בקשה מטופלת בנפרד.</p><ul>' + list.map(function (s) {
+      return '<li><button type="button" class="btn mini sec" data-sib="' + esc(s.id) + '">פנייה ' + esc(s.id) + '</button> ' + esc(s.service_name || 'בלי שירות') + (s.provider_name ? ' · ' + esc(s.provider_name) : '') + ' · ' + esc(STATUS[s.status] || s.status) +
+        (s.referral_status ? ' · שליחה: ' + esc(REF_STATUS[s.referral_status] || s.referral_status) : '') + ' · ' + fdate(s.created_at) + '</li>';
+    }).join('') + '</ul></div>';
+  }
+
   function detail(id, done) {
     return Promise.all([api('GET', '/requests/' + id), api('GET', '/services'), api('GET', '/professionals'), orNull(api('GET', '/referrals/request/' + id))]).then(function (a) {
       var d = a[0], r = d.request;
@@ -298,6 +307,7 @@
         (r.contact_warning ? '<p class="warn" id="contactwarn" role="alert">' + esc(r.contact_warning) + ' אל תתקנו את הרשומה לפי הפנייה הזו: התיקון משנה את כל הפניות של מספר הטלפון.</p>' : '') +
         '<p><strong>' + esc(r.name) + '</strong> · <span dir="ltr">' + esc(r.phone) + '</span>' + (r.email ? ' · <span dir="ltr">' + esc(r.email) + '</span>' : '') + '<br>' + esc(topicNames[r.topic] || r.topic) + ' · גרסת שאלון ' + esc(r.questionnaire_ver) + ' · ' + fdate(r.created_at) + '</p>' +
         '<p>' + pill(STATUS[r.status], r.status) + (failedSend ? ' ' + pill(BAD_PILL[flags.bad], 'ref-failed') : '') + '</p>' +
+        familyBlock(r.siblings) +
         '<ol class="tpath">' +
         step(1, 'מה המשפחה ביקשה',
         '<h3>ממצאים והפניה מוצעת</h3>' + (r.findingDetails && r.findingDetails.length ? '<ul>' + r.findingDetails.map(function (d) { return '<li>' + (d.tierLabel ? '<span class="pill">' + esc(d.tierLabel) + '</span> ' : '') + (d.subjectLabel ? '<span class="pill">עבור: ' + esc(d.subjectLabel) + '</span> ' : '') + '<b>' + esc(d.title) + '</b>' + (d.unverified ? ' <span class="pill">כלל לא מאומת</span>' : '') + (d.refer ? '<br><small>הפניה: ' + esc(d.refer) + '</small>' : '') + (d.serviceTag ? ' <span class="pill">' + esc(d.serviceTag) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : (r.findingTitles.length ? '<ul>' + r.findingTitles.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '<p>אין.</p>')) +
@@ -333,6 +343,7 @@
       var close = function () { dr.remove(); if (done) done(); };
       dr.querySelector('#x').focus(); dr.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
       dr.querySelector('#x').onclick = close;
+      Array.prototype.forEach.call(dr.querySelectorAll('[data-sib]'), function (b) { b.onclick = function () { dr.remove(); detail(b.dataset.sib, done); }; });
       var act = function (p) { return p.then(function () { toast('נשמר'); close(); detail(id, done); }).catch(fail); };
       var save = function () {
         var toDone = dr.querySelector('#ds').value === 'done' && r.status !== 'done';
@@ -510,18 +521,20 @@
       if (my !== navSeq) return;
       var r = res[0], ref = res[1];
       var cur = {}; r.settings.forEach(function (s) { cur[s.key] = s.value; });
-      var open = cur['public.legal_approved'] === true, sending = ref ? ref.enabled === true : null;
+      var open = cur['public.legal_approved'] === true, sending = ref ? ref.enabled === true : null, multi = cur['public.multi_service_enabled'] === true;
       var gateText = function (on) { return on ? 'פתוחה' : 'סגורה'; };
       var gatePill = function (on) { var p = document.getElementById('set-gate'); if (p) { p.textContent = gateText(on); p.className = 'pill' + (on ? ' done' : ''); } };
       view.innerHTML = H('הגדרות') +
         '<div class="panel"><h2 class="set-h">קבלת פניות מהציבור <span class="pill' + (open ? ' done' : '') + '" id="set-gate">' + gateText(open) + '</span></h2><p class="warn">כל עוד זה כבוי, האתר מציג שאלונים ותוצאות אך אינו מקבל פניות. הפעילו רק לאחר שעורך דין אישר את מדיניות הפרטיות, תנאי השימוש ונוסח ההסכמות, והחלפתם את הטיוטות בדפים.</p><label style="display:flex;gap:.6rem;font-weight:700"><input type="checkbox" id="la"' + (open ? ' checked' : '') + '> הנוסחים המשפטיים אושרו, אפשר לקבל פניות</label></div>' +
         '<div class="panel" id="set-send"><h2 class="set-h">שליחה אוטומטית לנותני שירות ' + pill(sending === null ? 'לא ידוע' : sending ? 'פעילה' : 'כבויה', sending ? 'done' : '') + '</h2><p>כשהשליחה פעילה, פרטי משפחה שאישרה בטופס נשלחים בדוא״ל לנותן השירות שבחרה, בלי אישור ידני.</p><p>' + (sending ? '<button type="button" class="btn danger" id="s-stop">עצירה מיידית</button> ' : '') + '<button type="button" class="btn sec" data-go="referrals">למסך השליחה</button></p></div>' +
+        '<div class="panel" id="set-multi"><h2 class="set-h">בחירת כמה שירותים יחד ' + pill(multi ? 'פעילה' : 'כבויה', multi ? 'done' : '') + '</h2><p>כשהיא פעילה, משפחה יכולה לסמן כמה שירותים. לכל שירות נפתחת בקשה נפרדת, עם אישור נפרד, והפרטים עוברים רק לנותן השירות שלו.</p><p class="warn">להפעיל רק אחרי אישור משפטי לנוסח ההסכמה לכמה שירותים. היא פועלת רק כשגם קבלת הפניות והשליחה האוטומטית פתוחות.</p><label style="display:flex;gap:.6rem;font-weight:700"><input type="checkbox" id="ms"' + (multi ? ' checked' : '') + '> לאפשר בחירת כמה שירותים</label></div>' +
         '<div class="panel"><h2 style="margin-bottom:.6rem">פרטי הגוף המשפטי (רשות)</h2><p>טקסט חופשי שיוצג בעמוד הציבורי ובתחתיתו, למשל שם הגוף ומספר רישום. מלאו רק לאחר שהמבנה המשפטי אושר. ריק = לא מוצג דבר.</p><div class="row"><div><label for="od">פרטים להצגה</label><textarea id="od" maxlength="300">' + esc(cur['public.org_details'] || '') + '</textarea></div><div><button class="btn" id="ods">שמירה</button></div></div></div>' +
         '<details class="extra"><summary>מיתוג ומבנה</summary><p><strong>כספכם</strong> מוצג לציבור כארגון חסד, בשיתוף <strong>מצפן כלכלי</strong> כגוף המקצועי. הבדיקה הראשונית חינמית, ושירותי המשך עשויים להיות בתשלום לפי מחיר ותנאים שמוצגים מראש. לא נקבע באתר אם כספכם עמותה רשומה ומי הגוף שמקבל את התשלום, ולכן אין לציין זאת עד שיוכרע.</p></details>' +
         '<button type="button" class="tool" data-go="advanced"><strong>כלים מתקדמים</strong><small>שאלונים, בדיקה מעמיקה, יומן שינויים ודברים שמשתמשים בהם לעיתים רחוקות</small></button>';
       wireGo(view);
       document.getElementById('la').onchange = function (e) { if (e.target.checked && !confirm('לאשר שהנוסחים המשפטיים אושרו ולפתוח לקבלת פניות?')) { e.target.checked = false; return; } api('PUT', '/settings', { key: 'public.legal_approved', value: e.target.checked }).then(function () { toast(e.target.checked ? 'האתר מקבל פניות' : 'קבלת פניות כבויה'); gatePill(e.target.checked); }).catch(function (er) { e.target.checked = !e.target.checked; fail(er); }); };
       var stop = document.getElementById('s-stop'); if (stop) stop.onclick = function () { stopSending(stop, settings); };
+      document.getElementById('ms').onchange = function (e) { if (e.target.checked && !confirm('לאשר שנוסח ההסכמה לכמה שירותים אושר משפטית, ולאפשר לבחור כמה שירותים?')) { e.target.checked = false; return; } api('PUT', '/settings', { key: 'public.multi_service_enabled', value: e.target.checked }).then(function () { toast(e.target.checked ? 'אפשר לבחור כמה שירותים' : 'בחירת כמה שירותים כבויה'); settings(); }).catch(function (er) { e.target.checked = !e.target.checked; fail(er); }); };
       document.getElementById('ods').onclick = function () { api('PUT', '/settings', { key: 'public.org_details', value: od.value.trim() }).then(function () { toast('נשמר'); }).catch(fail); };
     }).catch(fail);
   }

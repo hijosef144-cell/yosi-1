@@ -308,6 +308,8 @@
     if (n) box.classList.add('found');
     var rt = document.getElementById('rt'); rt.setAttribute('tabindex', '-1'); rt.focus({ preventScroll: true });
     C.wireFix(function () { C.fixLast(); });
+    // 1.1 item 16: several services together, the fields that came up as likely first (nothing happens while the switch is off)
+    if (n && C.offerServices) C.offerServices(box, box.querySelector('.dp-cta'), hi.map(function (c) { return c.topicId; }), { title: 'בתחומים שעלו בבדיקה' });
     [].forEach.call(box.querySelectorAll('.dp-tog'), function (tog) {
       tog.addEventListener('click', function () {
         var more = document.getElementById(tog.getAttribute('aria-controls')), open = tog.getAttribute('aria-expanded') === 'true';

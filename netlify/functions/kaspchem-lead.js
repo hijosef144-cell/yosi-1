@@ -6,6 +6,7 @@ const content = require('./_kaspchem/content');
 const db = require('./_kaspchem/db');
 const { opsAlert } = require('./_kaspchem/ops-alert');
 const referral = require('./_kaspchem/referral');   // 3.12: the automatic referral of the request to the provider of the chosen service (see referral.js)
+const multiService = require('./_kaspchem/multi-service');   // 1.1 item 16: several services at once, one request and one referral each (closed unless public.multi_service_enabled)
 const referralGuard = require('./_kaspchem/referral-guard');   // 3.12 hardening (audit F2): the same person asking for the same service again within 24 hours creates no second request or message
 const contactNote = require('./_kaspchem/contact-note');   // a shared phone: the details this requester confirmed are kept on the request when the applicant record holds others
 const emailCheck = require('./_kaspchem/email-check');   // 4.12 (the lawyer, question 17): the address is verified behind the scenes before anything is stored or sent
@@ -51,8 +52,9 @@ exports.handler = async (event) => {
     // 3.12: the family chose one service (pricingId) and confirmed that its details go to THAT provider. Since the lawyer's answers of 04.12.2026 the page shows ONE box for both; it also says which wording
     // it showed, and a request made under another wording (a page left open across an update) is refused, so the recorded consent is always the text the family saw. Everything is checked before anything
     // is stored: an offer that is gone (the stop switch, a paused provider, a price that changed) is refused with nothing saved, so a consent is never recorded for a transfer that cannot happen.
-    let offer = null, rctx = null;
-    if (b.pricingId !== undefined && b.pricingId !== null) {
+    let offer = null, rctx = null, several = null;
+    if (b.items !== undefined) several = await multiService.precheck(event, b);   // several services: the same checks for each one, before anything is stored
+    else if (b.pricingId !== undefined && b.pricingId !== null) {
       if (b.consentTransfer !== true) throw new HttpError(400, 'transfer_consent_required', 'כדי להעביר את הפנייה לנותן השירות יש לאשר את תיבת ההסכמה להעברה');
       if (b.consentVersion !== referral.CONSENT_VERSION) throw new HttpError(409, 'consent_outdated', 'נוסח ההסכמה באתר התעדכן. רעננו את הדף ושלחו שוב.');
       if (topic.kind === 'deep' || topic.kind === 'router') throw new HttpError(400, 'bad_topic');
@@ -93,6 +95,7 @@ exports.handler = async (event) => {
     if (!mailbox.ok) throw new HttpError(400, mailbox.reason === 'unverified' ? 'email_unverified' : 'bad_email', mailbox.message);
 
     const typed = { name, phone, email };
+    if (several) return json(200, await multiService.submit({ chosen: several, typed, topic, versionLabel: deep ? deep.versionLabel : topic.versionLabel, answers, outcome, findingIds, ipHash: hash }));
     const fingerprint = offer ? referral.contactHash(typed) : null;   // who is asking: the typed details, never the phone number alone
     const base = [name, phone, email, topic.id, topic.questionnaireId, deep ? deep.versionLabel : topic.versionLabel, JSON.stringify(answers), outcome,
       JSON.stringify(findingIds), false, offer ? referral.CONSENT_VERSION : CONSENT_VERSION, hash, offer ? offer.service_id : null, offer ? offer.professional_id : null]; // no marketing consent is asked or recorded (decision 2); the column stays false

@@ -88,9 +88,12 @@ function withoutGatedReferral(src) {
 test('the professional option and the form exist only behind the lead gate AND an approved public price for the topic', () => {
   const wiz = read('kaspchem/assets/wizard.js');
   assert.ok(wiz.includes('function leadOpen() { return settings.legal_approved === true; }'));
-  assert.ok(wiz.includes('function referralReady() { return leadOpen() && topicPrices().length > 0; }'));
+  assert.ok(wiz.includes('function referralReady() { return !multiOn() && leadOpen() && topicPrices().length > 0; }'));
+  // 1.1 item 16: the list of several services is behind the same gate, and behind its own switch (the boolean true only), with offers from the approved and public rows
+  assert.ok(wiz.includes('function multiOn() { return leadOpen() && settings.multi_service_enabled === true && !STATION && offered().length > 1 && topicPrices().every(referable); }'));
+  assert.ok(wiz.includes('function offered() { return prices.filter(function (p) { return referable(p) && p.topic; }); }'));
   assert.ok(wiz.includes("return prices.filter(function (p) { return p && p.topic === topic.id; });"), "only prices of this topic (the config returns approved AND public rows only)");
-  assert.equal(wiz.split('leadOpen()').length - 1, 2, 'the gate is tested in one place (referralReady), besides its definition');
+  assert.equal(wiz.split('leadOpen()').length - 1, 3, 'the gate is tested in two places (referralReady and multiOn), besides its definition');
   assert.equal(wiz.split('pathsHtml()').length - 1, 2, 'the block is rendered in one place only, besides its definition');
   assert.ok(!wiz.includes('c-mkt') && !/consentMarketing/.test(wiz), 'no marketing consent box and nothing sent for marketing');
 });

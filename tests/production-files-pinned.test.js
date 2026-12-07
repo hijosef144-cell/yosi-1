@@ -29,11 +29,12 @@ const read = (f) => norm(fs.readFileSync(path.join(ROOT, f)));
 // 6.12 (owner, basic SEO, branch seo-basics): netlify.toml gains only additions: eight rules that match only the kaspchem.com host (privacy, terms, accessibility, the internal instruction file, favicon.ico) and a noindex header for /admin/*. No existing rule, header, gate, API or admin path changed. Pin updated in the same commit; tests/seo-basics.test.js proves it.
 // 4.12 (owner, issue 22, alternative A, isolated branch): admin-entry.js also accepts our own Google session (google-auth.js, a signed cookie) before asking Netlify Identity, and does not ask Identity at all once KASPCHEM_ADMIN_AUTH=google is set. authorizeAdmin and the allow-list (auth.js) are unchanged and decide for both doors. Pin updated in the same commit; tests/admin-google-signin.test.js proves the behaviour.
 // 7.12 (owner, 1.1 item 15): Google is the only way into the administration. kaspchem-admin.mjs passes no other identity to admin-entry.js, which reads only our signed session; auth.js and its allow-list are unchanged.
+// 7.12 (owner, 1.1 item 16): kaspchem-lead.js accepts a list of chosen services (items) and hands them to multi-service.js, which is closed unless public.multi_service_enabled; a request with one service or none runs as before. tests/multi-service.test.js proves it.
 const IDENTICAL = {
   'kaspchem/assets/engine.js': '9b5f172b8c945717', 'netlify.toml': '8558d9a4c60aa974',
   'netlify/functions/_kaspchem/admin-entry.js': '87ce56ef4c139a49', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '9ee1ef3b28cdc040',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
   'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': 'd5784b3bb3596db4', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
-  'netlify/functions/kaspchem-admin.mjs': 'b24dfa402760754a', 'netlify/functions/kaspchem-config.js': 'b6f49e1b234aa5f1', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': '7799e0260a27b35c', 'netlify/functions/send-results.js': 'a28bff58bfae355a',
+  'netlify/functions/kaspchem-admin.mjs': 'b24dfa402760754a', 'netlify/functions/kaspchem-config.js': 'b6f49e1b234aa5f1', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'b7ea9e316560597f', 'netlify/functions/send-results.js': 'a28bff58bfae355a',
 };
 
 test('authentication, the allow-list, the public configuration, the lead and impact functions, the questionnaires, the alerts and the Netlify settings are exactly as they went live', () => {
@@ -68,6 +69,14 @@ test('admin-router.js differs from the live version in exactly these places: the
   assert.equal(sha(zero), '7675be7cf8bfaf38', 'the version-0 block is pinned');
   assert.equal(src.split('await content.contentErrors(topic, ').length - 1, 2);
   src = src.replace('const errors = await content.contentErrors(topic, cfg);', 'const errors = engine.lint(cfg);').replace('const errors = await content.contentErrors(topic, d.content);', 'const errors = engine.lint(d.content);');
+  // 1.1 item 16 (owner, 7.12): the request view also lists the family's other requests, and the switch for choosing several services is a boolean whose change is announced. Taken out and pinned here;
+  // tests/multi-service.test.js proves the behavior.
+  const fs0 = src.indexOf('  // >>> 1.1 item 16\n'), fe = src.indexOf('  // <<< 1.1 item 16\n', fs0) + '  // <<< 1.1 item 16\n'.length;
+  assert.ok(fs0 > 0 && fe > fs0, 'the family block is there');
+  const family = src.slice(fs0, fe); src = src.slice(0, fs0) + src.slice(fe);
+  const own = src.split('\n').filter((l) => l.endsWith('// 1.1 item 16'));
+  src = src.split('\n').filter((l) => !l.endsWith('// 1.1 item 16')).join('\n');
+  assert.equal(own.length, 2); assert.equal(sha(family + own.join('\n')), '7717be0439bac3e2');
   let lines = src.split('\n');
   // the four older write handlers are taken out FIRST and pinned one by one (below); everything else must be as it went live
   const take = (start) => { const a = lines.findIndex((l) => l.startsWith(start)); assert.ok(a > 0, start); let b = a; while (lines[b] !== '});') b++; return lines.splice(a, b - a + 1).join('\n'); };

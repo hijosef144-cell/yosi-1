@@ -10,7 +10,8 @@ const M = require('../scripts/kaspchem-migrate.js');
 const ROOT = path.join(__dirname, '..');
 const M002 = fs.readFileSync(path.join(ROOT, 'db', 'migrations', '002-provider-catalog.sql'), 'utf8'), M003 = fs.readFileSync(path.join(ROOT, 'db', 'migrations', '003-price-race-guard.sql'), 'utf8');
 
-async function startReferralDemo(port) {
+// opts.multi (1.1 item 16): a second invented provider with one service of another topic, and the switch for choosing several services. /__demo/multi?on=0|1 turns that switch.
+async function startReferralDemo(port, opts) {
   mailer.setSink({});
   const { server, pg } = await start(port);
   await pg.exec(M002); for (const stmt of M.splitDdl(M003)) await pg.exec(stmt);
@@ -27,11 +28,21 @@ async function startReferralDemo(port) {
     UPDATE provider_services SET activation = 'active' WHERE professional_id = 701;
     INSERT INTO settings (key, value, updated_by) VALUES ('private.catalog_activation_enabled', 'true', 'demo'), ('private.referral_email_enabled', 'true', 'demo'), ('meta.environment', '"simulation"', 'demo') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
     UPDATE settings SET value = 'true' WHERE key = 'public.legal_approved';`);
+  if (opts && opts.multi) await pg.exec(`
+    INSERT INTO services (id, name, topic, description, active) VALUES (503, '[דמו] בדיקת תנאי המשכנתה', 'mortgage', 'נתוני דמה', true);
+    INSERT INTO service_settings (service_id, code, finding_tags, topics, legal_cleared, legal_cleared_by, legal_cleared_at, legal_note, offered) VALUES (503, 'demo-mortgage', '{}', '{mortgage}', true, 'demo@example.test', now(), 'דמו', true);
+    INSERT INTO professionals (id, name, topics) VALUES (702, '[דמו] יועץ משכנתאות לדוגמה', '{}');
+    INSERT INTO provider_profiles (professional_id, business_name, contact_email) VALUES (702, '[דמו] משרד משכנתאות לדוגמה', 'demo-mortgage@example.test');
+    INSERT INTO pricing (id, service_id, professional_id, label, price, approved, approved_by, approved_at, public) VALUES (603, 503, 702, '[דמו] בדיקת תנאי המשכנתה', 350, true, 'demo@example.test', now(), true);
+    INSERT INTO provider_services (professional_id, service_id, activation, contact_state, agreement_state, pricing_model, pricing_id, external_ref, updated_by) VALUES (702, 503, 'pending', 'active', 'signed', 'fixed', 603, 'DEMO-3', 'demo');
+    UPDATE provider_services SET activation = 'active' WHERE professional_id = 702;
+    INSERT INTO settings (key, value, updated_by) VALUES ('public.multi_service_enabled', 'true', 'demo') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;`);
   const original = server.listeners('request').slice(); server.removeAllListeners('request');
   server.on('request', async (req, res) => {
     const url = new URL(req.url, 'http://localhost'), send = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
     if (url.pathname === '/__demo/sink.json') return send(mailer.sinkMessages().map((m) => ({ id: m.id, to: m.intended_to, replyTo: m.replyTo, subject: m.subject, text: m.text })));
     if (url.pathname === '/__demo/switch') { const open = url.searchParams.get('open') === '1'; await pg.query("INSERT INTO settings (key, value, updated_by) VALUES ('private.referral_email_enabled', $1::jsonb, 'demo') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(open)]); return send({ ok: true, open }); }
+    if (url.pathname === '/__demo/multi') { const on = url.searchParams.get('on') === '1'; await pg.query("INSERT INTO settings (key, value, updated_by) VALUES ('public.multi_service_enabled', $1::jsonb, 'demo') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(on)]); return send({ ok: true, on }); }
     original.forEach((l) => l.call(server, req, res));
   });
   return { server, pg, close: () => new Promise((r) => { server.close(() => r()); pg.close().catch(() => {}); mailer.setSink(null); }) };
