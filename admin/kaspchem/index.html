@@ -20,18 +20,18 @@
     <span id="who" class="who"></span>
   </div>
 </header>
+<nav id="subnav" class="wrap subnav" aria-label="ניווט משני" hidden></nav>
 <main id="view" class="wrap" tabindex="-1">
   <section id="gate" class="gate">
     <h1>ניהול כספכם</h1>
-    <p>הכניסה למנהלים מוזמנים בלבד.</p>
-    <button class="btn" id="login">כניסה</button>
+    <p>הכניסה למנהלי כספכם בלבד.</p>
+    <p><a class="glogin" id="glogin" href="/api/kaspchem/auth/google/start"><b aria-hidden="true">G</b> כניסה באמצעות Google</a></p>
     <p id="gate-msg" class="err" role="alert"></p>
   </section>
 </main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="/kaspchem/assets/engine.js"></script>
 <script src="/kaspchem/assets/icons.js"></script>
-<script src="/admin/kaspchem/identity.bundle.js"></script>
 <script src="/admin/kaspchem/catalog.js"></script>
 <script src="/admin/kaspchem/catalog-edit.js"></script>
 <script src="/admin/kaspchem/catalog-prices.js"></script>

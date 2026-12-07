@@ -1,11 +1,11 @@
 'use strict';
-// Shared by the Netlify v2 function (real Identity getUser) and the local test server (fake getUser).
+// Shared by the Netlify v2 function and the local test server. In production the ONLY way in is our own Google session (google-auth.js); the local test server passes `testUser` to stand in for it.
 const { authorizeAdmin } = require('./auth');
 const { handle } = require('./admin-router');
 const { HttpError, fail, sameOrigin } = require('./http');
-const { opsAlert } = require('./ops-alert');
+const { readSession } = require('./google-auth');
 
-async function run(req, getUser) {
+async function run(req, testUser) {
   try {
     const url = new URL(req.url);
     const headers = Object.fromEntries(req.headers);
@@ -16,10 +16,10 @@ async function run(req, getUser) {
       if (!sameOrigin({ headers }) || headers['x-kaspchem'] !== '1') throw new HttpError(403, 'csrf');
     }
 
-    const user = await getUser();
-    let me;
-    try { me = authorizeAdmin(user && { email: user.email, roles: user.roles || [] }); }
-    catch (e) { if (user && e instanceof HttpError && e.status === 403) await opsAlert('ניסיון כניסה של משתמש לא מורשה', 'משתמש מחובר ל־Identity שאינו ברשימת המנהלים ניסה לפתוח את הדשבורד. אם זה לא צפוי, בדקו את רשימת המשתמשים ב־Netlify Identity.'); throw e; }
+    // 1.1 (owner, 7.12): Google only, no password at all. The signed session cookie is the one credential the deployed function reads; kaspchem-admin.mjs passes no `testUser`.
+    // Who may enter is still decided by authorizeAdmin against the same allow-list, on every request.
+    const user = readSession(headers.cookie) || (testUser ? await testUser() : null);
+    const me = authorizeAdmin(user && { email: user.email, roles: user.roles || [] });
 
     const event = {
       httpMethod: req.method, path: url.pathname, headers,

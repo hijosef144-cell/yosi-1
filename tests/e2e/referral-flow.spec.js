@@ -1,6 +1,7 @@
 // The family path of the automatic referral (3.12), in a real browser, on the local referral demo (tests/referral-demo-server.js): invented data, a mail SINK as the only mailbox, nothing leaves the machine.
 // First question to the "e-mail" the provider would get: result, the service chooser, the form with its one consent box (the lawyer, 4.12), the success message with the request number, and what the administration shows.
 const { test, expect } = require('@playwright/test');
+const { openScreen } = require('./admin-nav');
 const { startReferralDemo } = require('../referral-demo-server');
 
 const PORT = 4362, BASE = 'http://localhost:' + PORT;
@@ -63,7 +64,7 @@ test('the stop: with the switch closed the family is not offered a choice (the e
 test('the administration shows the referral: state, attempts, the stop switch with its confirmation, and the request page', async ({ page, request }) => {
   await toResult(page, TAX); await page.locator('label.svc', { hasText: 'תיאום מס' }).click(); await page.locator('#cta').click(); await page.waitForSelector('#lead');
   await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', '0509876543'); await page.fill('#f-email', FAMILY.email); await page.check('#c-consent'); await page.click('#send'); await page.waitForSelector('#done');
-  await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await page.getByRole('button', { name: 'הפניות לספקים', exact: true }).click(); await page.waitForSelector('#refstate');
+  await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await openScreen(page, 'referrals'); await page.waitForSelector('#refstate');
   await expect(page.locator('#refstate')).toContainText('פתוחה'); await expect(page.locator('#refstate')).toContainText('תיבת בדיקות בלבד');
   await expect(page.locator('#reftbl tbody tr').first()).toContainText('נשמרה בתיבת בדיקות'); await expect(page.locator('#reftbl tbody tr').first()).toContainText('1 מתוך 3');
   // the intended recipient is shown to the administrators; date and time on two lines, left to right
@@ -230,7 +231,7 @@ test('the administration explains a referral held for different contact details 
   const row = (rid, why) => JSON.stringify({ v: 1, request_id: rid, applicant_id: 1, service_id: 502, service_name: '[דמו] תיאום מס', pricing_id: 602, price: 80, professional_id: 701, provider_name: '[דמו] נותן שירות לדוגמה', recipient: 'demo-provider@example.test', consent_version: 'x', consent_at: new Date().toISOString(), fields_sent: [], status: 'held', attempts: 0, last_error: why, created_at: new Date().toISOString() });
   for (const [rid, why] of [[9001, 'contact_changed'], [9002, 'contact_unverified'], [9003, 'mail_blocked:stop_switch_closed']]) await demo.pg.query("INSERT INTO settings (key, value, updated_by) VALUES ($1, $2::jsonb, 'test')", ['private.referral.' + rid + '.502', row(rid, why)]);
   try {
-    await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await page.getByRole('button', { name: 'הפניות לספקים', exact: true }).click(); await page.waitForSelector('#reftbl');
+    await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await openScreen(page, 'referrals'); await page.waitForSelector('#reftbl');
     const tr = (rid) => page.locator('#reftbl tbody tr', { has: page.locator('button[data-open="' + rid + '"]') });
     await expect(tr(9001)).toContainText('לא נשלחה: פרטי הפונה ברשומה (שם או דוא״ל) שונים מהפרטים שהפונה אישר'); await expect(tr(9001).locator('button[data-retry]')).toHaveCount(0);
     await expect(tr(9002)).toContainText('לא נשלחה: אי אפשר לאמת שפרטי הפונה ברשומה הם אלה שאושרו'); await expect(tr(9002).locator('button[data-retry]')).toHaveCount(0);

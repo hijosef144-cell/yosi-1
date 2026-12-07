@@ -156,10 +156,12 @@ test('what the screens are given by the real API contains no secret, and what th
 });
 
 test('the admin page is wired with a small focused change: one more tab, one more dispatch entry, one hand-over function; the existing tabs, the login and the api helper are unchanged', () => {
-  assert.match(ADMIN, /\['pros', 'בעלי מקצוע'\], \['catalog', 'קטלוג ספקים'\], \['settings', 'הגדרות'\]/);
+  assert.match(ADMIN, /\['providers', 'נותני שירות ושירותים'\]/);
   const tabs = /var TABS = (\[\[.*?\]\]);/.exec(ADMIN)[1];
-  assert.deepEqual([...tabs.matchAll(/\['([a-z]+)'/g)].map((m) => m[1]), ['dash', 'requests', 'referrals', 'impact', 'forms', 'services', 'pricing', 'pros', 'catalog', 'settings', 'audit']);   // 3.12: the 'referrals' tab (automatic referral to providers: follow-up, stop, retry)
-  assert.match(ADMIN, /pros: pros, catalog: catalog, settings: settings, audit: audit \}\)\[t\]\(\);/);
+  assert.deepEqual([...tabs.matchAll(/\['([a-z]+)'/g)].map((m) => m[1]), ['dash', 'requests', 'providers', 'results', 'settings']);   // 4.12 (issue 23): five areas; the catalog is the first screen of 'providers', and every older screen is still dispatched below
+  const screens = /\(\{ (dash: dash[^}]*)\}\)\[t\]\(\);/.exec(ADMIN)[1].split(',').map((p) => p.split(':')[0].trim());
+  assert.deepEqual(screens, ['dash', 'requests', 'referrals', 'catalog', 'pricing', 'impact', 'money', 'activity', 'settings', 'advanced', 'forms', 'deep', 'services', 'pros', 'mailtest', 'audit']);
+  assert.match(ADMIN, /var FIRST = \{ providers: 'catalog', results: 'impact' \};/);
   const handOver = /function catalog\(\) \{[\s\S]*?\n  \}\n/.exec(ADMIN)[0];
   assert.match(handOver, /window\.KaspchemCatalog\.open\(\{ api: api, view: view, fail: fail,/); assert.doesNotMatch(handOver, /api\('(POST|PUT|PATCH|DELETE)'/);
   // the login, the CSRF header for writes and the error handling of the existing tabs are exactly what they were

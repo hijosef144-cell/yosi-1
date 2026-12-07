@@ -85,6 +85,7 @@
   .tbl.req td:nth-child(3) { grid-column: 1; grid-row: 2; text-align: right; color: #4a6a6e; }
   .tbl.req td:nth-child(4) { grid-column: 1; grid-row: 3; color: #4a6a6e; }
   .tbl.req td:nth-child(8) { grid-column: 2; grid-row: 2 / span 2; align-self: end; justify-self: end; color: #4a6a6e; font-size: .85rem; text-align: end; }
+  .tbl.req td:nth-child(10) { grid-column: 1 / -1; grid-row: 4; font-weight: 700; white-space: normal; }
 }
 
 /* ---- stage 3: impact tab and outcome dialog (classes start with ia-) ---- */
@@ -136,3 +137,35 @@
   .adm #view:has(> #ia-form) > #ia-form + div { grid-column: 1; grid-row: 3; }          /* the on/off switch */
   .adm #view:has(> #ia-form) > #ia-form + div + div { grid-column: 2; grid-row: 2 / span 2; }   /* "this is how it looks on the site" */
 }
+/* ---- issue 23: five areas. The second-level menu, the overview, quick filters, the five steps of a request, settings and tools ---- */
+.subnav { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1rem; }
+.subnav[hidden] { display: none; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .8rem; }
+.adm .subnav button, .adm .chips button { font: inherit; font-size: .95rem; border: 1.5px solid #9db9b6; background: #fff; border-radius: 999px; padding: .35rem .9rem; min-height: 2.5rem; cursor: pointer; color: var(--ink); }
+.adm .subnav button[aria-current="page"], .adm .chips button[aria-pressed="true"] { background: var(--deep); border-color: var(--deep); color: #fff; font-weight: 700; }
+.safety { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); margin-bottom: 1rem; }
+.safety > div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: .7rem .9rem; display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.sec-h { font-size: 1.35rem; margin: 1.4rem 0 .6rem; }
+.set-h { font-size: 1.2rem; margin-bottom: .6rem; }
+.todo { list-style: none; padding: 0; margin: 0 0 .8rem; display: grid; gap: .6rem; }
+.todo li { display: flex; gap: .8rem; justify-content: space-between; align-items: center; flex-wrap: wrap; background: #fff; border: 1px solid var(--line); border-inline-start: 6px solid var(--gold); border-radius: 12px; padding: .7rem .9rem; }
+.todo li.bad { border-inline-start-color: var(--coral); }
+.adm button.stat { font: inherit; color: var(--ink); text-align: start; cursor: pointer; width: 100%; }
+.tpath { list-style: none; margin: 0; padding: 0; }
+.tpath > li { border: 1px solid var(--line); border-radius: 14px; padding: .9rem; margin-bottom: .7rem; }
+.tpath > li.now { border: 2.5px solid var(--gold); }
+.tpath > li.problem { border: 2.5px solid var(--coral); }
+.adm .step-h { font-family: var(--font-body); font-size: 1.1rem; display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin: 0 0 .6rem; }
+.stepn { display: inline-flex; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: #e1eeec; align-items: center; justify-content: center; font-weight: 800; flex: none; }
+.tpath li.isdone .stepn { background: #d6efdc; }
+.adm .tpath h3, .adm details.extra h3 { font-family: var(--font-body); font-size: 1rem; margin: .8rem 0 .4rem; }
+details.extra, details.answers { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: .4rem .8rem; margin-bottom: .7rem; }
+details.extra > summary, details.answers > summary { cursor: pointer; font-weight: 700; min-height: 2.4rem; line-height: 2.4rem; }
+.tool { display: block; width: 100%; text-align: start; font: inherit; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem; margin-bottom: .6rem; cursor: pointer; color: var(--ink); }
+.tool small { display: block; color: #4a6a6e; }
+.tool:hover, .adm button.stat:hover { background: #f1f8f7; }
+.adm .glogin { display: inline-flex; align-items: center; gap: .6rem; min-height: 3.25rem; padding: .5rem 1.5rem; border-radius: 999px; border: 1.5px solid #747775; background: #fff; color: #1f1f1f; font-weight: 700; text-decoration: none; }
+.glogin b { font-size: 1.25rem; color: #1a73e8; }
+.tbl td.next { font-weight: 700; }
+/* phones: with five areas the whole menu is shown, wrapped, instead of a strip that has to be scrolled to find "settings" */
+@media (max-width: 700px) { .adm #tabs { flex-wrap: wrap; overflow-x: visible; padding-inline-end: 0; -webkit-mask-image: none; mask-image: none; } .adm #tabs button { padding: .35rem .65rem; } }

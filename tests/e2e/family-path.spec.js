@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openScreen } = require('./admin-nav');
 // ONE FAMILY, END TO END (owner's brief of 1.12: "a family enters, checks, gets a useful explanation, chooses an action and asks for a professional; we receive the
 // request, pass it to a provider and follow it"). Local test server only (in-memory database, invented data); the lead gate is open there as in a pilot.
 //   setup (as an administrator, through the admin API): a service in "מסים והחזרים", one approved public price with a number and one approved "after assessment"
@@ -67,7 +68,7 @@ test('one family: check -> findings -> professional option with approved prices 
 
   // the administrators
   await page.goto(AS_ADMIN);
-  await page.getByRole('button', { name: 'בקשות טיפול' }).click();
+  await openScreen(page, 'requests');
   await page.locator('tr.click', { hasText: family }).first().click();
   const drawer = page.locator('.drawer');
   await expect(drawer).toContainText(family);

@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openScreen } = require('./admin-nav');
 const path = require('path');
 const fs = require('fs');
 
@@ -731,7 +732,7 @@ test.describe('dashboard readiness gate', () => {
   test.afterAll(stop);
   test.beforeEach(() => { test.skip(!HAS_V6, 'V6 draft not available in this checkout (the private research folder is not linked)'); });
   const AS_ADMIN = () => base + '/admin/kaspchem/?test=' + encodeURIComponent('yosi@example.test|admin');
-  const openSettings = async (page) => { await page.goto(AS_ADMIN()); await page.locator('#tabs button[data-t="settings"]').click(); await page.locator('#dp-panel').waitFor(); };
+  const openSettings = async (page) => { await page.goto(AS_ADMIN()); await openScreen(page, 'deep'); await page.locator('#dp-panel').waitFor(); };
 
   test('not ready (the real route: 14 unverified rules, wording not approved): a checklist, the switch is disabled with the explanation, the server refuses with the unmet reasons and writes nothing; nothing leaks to visitors', async ({ page }) => {
     setReady(false);
