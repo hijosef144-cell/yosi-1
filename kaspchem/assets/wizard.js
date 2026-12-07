@@ -3,12 +3,13 @@
   var E = window.KaspchemEngine;
   var app = document.getElementById('app');
   var main = document.getElementById('main');
-  var topicId = (location.pathname.match(/\/kaspchem\/check\/([a-z-]+)/) || [])[1];
+  var PREVIEW = window.KASPCHEM_PREVIEW_TOPIC || '';   // set only by the administrators' preview page (admin/kaspchem/preview.js)
+  var topicId = PREVIEW || (location.pathname.match(/\/kaspchem\/check\/([a-z-]+)/) || [])[1];
   var claims = []; // the ids of findings that are filed as a claim (from the config)
   var settings = {}, prices = [], busy = false, topics = [], topic = null, answers = {}, order = [], enc = '', goingBack = false, selected = null, several = [];
   var dcfg = null, D = null; // the deep check (kind "deep") only: its composed config, and its screens (assets/deep.js, loaded on demand). Both stay null for every other check.
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var STORE = 'kaspchem:' + topicId;
+  var STORE = (PREVIEW ? 'kaspchem-preview:' : 'kaspchem:') + topicId;
   var GENERIC_ENC = ['מצוין, ממשיכים.', 'עוד קצת ואנחנו שם.', 'כמעט סיימנו.'];
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
