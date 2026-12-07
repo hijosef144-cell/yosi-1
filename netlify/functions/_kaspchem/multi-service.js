@@ -21,8 +21,8 @@ async function enabled() {
 async function precheck(event, b) {
   if (!(await enabled())) throw new HttpError(409, 'offer_unavailable', 'בחירת כמה שירותים אינה זמינה כרגע. רעננו את הדף ונסו שוב.');
   const items = b.items;
-  if ((b.pricingId !== undefined && b.pricingId !== null) || !Array.isArray(items) || !items.length || items.length > MAX_SERVICES) throw new HttpError(400, 'bad_service', 'אפשר לבחור בין שירות אחד ל־' + MAX_SERVICES + ' שירותים.');
-  if (b.consentTransfer !== true || items.some((i) => !i || i.consent !== true)) throw new HttpError(400, 'transfer_consent_required', 'כדי להעביר את הפנייה יש לאשר את ההעברה לכל נותן שירות שבחרתם.');
+  if ((b.pricingId !== undefined && b.pricingId !== null) || !Array.isArray(items) || !items.length || items.length > MAX_SERVICES || items.some((i) => !i)) throw new HttpError(400, 'bad_service', 'אפשר לבחור בין שירות אחד ל־' + MAX_SERVICES + ' שירותים.');
+  if (b.consentTransfer !== true) throw new HttpError(400, 'transfer_consent_required', 'כדי להעביר את הפניות יש לאשר את תיבת הסימון.');   // one box for all that was chosen (owner, 7.12)
   if (b.consentVersion !== referral.MULTI_CONSENT_VERSION) throw new HttpError(409, 'consent_outdated', 'נוסח ההסכמה באתר התעדכן. רעננו את הדף ושלחו שוב.');
   const offers = []; let ctx = null;
   for (const item of items) {
@@ -56,7 +56,7 @@ async function submit(p) {
   if (failed.length === results.length) throw new Error('multi_nothing_stored');
   if (failed.length) await opsAlert('חלק מהבקשות של משפחה לא נקלטו', 'בשליחה אחת של ' + results.length + ' שירותים, ' + failed.length + ' לא נקלטו (המשפחה קיבלה על כך הודעה). הפניות שנקלטו: ' + (stored.map((x) => x.rid).join(', ') || 'אין') + '.');
   if (stored.length > 1) {
-    const together = 'המשפחה שלחה כמה בקשות יחד (מספרים ' + stored.map((x) => x.rid).join(', ') + '). לכל שירות בקשה נפרדת, הסכמה נפרדת והעברה נפרדת.';
+    const together = 'המשפחה שלחה כמה בקשות יחד (מספרים ' + stored.map((x) => x.rid).join(', ') + '). לכל שירות בקשה נפרדת והעברה נפרדת; אישור אחד של המשפחה חל על כולן.';
     for (const x of stored) {
       try { await db.query("INSERT INTO request_notes (request_id, author, body) VALUES ($1, 'system:referral', $2)", [x.rid, together]); } catch (e) { logError('lead-multi-note', e); }
     }

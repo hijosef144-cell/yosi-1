@@ -322,18 +322,18 @@
     document.head.appendChild(sc);
   }
   /* CONSENT-MULTI-BEGIN (the wording is pinned by tests/referral-consent-pin.test.js: a change here needs a new version in referral.js and the lawyer's approval) */
-  // Several services: one box for each provider, and under them the lawyer's own box of 04.12.2026, word for word. NOT yet approved by the lawyer: the switch stays off until it is.
-  var SHOWN_MULTI = 'multi-2026-12-v1';
-  function providerConsent(p) { return 'אני מאשר/ת להעביר את פרטיי אל <b>' + esc(p.provider) + '</b> לצורך <b>' + esc(p.label) + '</b>.'; }
+  // Several services: ONE box, the lawyer's own of 04.12.2026, word for word, and it covers every service and provider the family chose (owner, 7.12: no box per provider; the wording is legally approved).
+  // Above it, information and not a further approval: who gives each chosen service, its price, and what is passed on.
+  var SHOWN_MULTI = 'multi-2026-12-v2';
   var MULTI_SENT_LINE = 'לכל נותן שירות יועברו רק: שם, טלפון, דוא״ל, השירות שבחרתם אצלו וכותרות הממצאים מהבדיקה בתחום שלו.';
   function multiConsentHtml() {
-    return '<fieldset class="multi-consent"><legend>אישור נפרד לכל העברה</legend>' + several.map(function (p) {
-      return '<label class="check"><input type="checkbox" class="c-prov" value="' + esc(p.id) + '"><span>' + providerConsent(p) + (p.price != null ? ' <small class="nowrap">(' + esc(shekel(p.price)) + ', מחיר מוסכם)</small>' : '') + '</span></label>';
-    }).join('') + '<p class="sent-line">' + MULTI_SENT_LINE + '</p></fieldset>' +
+    return '<div class="sel-sum multi-sum"><b>השירותים שבחרתם:</b><ul>' + several.map(function (p) {
+      return '<li><b>' + esc(p.label) + '</b><br><span>' + (p.price != null ? '<span class="nowrap">' + esc(shekel(p.price)) + ' (מחיר מוסכם)</span> · ' : '') + 'נותן השירות: ' + esc(p.provider) + '</span></li>';
+    }).join('') + '</ul><small class="sent-line">' + MULTI_SENT_LINE + '</small></div>' +
       '<label class="check consent-one"><input type="checkbox" id="c-consent" aria-describedby="e-consent"><span id="consent-text">' + consentText() + '</span></label>';
   }
   /* CONSENT-MULTI-END */
-  function renderMultiConsent() {   // a changed choice: every box is given again
+  function renderMultiConsent() {   // a changed choice: the list is redrawn and the box is given again
     var el = document.getElementById('multi-consent'); if (el) { el.innerHTML = multiConsentHtml(); setErr('e-consent', '', null); }
   }
   function pathsChooseHtml() {   // the content of the second way (a professional): the services of the topic, the price statement, the next step
@@ -525,16 +525,14 @@
     bad('e-phone', !/^(\+?972|0)[\s-]?[2-9][\d\s-]{6,10}$/.test(phone) ? 'נא להזין מספר טלפון תקין, למשל \u2066050\u20111234567\u2069' : '', f.phone);   // the example is an isolated left-to-right run with a non-breaking hyphen: in right-to-left text a hyphen that wraps to the next line jumps to the edge
     bad('e-email', !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'נא להזין כתובת דוא״ל תקינה' : '', f.email);
     var multi = multiOn(), auto = referralMode(), cc = document.getElementById(auto || multi ? 'c-consent' : 'c-contact');
-    var open = multi ? f.querySelector('.c-prov:not(:checked)') : null;   // several services: every provider's own box
-    if (multi) bad('e-consent', !several.length ? 'יש לבחור שירות' : (open || !cc.checked ? 'כדי להעביר את הפניות יש לסמן את כל תיבות האישור' : ''), open || cc);
-    else bad('e-consent', auto && !selected ? 'יש לבחור שירות' : (!cc.checked ? 'כדי שנוכל לחזור אליכם, יש לאשר את תיבת הסימון' : ''), cc);
+    bad('e-consent', (multi ? !several.length : auto && !selected) ? 'יש לבחור שירות' : (!cc.checked ? 'כדי שנוכל לחזור אליכם, יש לאשר את תיבת הסימון' : ''), cc);
     if (!ok) { first.focus(); return; }
     var btn = document.getElementById('send'); btn.disabled = true; btn.textContent = 'שולחים…';
     document.getElementById('form-err').innerHTML = '';
     fetch('/api/kaspchem/lead', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ topic: topic.id, answers: answers, name: name, phone: phone, email: email, website: f.website.value, consentContact: true, pricingId: auto && selected ? selected.id : undefined, consentTransfer: auto || multi ? true : undefined, consentVersion: multi ? SHOWN_MULTI : auto ? SHOWN_CONSENT : undefined,
-        items: multi ? several.map(function (p) { return { pricingId: p.id, consent: true }; }) : undefined })
+        items: multi ? several.map(function (p) { return { pricingId: p.id }; }) : undefined })
     }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (o) {
         if (o.j.ok) return thanks(o.j);

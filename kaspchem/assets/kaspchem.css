@@ -682,9 +682,7 @@ button.dm-tile[aria-pressed="true"] { background: rgba(227,176,75,.22); border-c
 .svc-multi .svc-list { min-width: 0; }
 .svc-g { font-weight: 700; margin: .6rem 0 .1rem; padding: 0; }
 .svm-quick { font-weight: 700; color: var(--gold-l, #f4d27f); }
-.multi-consent { min-width: 0; margin: .9rem 0 0; padding: .2rem .9rem .8rem; border: 1px solid var(--line); border-radius: 12px; }
-.multi-consent legend { padding: 0 .3rem; font-weight: 700; }
-.multi-consent .sent-line { margin: .7rem 0 0; font-size: .9rem; line-height: 1.5; color: #3e5f63; }
+.multi-sum ul { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .45rem; }
 .multi-done { list-style: none; margin: .6rem 0; padding: 0; display: grid; gap: .6rem; text-align: start; }
 .multi-done li { padding: .6rem .8rem; border-radius: 12px; background: var(--mist); border: 1px solid var(--line); line-height: 1.5; color: var(--ink); }
 .multi-done .fx { display: block; margin-top: .2rem; font-size: .95rem; }

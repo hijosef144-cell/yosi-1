@@ -1,5 +1,5 @@
 // 1.1 item 16 in a real browser, on the local referral demo (tests/referral-demo-server.js): invented providers, a mail SINK as the only mailbox, nothing leaves the machine.
-// Several services after a result: nothing ticked, one form, a box for each provider, a request and a message for each, and each provider learns only about its own service.
+// Several services after a result: nothing ticked, one form, one box for all that was chosen, a request and a message for each, and each provider learns only about its own service.
 const { test, expect } = require('@playwright/test');
 const { openScreen } = require('./admin-nav');
 const { startReferralDemo } = require('../referral-demo-server');
@@ -21,7 +21,7 @@ const row = (page, name) => page.locator('label.svc', { hasText: name });
 const noScroll = async (page) => { const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })); expect(o.sw).toBeLessThanOrEqual(o.cw + 2); };
 async function fill(page, phone) { await page.fill('#f-name', 'דנה לוי'); await page.fill('#f-phone', phone); await page.fill('#f-email', 'dana.levi@example.test'); }
 
-test('two services of two providers: nothing ticked, one form, a box for each provider, two requests and two separate messages', async ({ page, request }) => {
+test('two services of two providers: nothing ticked, one form, one box, two requests and two separate messages', async ({ page, request }) => {
   const before = (await sink(request)).length;
   await toResult(page);
   await expect(page.locator('#svm label.svc')).toHaveCount(3);
@@ -34,14 +34,14 @@ test('two services of two providers: nothing ticked, one form, a box for each pr
   await expect(page.locator('#svm-go')).toContainText('2 שירותים');
   await noScroll(page);
   await page.locator('#svm-go').click(); await page.waitForSelector('#lead');
-  await expect(page.locator('.c-prov')).toHaveCount(2);
+  await expect(page.locator('#lead input[type=checkbox]')).toHaveCount(1);
+  await expect(page.locator('#multi-consent li')).toHaveCount(2);
   await expect(page.locator('#multi-consent')).toContainText('נותן שירות לדוגמה'); await expect(page.locator('#multi-consent')).toContainText('יועץ משכנתאות לדוגמה');
   await expect(page.locator('#multi-consent .sent-line')).toContainText('לכל נותן שירות יועברו רק');
   await fill(page, '0501234567');
-  await page.check('#c-consent'); await page.locator('.c-prov').first().check();   // one provider's box left open
-  await page.click('#send'); await expect(page.locator('#e-consent')).toContainText('כל תיבות האישור'); expect((await sink(request)).length).toBe(before);
+  await page.click('#send'); await expect(page.locator('#e-consent')).toContainText('יש לאשר את תיבת הסימון'); expect((await sink(request)).length).toBe(before);
   await noScroll(page);
-  await page.locator('.c-prov').nth(1).check(); await page.click('#send'); await page.waitForSelector('#done');
+  await page.check('#c-consent'); await page.click('#send'); await page.waitForSelector('#done');
   await expect(page.locator('.multi-done li')).toHaveCount(2); await expect(page.locator('#done')).toContainText('מצב הדגמה'); await expect(page.locator('#svm')).toBeHidden();
   await noScroll(page);
   const box = (await sink(request)).slice(before); expect(box.map((m) => m.to).sort()).toEqual(['demo-mortgage@example.test', 'demo-provider@example.test']);
@@ -55,12 +55,12 @@ test('two services of two providers: nothing ticked, one form, a box for each pr
   await expect(page.locator('#family')).toContainText('בקשות נוספות של המשפחה'); await expect(page.locator('#family [data-sib]')).toHaveCount(1); await expect(page.locator('#family')).toContainText('שליחה:');
 });
 
-test('changing the choice after the form opened asks for every confirmation again', async ({ page }) => {
+test('changing the choice after the form opened redraws the list and asks for the confirmation again', async ({ page }) => {
   await toResult(page);
   await row(page, 'תיאום מס').click(); await page.locator('#svm-go').click(); await page.waitForSelector('#lead');
-  await page.check('#c-consent'); await page.locator('.c-prov').check();
+  await page.check('#c-consent');
   await row(page, 'תנאי המשכנתה').click();
-  await expect(page.locator('.c-prov')).toHaveCount(2); await expect(page.locator('#multi-consent input:checked')).toHaveCount(0);
+  await expect(page.locator('#multi-consent li')).toHaveCount(2); await expect(page.locator('#c-consent')).not.toBeChecked();
 });
 
 test('with the switch off the screen is the single choice as before, and no list of several appears', async ({ page, request }) => {

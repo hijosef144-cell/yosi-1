@@ -43,7 +43,7 @@ async function offered(w, o) {
 }
 const post = (b) => lead.handler({ httpMethod: 'POST', headers: { host: 'localhost', origin: 'http://localhost', 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.9' }, body: JSON.stringify(b) });
 const form = (over) => Object.assign({ topic: 'tax-refunds', answers: ANSWERS, website: '', consentContact: true, consentTransfer: true, consentVersion: referral.MULTI_CONSENT_VERSION,
-  items: [{ pricingId: 7, consent: true }, { pricingId: 8, consent: true }] }, FAMILY, over || {});
+  items: [{ pricingId: 7 }, { pricingId: 8 }] }, FAMILY, over || {});
 const parse = (r) => JSON.parse(r.body);
 const ledger = async (w) => (await w.owner("SELECT key, value FROM settings WHERE key LIKE 'private.referral.%' ORDER BY key")).map((r) => ({ key: r.key, v: r.value }));
 const counts = async (w) => ({ applicants: await w.count('applicants'), requests: await w.count('treatment_requests'), ledger: (await ledger(w)).length });
@@ -83,7 +83,7 @@ test('two services: two requests under one family, one consent record, one refer
 test('sending the same services again creates nothing and sends nothing; a new service next to a repeated one is handled on its own', async () => {
   const w = await world({ guard003: true }); await offered(w);
   await withSink(async () => {
-    assert.equal((await post(form({ items: [{ pricingId: 7, consent: true }] }))).statusCode, 200);
+    assert.equal((await post(form({ items: [{ pricingId: 7 }] }))).statusCode, 200);
     const j = parse(await post(form()));
     assert.equal(j.multi[0].duplicate, true); assert.deepEqual(Object.keys(j.multi[0]).sort(), ['duplicate', 'provider', 'service']);
     assert.equal(j.multi[1].status, 'sunk');
@@ -132,14 +132,14 @@ test('REFUSED with nothing stored and nothing sent: switch off, a missing consen
     await w.setSetting('public.multi_service_enabled', 'true');
     await refuse({}, 409, 'offer_unavailable', 'only the boolean true opens it');
     await w.setSetting('public.multi_service_enabled', true);
-    await refuse({ items: [{ pricingId: 7, consent: true }, { pricingId: 8 }] }, 400, 'transfer_consent_required', 'one service not confirmed');
+    await refuse({ items: [{ pricingId: 7 }, null] }, 400, 'bad_service', 'an empty line in the list');
     await refuse({ consentTransfer: false }, 400, 'transfer_consent_required', 'the common box');
     await refuse({ consentVersion: 'single-2026-12-v1' }, 409, 'consent_outdated', 'the wording of the single route');
     await refuse({ items: [] }, 400, 'bad_service', 'nothing chosen');
     await refuse({ items: 'x' }, 400, 'bad_service', 'not a list');
-    await refuse({ items: Array.from({ length: 7 }, () => ({ pricingId: 7, consent: true })) }, 400, 'bad_service', 'too many');
-    await refuse({ items: [{ pricingId: 7, consent: true }, { pricingId: 7, consent: true }] }, 400, 'duplicate_service', 'twice the same');
-    await refuse({ items: [{ pricingId: 7, consent: true }, { pricingId: 9, consent: true }] }, 409, 'offer_unavailable', 'one that is not offered refuses all');
+    await refuse({ items: Array.from({ length: 7 }, () => ({ pricingId: 7 })) }, 400, 'bad_service', 'too many');
+    await refuse({ items: [{ pricingId: 7 }, { pricingId: 7 }] }, 400, 'duplicate_service', 'twice the same');
+    await refuse({ items: [{ pricingId: 7 }, { pricingId: 9 }] }, 409, 'offer_unavailable', 'one that is not offered refuses all');
     await refuse({ pricingId: 7 }, 400, 'bad_service', 'both forms at once');
     await w.setSetting('private.referral_email_enabled', false);
     await refuse({}, 409, 'offer_unavailable', 'the stop switch');
