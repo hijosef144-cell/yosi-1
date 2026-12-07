@@ -15,7 +15,7 @@ const TOPIC = ['id', 'name', 'title', 'kind', 'icon', 'order', 'slug', 'tagline'
 const QUESTION = ['id', 'text', 'help', 'explain', 'encourage', 'multi', 'showIf', 'noGate', 'subject', 'deepOnly', 'display', 'sensitive'];
 const OPTION = ['id', 'label', 'exclusive', 'unknown', 'pna', 'icon', 'helpLabel', 'more', 'skip'];
 const RULE = ['id', 'when', 'status', 'weak', 'serviceTag', 'subject', 'deepOnly'];
-const FINDING = ['title', 'why', 'step', 'refer', 'section', 'intro', 'group', 'groupTitle', 'groupIntro', 'groupStep', 'topic', 'needsInfo', 'weakNote'];
+const FINDING = ['title', 'why', 'step', 'refer', 'section', 'intro', 'group', 'groupTitle', 'groupIntro', 'groupStep', 'topic', 'needsInfo', 'weakNote', 'until'];
 const LINK = ['url', 'label', 'checked'];
 
 const question = (q) => Object.assign(pick(q, QUESTION), { options: list(q.options, (o) => pick(o, OPTION)) });

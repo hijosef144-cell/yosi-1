@@ -80,7 +80,7 @@ test('no finding asserts an entitlement or promises a result', () => {
 // The rest of the result code still carries no help button, form or call-back wording.
 function withoutGatedReferral(src) {
   const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); assert.ok(a > 0 && b > a, 'gated block not found: ' + from); return s.slice(0, a) + s.slice(b); };
-  const SLOT = "if (referralReady() && res.outcome === 'found') html += '<div id=\"lead-slot\"></div>';";
+  const SLOT = "if (referralReady() && outcome === 'found') html += '<div id=\"lead-slot\"></div>';";   // 1.1: `outcome` is res.outcome after findings whose last day passed are left out
   const WIRE = "var cta = document.getElementById('cta'); if (cta) cta.addEventListener('click', openForm);";   // acts only when the gated block put a #cta on the screen
   assert.ok(src.includes(SLOT), 'the form slot is guarded'); assert.ok(src.includes(WIRE));
   return cut(cut(src.replace(SLOT, '').replace(WIRE, ''),'/* ---- the way on from a result', '/* ---- the quick check'), '/* ---------- the request form', '  function countUp');

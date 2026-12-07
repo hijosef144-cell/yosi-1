@@ -246,7 +246,8 @@
     var t = C.topic(), answers = C.answers();
     if (t.kind === 'deep') {
       var cfg = C.cfg(), res = E.evaluateDeep(cfg, answers), q = byId(cfg.questions), r = byId(cfg.rules);
-      return { kind: 'deep', cfg: cfg, cards: res.highCards.map(function (c) { var n = norm(c); n.sensitive = cardSensitive(cfg, c, q, r); return n; }),
+      var RV = win.KaspResults, high = RV ? RV.current(res.highCards, RV.today(), cfg.rules) : res.highCards; // what the screen shows: nothing whose last day passed
+      return { kind: 'deep', cfg: cfg, cards: high.map(function (c) { var n = norm(c); n.sensitive = cardSensitive(cfg, c, q, r); return n; }),
         // cards without a finding (an answer is missing) are never printed, but a personal one still names the topic and, for another person, the person: covered on the shared screen too
         openPriv: (res.missingCards || []).concat(res.lowCards || []).filter(function (c) { return cardSensitive(cfg, c, q, r); }).map(cardKey) };
     }

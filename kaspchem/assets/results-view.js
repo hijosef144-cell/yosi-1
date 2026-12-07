@@ -1,0 +1,149 @@
+/*
+ * The cards of a result screen (1.1, item 14): where to start, closed cards with a short title, numbered steps, one clear button to the official site and the long details folded.
+ * A VIEW only: it draws the findings the engine returned. Nothing here decides what a family may get, and no sum or promise is added.
+ * Pure functions, unit-tested in node; deep.js and wizard.js draw with them.
+ */
+(function (root, factory) {
+  var core = factory();
+  if (typeof module === 'object' && module.exports) module.exports = core; else root.KaspResults = core;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var NL = String.fromCharCode(10), CUT = String.fromCharCode(1);
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+  function safeUrl(u) { return /^https:\/\//.test(String(u || '')) ? u : null; }
+  function heDate(d) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; }
+  function partsOf(card) { return card.parts || [card]; }
+  function dated(f) { return /^\d{4}-\d{2}-\d{2}$/.test((f && f.until) || '') ? f.until : ''; }
+
+  /* ---------- dates: `until` (YYYY-MM-DD) on a finding is the last day it can still be asked for. After it, the finding is not shown. ---------- */
+  function today(now) { // the date in Israel, whatever the device is set to
+    var d = now || new Date();
+    try { var s = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; } catch (e) {}
+    return d.toISOString().slice(0, 10);
+  }
+  function past(f, day) { var u = dated(f); return !!u && u < day; }
+  function copyOf(o) { var c = {}; Object.keys(o).forEach(function (k) { c[k] = o[k]; }); return c; }
+  // the engine hands back only the wording it knows; the date is taken from the rule that produced the finding (same id)
+  function stamp(cards, rules) {
+    var by = {}, any = false; (rules || []).forEach(function (r) { var u = dated(r.finding); if (u) { by[r.id] = u; any = true; } });
+    if (!any) return cards || [];
+    function one(f) { if (!f || !by[f.id] || f.until) return f; var c = copyOf(f); c.until = by[f.id]; return c; }
+    return (cards || []).map(function (c) { if (!c.parts) return one(c); var out = copyOf(c); out.parts = c.parts.map(one); return out; });
+  }
+  // the cards that can still be acted on: a card whose date passed leaves; a card of several parts keeps only the parts that are still open
+  function current(cards, day, rules) {
+    var out = [];
+    stamp(cards, rules).forEach(function (c) {
+      if (!c.parts) { if (!past(c, day)) out.push(c); return; }
+      var live = c.parts.filter(function (f) { return !past(f, day); });
+      if (live.length === c.parts.length) { out.push(c); return; }
+      if (!live.length) return;
+      var copy = copyOf(c); copy.parts = live; out.push(copy);
+    });
+    return out;
+  }
+  function nearest(card) { return partsOf(card).map(dated).filter(Boolean).sort()[0] || ''; }
+  function withDate(cards) { return (cards || []).filter(function (c) { return !!nearest(c); }).length; }
+  // Where to start: what has a last day first (the nearest first), then what is filed as a claim, then the rest, each group in the engine's own order.
+  function order(cards, isClaim) {
+    return (cards || []).map(function (c, i) { return { c: c, i: i, u: nearest(c), k: isClaim && isClaim(c) ? 0 : 1 }; }).sort(function (a, b) {
+      if (!!a.u !== !!b.u) return a.u ? -1 : 1;
+      if (a.u && a.u !== b.u) return a.u < b.u ? -1 : 1;
+      if (!a.u && a.k !== b.k) return a.k - b.k;
+      return a.i - b.i;
+    }).map(function (x) { return x.c; });
+  }
+
+  /* ---------- what to do ---------- */
+  // One text of next steps: several lines are one line per situation; one paragraph of several sentences is a numbered list.
+  function stepsHtml(text) {
+    var t = String(text || '').trim(); if (!t) return '';
+    var lines = t.split(NL).filter(Boolean);
+    if (lines.length > 1) return '<ul class="rs-lines">' + lines.map(function (p) {
+      var m = /^([^:]{3,70}):\s+([\s\S]*)$/.exec(p);
+      return '<li>' + (m ? '<b>' + esc(m[1]) + ':</b> ' + esc(m[2]) : esc(p)) + '</li>';
+    }).join('') + '</ul>';
+    var parts = t.replace(/([.?!])\s+(?=[\u0590-\u05FF("])/g, '$1' + CUT).split(CUT);
+    return parts.length > 1 ? '<ol class="rs-steps">' + parts.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' : '<p class="rs-step">' + esc(t) + '</p>';
+  }
+  // the name of the body in a link label: "... (רשות המסים)"
+  function authorityOf(label) { var m = /\s*\(([^()]+)\)\s*$/.exec(label || ''); return m && !/^(gov\.il|[\d.\/]+|כרטיסי אשראי)$/.test(m[1]) ? m[1] : ''; }
+  function linksOf(list) { // every official https address of these findings, once each
+    var seen = {}, out = [];
+    list.forEach(function (f) {
+      if (!f) return;
+      [f.official].concat(f.officialMore || []).forEach(function (o) { if (o && safeUrl(o.url) && !seen[o.url]) { seen[o.url] = true; out.push(o); } });
+    });
+    return out;
+  }
+  function goHtml(links) {
+    return links.map(function (o) {
+      var who = String(o.label || '').replace(/\s*\([^()]+\)\s*$/, '');
+      return '<p class="rs-link"><a class="go-official" href="' + esc(o.url) + '" target="_blank" rel="noopener noreferrer">' + esc('לבדיקה באתר ' + (authorityOf(o.label) || 'הרשמי')) + '</a>' + (links.length > 1 && who ? ' <small class="go-who">' + esc(who) + '</small>' : '') + '</p>';
+    }).join('');
+  }
+  // Everything long waits here: how it works, every official page and form with the day its link was checked, and who can help.
+  function moreHtml(links, refer, why) {
+    if (!links.length && !refer && !why) return '';
+    return '<details class="rs-more"><summary>עוד פרטים וטפסים</summary>' +
+      (why ? '<h4 class="rs-h">איך זה עובד</h4>' + why : '') +
+      (links.length ? '<ul class="rs-forms">' + links.map(function (o) { return '<li><a href="' + esc(o.url) + '" target="_blank" rel="noopener noreferrer">' + esc(o.label || o.url) + '</a>' + (o.checked ? ' <small>(הקישור נבדק ' + esc(heDate(o.checked)) + ')</small>' : '') + '</li>'; }).join('') + '</ul>' : '') +
+      (refer ? '<h4 class="rs-h">מי יכול לעזור</h4><p class="rs-refer">' + esc(refer) + '</p>' : '') + '</details>';
+  }
+  function untilHtml(card) { // the last day is said on the card itself, not only in the long text
+    var folded = !!card.parts, list = partsOf(card).filter(dated);
+    if (!list.length) return '';
+    return '<p class="rs-until"><b>מועד אחרון:</b> ' + list.map(function (f) { return esc(heDate(f.until) + (folded && f.section ? ' (' + f.section + ')' : '')); }).join(' · ') + '</p>';
+  }
+  var LONG = 220; // characters of explanation that may stand open on a card
+  // The open part of a card: the last day, why it came up (given by the caller) or a short explanation, what to do, ONE button to the official page, and the folded details.
+  function bodyHtml(card, o) {
+    o = o || {};
+    var folded = !!card.parts, parts = partsOf(card);
+    var name = function (f) { return folded ? '<b>' + esc(f.section || f.title) + '</b> ' : ''; };
+    var why = '', size = 0;
+    if (folded && card.intro) { why += '<p class="rs-why">' + esc(card.intro) + '</p>'; size += card.intro.length; }
+    parts.forEach(function (f) { if (f.why) { why += '<p class="rs-why">' + name(f) + esc(f.why) + '</p>'; size += f.why.length; } });
+    var fold = !!o.because || size > LONG;
+    var h = untilHtml(card) + (o.because || '') + (fold ? '' : why);
+    var steps = '';
+    parts.forEach(function (f) { if (f.step) steps += (folded && parts.length > 1 ? '<p class="rs-part">' + name(f) + '</p>' : '') + stepsHtml(f.step); });
+    if (folded && card.step) steps += stepsHtml(card.step);
+    if (steps) h += '<div class="rs-do"><h3 class="sr">' + esc(o.doTitle || 'מה עושים') + '</h3>' + steps + '</div>';
+    var links = linksOf([card].concat(folded ? parts : []));
+    var refer = card.refer || (parts[0] && parts[0].refer) || '';
+    return h + goHtml(links.slice(0, 1)) + moreHtml(links, refer, fold ? why : '') + (o.after || '');
+  }
+  // One card. Closed unless `open`. The box after the list marker is the whole card (the stand covers and uncovers exactly that box).
+  function cardHtml(o) {
+    return '<li class="find rs-card' + (o.cls ? ' ' + o.cls : '') + '" data-cid="' + esc(o.cid || '') + '"' + (o.attrs || '') + '><div><details class="rs-det"' + (o.open ? ' open' : '') + '><summary class="rs-sum">' +
+      (o.icon ? '<span class="rs-ic" aria-hidden="true">' + o.icon + '</span>' : '') +
+      '<span class="rs-txt">' + (o.domain ? '<span class="rs-dom">' + esc(o.domain) + '</span>' : '') + '<b class="rs-t">' + esc(o.title) + '</b>' + (o.chip || '') + '</span>' +
+      (o.tag ? '<span class="rs-tag rs-tag-' + esc(o.tagKind || 'check') + '">' + esc(o.tag) + '</span>' : '') +
+      '<span class="rs-caret" aria-hidden="true"></span></summary><div class="rs-body">' + (o.body || '') + '</div></details></div></li>';
+  }
+  function moreLabel(n) { return n === 1 ? 'עוד נושא אחד' : 'עוד ' + n + ' נושאים'; }
+  function missingCount(n) { return n === 1 ? 'חסרה תשובה אחת' : 'חסרות ' + n + ' תשובות'; }
+
+  /* ---- 1.1 item 13: the "check lens". Only for the two public bodies the family checks AGAINST. Our own drawing: no state emblem and no official logo (the flag and
+     emblem law, and a logo beside the name reads as a partnership). Letters are placed one by one so that the curved words look the same in every browser. ---- */
+  var BODIES = { 'tax-refunds': { name: 'רשות המסים', from: 'מרשות המסים', their: 'מטעמה' }, 'national-insurance': { name: 'ביטוח לאומי', from: 'מביטוח לאומי', their: 'מטעמו' } };
+  var NARROW = { 'י': 3.2, 'ו': 3.2, 'ן': 3.2, 'ז': 3.6, 'ג': 4.4, 'ל': 5.4, 'ש': 7.6, 'מ': 6.4, 'ם': 6.4, ' ': 3.4 };
+  function arc(words, r, bottom) { // Hebrew reads from right to left: the first letter stands at the right end of the arc, on top and at the bottom alike
+    var widths = words.split('').map(function (c) { return (NARROW[c] || 5.9) + .5; }), total = widths.reduce(function (a, b) { return a + b; }, 0), at = 0;
+    return words.split('').map(function (c, i) {
+      var deg = (total / 2 - (at + widths[i] / 2)) / r * 180 / Math.PI; at += widths[i];
+      return c === ' ' ? '' : '<text x="60" y="' + (bottom ? 60 + r : 60 - r) + '" transform="rotate(' + (bottom ? -deg : deg).toFixed(1) + ' 60 60)">' + esc(c) + '</text>';
+    }).join('');
+  }
+  function badge(topicId, icon) {
+    var b = BODIES[topicId];
+    if (!b) return '';
+    return '<aside class="auth" data-body="' + esc(topicId) + '"><span class="auth-seal" aria-hidden="true"><svg viewBox="0 0 120 120" focusable="false"><circle class="o" cx="60" cy="60" r="57"/><circle class="i" cx="60" cy="60" r="38"/>' +
+      '<g class="up">' + arc('מה כדאי לבדוק מול', 45, false) + '</g><g class="down">' + arc(b.name, 52, true) + '</g></svg><span class="auth-ico">' + (icon || '') + '</span></span>' +
+      '<div class="auth-t"><p class="auth-h">עוזרים לך לבדוק זכויות מול ' + esc(b.name) + '</p><p class="auth-s">את הפעולה מול הגוף עושים בעצמך, באתר הרשמי.</p><p class="auth-n">כספכם אינו חלק ' + esc(b.from) + ' ואינו פועל ' + esc(b.their) + '.</p></div></aside>';
+  }
+
+  return { badge: badge, esc: esc, today: today, past: past, current: current, nearest: nearest, withDate: withDate, order: order, stepsHtml: stepsHtml, authorityOf: authorityOf, linksOf: linksOf, goHtml: goHtml, moreHtml: moreHtml, bodyHtml: bodyHtml, cardHtml: cardHtml, moreLabel: moreLabel, missingCount: missingCount, heDate: heDate };
+});

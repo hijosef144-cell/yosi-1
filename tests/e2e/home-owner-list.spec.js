@@ -23,29 +23,45 @@ test('requests closed: the page promises nothing; the truthful sentences are sho
     await expect(page.locator('.qk-ghost')).toHaveCount(0, { timeout: 12000 });
     await expect(page.locator('.faq .when-closed')).toHaveCount(2);
     for (const n of [0, 1]) await expect(page.locator('.faq .when-closed').nth(n)).toBeVisible();
-    for (const n of [0, 1, 2]) await expect(page.locator('.when-open').nth(n)).toBeHidden();
+    for (const n of [0, 1, 2, 3]) await expect(page.locator('.when-open').nth(n)).toBeHidden();
+    await expect(page.locator('#prov-none')).toBeVisible(); await expect(page.locator('#prov-list')).toBeHidden();
     const seen = await page.locator('body').innerText();
-    expect(seen).not.toContain('נחזור אליכם'); expect(seen).not.toContain('להשאיר פרטים'); expect(seen).not.toContain('ונוכל לחבר');
+    expect(seen).not.toContain('נחזור אליכם'); expect(seen).not.toContain('להשאיר פרטים'); expect(seen).not.toContain('ונוכל לחבר'); expect(seen).not.toContain('מקבלים הכוונה וטיפול');
   }
 });
 
-test('requests open (legal approval and a price with an active provider): the gated sentences replace the closed ones', async ({ page }) => {
-  await fakeConfig(page, { legal_approved: true }, [{ topic: 'tax-refunds', id: 1 }]);
+test('requests open (legal approval and a price with an active provider): the gated sentences replace the closed ones, and the provider is named with the price', async ({ page }) => {
+  await fakeConfig(page, { legal_approved: true }, [{ topic: 'tax-refunds', id: 1, label: 'שירות לדוגמה', provider: 'ספק לדוגמה', price: 250.5 }, { topic: 'quick', id: 2, label: 'לא מוצג', provider: 'ספק אחר', price: 1 }]);
   const got = configArrived(page); await page.goto('/kaspchem'); await got;
   await openQuestions(page);
-  await expect(page.locator('.qk-ghost')).toHaveCount(0, { timeout: 12000 });   // the typed copy is gone once the sentence has been typed
-  for (const n of [0, 1, 2]) await expect(page.locator('.when-open').nth(n)).toBeVisible();
-  for (const n of [0, 1]) await expect(page.locator('.when-closed').nth(n)).toBeHidden();
-  await expect(page.locator('.qk-lead')).toContainText('ונוכל לחבר אתכם לנותני שירות רלוונטיים — לבחירתכם ובכפוף להסכמתכם.');
+  for (const n of [0, 1, 2, 3]) await expect(page.locator('.when-open').nth(n)).toBeVisible();
+  for (const n of [0, 1, 2, 3]) await expect(page.locator('.when-closed').nth(n)).toBeHidden();
+  await expect(page.locator('#prov-list li')).toHaveCount(1);                    // only a price of a regular check
+  await expect(page.locator('#prov-list li')).toContainText('ספק לדוגמה');
+  await expect(page.locator('#prov-list li')).toContainText('250.5 ₪');
+  await expect(page.locator('#prov-list li')).toContainText('נותן שירות עצמאי שמשתף איתנו פעולה');
   await noHScroll(page);
 });
 
-test('Matzpen Kalkali opens in a new tab; the quick questionnaire is reachable from the steps', async ({ page }) => {
+test('the address: shown large, copied with one press, and the mail link opens a message to it', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/kaspchem');
+  await expect(page.locator('#contact-mail')).toHaveText('fxpfofxpfo@gmail.com');
+  await expect(page.locator('.contact-write')).toHaveAttribute('href', 'mailto:fxpfofxpfo@gmail.com');
+  const copy = page.locator('#contact-copy');
+  await copy.click();
+  await expect(copy).toHaveText('הכתובת הועתקה'); await expect(page.locator('#contact-said')).toHaveText('הכתובת הועתקה');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('fxpfofxpfo@gmail.com');
+  await expect(copy).toHaveText('העתקת הכתובת', { timeout: 7000 });
+  for (const b of await page.locator('.contact-actions > *').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+});
+
+test('Matzpen Kalkali opens in a new tab; the quick questionnaire opens from the top card', async ({ page }) => {
   await page.goto('/kaspchem');
   const out = page.locator('a[href^="https://matzpenkalkali.com"]');
   await expect(out).toHaveCount(3);
   for (let i = 0; i < 3; i++) { await expect(out.nth(i)).toHaveAttribute('target', '_blank'); await expect(out.nth(i)).toHaveAttribute('rel', 'noopener noreferrer'); }
-  await page.locator('#how a[href="/kaspchem/check/quick"]').click();
+  await page.locator('#what a.qk-tile').click();
   await expect(page).toHaveURL(/\/kaspchem\/check\/quick$/);
   await expect(page.locator('.opt').first()).toBeVisible();
 });
@@ -98,53 +114,47 @@ test('the two floating buttons: accessibility is a small round button at the low
   await expect(page.locator('#a11y-panel')).toBeHidden();
 });
 
-test('the five tiles: one column on a phone, two on a tablet, three and two centred on a wide screen; nothing sticks out', async ({ page }, ti) => {
+test('the ten cubes: one column on a phone, two on a tablet, five and five on a wide screen; the two strips under them; nothing sticks out', async ({ page }, ti) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/kaspchem');
-  await expect(page.locator('#tiles > li')).toHaveCount(5);
-  await expect(page.locator('#pick')).toHaveText('מה הכי מטריד אותך בכסף שלך? בוא נתחיל משם.');
-  await expect(page.locator('.tile-go > span')).toHaveText(['בוא נבדוק מה אפשר לעשות עם המשכנתא שלך', 'בוא נבדוק אם מגיע לך החזר', 'בוא נעשה סדר בביטוחים ובפנסיה שלך', 'בוא נבדוק איך לסדר את זה', 'בוא נראה מאיפה מתחילים בעסק שלך']);
-  await expect(page.locator('.tile[data-tile="business"] .tile-note')).toHaveText('בינתיים: הכוונה לעשייה עצמאית בלבד.');
+  await expect(page.locator('#tiles > li')).toHaveCount(10);
+  await expect(page.locator('#pick')).toHaveText('תחומי הבדיקה');
+  await expect(page.locator('.tile-name')).toHaveText(['כספים אבודים', 'מסים והחזרים', 'ביטוח לאומי', 'ביטוחים ופנסיה', 'משכנתא', 'דיור וארנונה', 'בנק והלוואות', 'תלוש וזכויות עובדים', 'הוצאות הבית', 'לימודים ותעסוקה']);
+  await expect(page.locator('.strip-go > span')).toHaveText(['בוא נבדוק איך לסדר את זה', 'בוא נראה מאיפה מתחילים בעסק שלך']);
+  await expect(page.locator('.strip[data-strip="business"] .strip-note')).toHaveText('בינתיים: הכוונה לעשייה עצמאית בלבד.');
   await arriveAll(page);
   const boxes = await page.evaluate(() => [].map.call(document.querySelectorAll('#tiles .tile'), (e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y + window.scrollY), w: Math.round(r.width) }; }));
-  const vw = page.viewportSize().width, perRow = vw >= 1000 ? 3 : vw >= 680 ? 2 : 1;
-  expect(new Set(boxes.map((b) => b.y)).size).toBe(Math.ceil(5 / perRow));
-  expect(new Set(boxes.map((b) => b.w)).size).toBe(1);
+  const vw = page.viewportSize().width, perRow = vw >= 1000 ? 5 : vw >= 640 ? 2 : 1;
+  expect(new Set(boxes.map((b) => b.y)).size).toBe(10 / perRow);
+  expect(Math.max(...boxes.map((b) => b.w)) - Math.min(...boxes.map((b) => b.w))).toBeLessThanOrEqual(1);
   if (perRow > 1) expect(boxes[0].x).toBeGreaterThan(boxes[1].x);   // right to left
-  if (perRow === 3) expect(Math.abs((boxes[3].x + boxes[4].x + boxes[4].w) / 2 - vw / 2)).toBeLessThanOrEqual(12);   // the short last row stands in the middle
-  for (const b of await page.locator('.tile-go, .tiles-more a').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  for (const b of await page.locator('.tile, .strip-go').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await noHScroll(page);
   await page.screenshot({ path: `tests/shots/${ti.project.name}-home-tiles.png`, fullPage: true });
   expect(errors).toEqual([]);
 });
 
-test('a tile with one destination goes straight there, from a tap anywhere on it; the two areas without a tile are one tap away', async ({ page }) => {
-  for (const [tile, id] of [['mortgage', 'mortgage'], ['taxes', 'tax-refunds']]) {
+test('a cube goes straight to its questionnaire, from a tap anywhere on it', async ({ page }) => {
+  for (const id of ['mortgage', 'tax-refunds', 'housing', 'education-work']) {
     await page.goto('/kaspchem'); await arriveAll(page);
-    await page.locator(`.tile[data-tile="${tile}"]`).scrollIntoViewIfNeeded();
-    await page.locator(`.tile[data-tile="${tile}"]`).click({ position: { x: 40, y: 40 } });
-    await expect(page).toHaveURL(new RegExp('/kaspchem/check/' + id + '$'));
-    await expect(page.locator('.opt').first()).toBeVisible();
-  }
-  for (const id of ['housing', 'education-work']) {
-    await page.goto('/kaspchem'); await page.locator(`.tiles-more a[href="/kaspchem/check/${id}"]`).click();
+    await page.locator(`.tile[data-tile="${id}"]`).scrollIntoViewIfNeeded();
+    await page.locator(`.tile[data-tile="${id}"]`).click({ position: { x: 40, y: 40 } });
     await expect(page).toHaveURL(new RegExp('/kaspchem/check/' + id + '$'));
     await expect(page.locator('.opt').first()).toBeVisible();
   }
 });
 
-test('a tile with more than one destination opens a short choice: only what exists, closed by the button, the backdrop or Escape, and focus comes back', async ({ page }, ti) => {
+test('a strip opens a short choice: only what exists, closed by the button, the backdrop or Escape, and focus comes back', async ({ page }, ti) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/kaspchem'); await arriveAll(page);
-  const want = { insurance: ['/kaspchem/check/insurance-pension', '/kaspchem/check/payslip-rights'],
-    bureaucracy: ['https://www.gov.il/he/service/tax-coordination-online', '/kaspchem/check/national-insurance', '/kaspchem/check/tax-refunds'],
+  const want = { bureaucracy: ['https://www.gov.il/he/service/tax-coordination-online', '/kaspchem/check/national-insurance', '/kaspchem/check/tax-refunds'],
     business: ['https://www.gov.il/he/service/reporting-and-payment-2025-annual-tax-report-for-individuals', 'https://www.gov.il/he/service/itc-2216a', '/kaspchem/check/quick'] };
   for (const [id, hrefs] of Object.entries(want)) {
-    const go = page.locator(`.tile[data-tile="${id}"] .tile-go`), dialog = page.locator('#choose-' + id);
+    const go = page.locator(`.strip[data-strip="${id}"] .strip-go`), dialog = page.locator('#choose-' + id);
     await go.scrollIntoViewIfNeeded(); await go.click();
     await expect(dialog).toBeVisible();
     expect(await dialog.locator('a.ch-item').evaluateAll((a) => a.map((x) => x.getAttribute('href')))).toEqual(hrefs);
-    if (id !== 'insurance') { await expect(dialog.locator('.ch-lead')).toContainText('בעצמך'); await expect(dialog.locator('.ch-off')).toContainText('שירות כזה עדיין לא פעיל דרך כספכם'); }
+    await expect(dialog.locator('.ch-lead')).toContainText('בעצמך'); await expect(dialog.locator('.ch-off')).toContainText('שירות כזה עדיין לא פעיל דרך כספכם');
     for (const b of await dialog.locator('a.ch-item, .ch-x').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
     await page.waitForTimeout(400);
     const box = await dialog.locator('.ch-box').boundingBox();
@@ -156,14 +166,14 @@ test('a tile with more than one destination opens a short choice: only what exis
     await go.click(); await expect(dialog).toBeVisible(); await page.mouse.click(4, 4); await expect(dialog).toBeHidden();
     await expect(page).toHaveURL(/\/kaspchem$/);
   }
-  await page.locator('.tile[data-tile="insurance"] .tile-go').click();
-  await page.locator('#choose-insurance a[href="/kaspchem/check/payslip-rights"]').click();
-  await expect(page).toHaveURL(/\/kaspchem\/check\/payslip-rights$/);
-  await page.goBack(); await expect(page.locator('#choose-insurance')).toBeHidden();
+  await page.locator('.strip[data-strip="bureaucracy"] .strip-go').click();
+  await page.locator('#choose-bureaucracy a[href="/kaspchem/check/national-insurance"]').click();
+  await expect(page).toHaveURL(/\/kaspchem\/check\/national-insurance$/);
+  await page.goBack(); await expect(page.locator('#choose-bureaucracy')).toBeHidden();
   expect(errors).toEqual([]);
 });
 
-test('the tiles arrive while scrolling; not for a visitor who asked for less motion; without the script they are simply there and every tile is a link', async ({ browser }, ti) => {
+test('the cubes arrive while scrolling; not for a visitor who asked for less motion; without the script they are simply there and every strip is a link', async ({ browser }, ti) => {
   for (const o of [{ motion: true }, { reducedMotion: 'reduce' }, { still: true }, { noScript: true }]) {
     const ctx = await browser.newContext({ baseURL: ti.project.use.baseURL, viewport: ti.project.use.viewport, locale: 'he-IL', reducedMotion: o.reducedMotion || 'no-preference' });
     const page = await ctx.newPage();
@@ -174,14 +184,14 @@ test('the tiles arrive while scrolling; not for a visitor who asked for less mot
     if (o.motion) { await expect(page.locator('#tiles')).toHaveClass(/reveal/); await expect(last).toHaveCSS('opacity', '0'); await last.scrollIntoViewIfNeeded(); await expect(last).toHaveCSS('opacity', '1'); }
     else { await expect(page.locator('#tiles')).not.toHaveClass(/reveal/); await expect(last).toHaveCSS('opacity', '1'); await expect(last).toHaveCSS('transform', 'none'); }
     if (o.noScript) {
-      await page.locator('.tile[data-tile="business"] .tile-go').click();
+      await page.locator('.strip[data-strip="business"] .strip-go').click();
       await expect(page).toHaveURL(/\/kaspchem\/check\/quick$/);
     }
     await ctx.close();
   }
 });
 
-test('the coin: it comes from the right, the sentence is typed beside it, and soon only the real sentence is left; never a sideways scroll', async ({ page }, ti) => {
+test('the coin: it comes from the right, "what is Kaspchem" is typed beside it, and soon only the real words are left; never a sideways scroll', async ({ page }, ti) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => {
     window.__coin = []; window.__wide = 0; window.__landed = 0; window.__first = 0; window.__caret = []; window.__rows = [];
@@ -201,26 +211,25 @@ test('the coin: it comes from the right, the sentence is typed beside it, and so
   await expect(page.locator('.qk-ghost')).toHaveCount(1);
   await expect(page.locator('.qk-ghost')).toHaveAttribute('aria-hidden', 'true');
   await expect(page.locator('.qk-caret')).toHaveAttribute('aria-hidden', 'true');
-  await page.waitForFunction(() => document.querySelectorAll('.qk-ghost .qk-ch.on').length > 20);
+  await page.waitForFunction(() => document.querySelectorAll('.qk-ghost .qk-ch.on').length > 3);
   await expect(page.locator('.qk-caret')).toHaveCSS('opacity', /^(?!0$)/);
   await page.screenshot({ path: `tests/shots/${ti.project.name}-home-coin-typing.png` });
   await expect(page.locator('.qk-ghost')).toHaveCount(0, { timeout: 14000 });
   await expect(page.locator('.qk-caret')).toHaveCount(0);
   await expect(page.locator('.qk-lead')).toHaveCSS('opacity', '1');
-  await expect(page.locator('.qk-lead .qk-hl')).toHaveText(['שאלון חכם ודיסקרטי', 'זכויות וכספים']);
-  await expect(page.locator('.qk-lead .qk-hl').first()).toHaveCSS('color', 'rgb(244, 210, 127)');
+  await expect(page.locator('.qk-lead')).toHaveText('מה זה כספכם?');
   await expect(page.locator('.qk-tile')).toBeVisible();
   await page.waitForTimeout(150);
   const typing = await page.evaluate(() => ({ landed: window.__landed, first: window.__first, caret: window.__caret, rows: window.__rows }));
   expect(typing.landed).toBeGreaterThan(0); expect(typing.first).toBeGreaterThanOrEqual(typing.landed);   // writing starts only when the coin is in its place
-  expect(typing.caret.length).toBeGreaterThan(40);                                                        // the caret glides: a position in many frames, not a few jumps
+  expect(typing.caret.length).toBeGreaterThan(12);                                                        // the caret glides: a position in many frames, not a few jumps
   const lines = [];
   typing.caret.forEach(([x, y], i) => {
     const prev = typing.caret[i - 1];
     if (prev && Math.abs(y - prev[1]) < 8) expect(x, 'the caret only moves leftwards along a line').toBeLessThanOrEqual(prev[0] + 1);
     else { if (prev) expect(y, 'and then only to a lower line').toBeGreaterThan(prev[1]); lines.push(y); }
   });
-  if (page.viewportSize().width < 500) expect(lines.length).toBeGreaterThanOrEqual(2);
+  expect(lines.length).toBe(1);
   for (const n of [0, 1]) { const v = typing.rows.map((r) => r[n]); expect(Math.max(...v) - Math.min(...v), 'nothing below moves while the sentence is typed').toBeLessThanOrEqual(1); }
   const seen = await page.evaluate(() => ({ max: Math.max(...window.__coin), end: document.querySelector('.qk-coin').getBoundingClientRect().height, wide: window.__wide }));
   expect(seen.max).toBeGreaterThan(seen.end * 1.5);       // it started big
@@ -241,7 +250,7 @@ test('the coin: no motion with the system setting or with animations stopped her
     await expect(page.locator('.qk-lead')).toHaveCSS('opacity', '1');
     await expect(page.locator('.qk-ghost')).toHaveCount(0);
     await expect(page.locator('.qk-caret')).toHaveCount(0);
-    await expect(page.locator('.qk-lead .qk-hl').first()).toHaveCSS('color', 'rgb(244, 210, 127)');
+    await expect(page.locator('.qk-lead')).toHaveText('מה זה כספכם?');
     await expect(page.locator('.qk-coin')).toBeVisible();
     expect(await page.locator('.qk-coin').evaluate((e) => e.getAnimations().length)).toBe(0);
     await ctx.close();

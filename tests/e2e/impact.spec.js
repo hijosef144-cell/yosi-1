@@ -63,7 +63,7 @@ test('counter: shows exactly two figures, families and shekels (agorot only when
   expect(await sec.locator('.imp-v').first().getAttribute('aria-hidden')).toBe('true');         // the animated copy is decoration; the real text is read once
   await expect(sec).toHaveAttribute('aria-labelledby', 'imp-h');
   await expect(sec.locator('.imp-fine')).toContainText('אין בנתונים הבטחה');
-  const air = await page.evaluate(() => { const s = document.getElementById('providers'); return s.querySelector('h2').getBoundingClientRect().top - s.getBoundingClientRect().top; });
+  const air = await page.evaluate(() => document.getElementById('about-h').getBoundingClientRect().top - document.getElementById('impact').getBoundingClientRect().bottom);
   expect(air).toBeGreaterThanOrEqual(40);                                                        // the heading after the dark band is not glued to it
   await noHScroll(page); await nothingSticksOut(page);
   await sec.scrollIntoViewIfNeeded(); await page.waitForTimeout(1800);
@@ -152,7 +152,7 @@ test('counter: a failing endpoint leaves the page exactly as before', async ({ p
   await page.goto('/kaspchem'); await page.waitForTimeout(900);
   await expect(page.locator('#impact')).toBeHidden();
   await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
-  await expect(page.locator('.tile')).toHaveCount(5);
+  await expect(page.locator('.tile')).toHaveCount(10);
 });
 
 // ---------------- dashboard tab ----------------

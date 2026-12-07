@@ -7,11 +7,12 @@ const L = {
   kollel: 'אברך כולל', employee: 'שכיר/ה (גם מלמד/ת, מורה, גננת)', self: 'עצמאי/ת', seeking: 'לא עובד/ת כרגע', retired: 'בגיל פרישה או בפנסיה', student: 'לימודי מקצוע, סמינר או תואר, או סיום שירות',
   homeworkYes: 'כן',
   mortgageOld: 'בדירה שלנו, עם משכנתה מלפני חמש שנים או יותר', mortgageNew: 'בדירה שלנו, עם משכנתה מחמש השנים האחרונות', owned: 'בדירה שלנו, בלי משכנתה', rent: 'בשכירות', other: 'אצל ההורים או משהו אחר',
-  hbYes: 'אני כבר מקבל הנחה', hbNo: 'אני לא מקבל, ורוצה לבדוק', rentNo: 'אני לא מקבל, ורוצה לבדוק', skip: 'דלג על השאלה',
+  // while an active approved service exists in a topic (another spec adds one to the shared test server) the "no" answer offers help
+  hbYes: 'אני כבר מקבל הנחה', hbNo: /^אני לא מקבל(, ורוצה לבדוק| - תעזרו לי לקבל)$/, rentNo: /^אני לא מקבל(, ורוצה לבדוק| - תעזרו לי לקבל)$/, skip: 'דלג על השאלה',
   birth: 'נולד או אומץ ילד', health: 'מחלה או פגיעה שעצרה את העבודה', job: 'פיטורים או סיום עבודה', none: 'שום דבר מאלה', jobs: 'עבדתי ביותר ממקום אחד', oldacc: 'נשארו חשבונות בנק ישנים',
   coverRecent: 'בדקנו בשלוש השנים האחרונות', coverOld: 'עברו יותר משלוש שנים', coverNever: 'לא זוכרים שבדקנו',
   recent: 'בדקנו בשנה האחרונה', old: 'עברה יותר משנה', never: 'אף פעם לא בדקנו',
-  taxYes: 'הוגש דוח, או שקיבלנו החזר', taxNo: 'לא הגשנו ולא קיבלנו', payYes: 'עוברים עליו כל חודש', payNo: 'כמעט לא מסתכלים'
+  taxYes: 'הוגש דוח, או שקיבלנו החזר', taxNo: /^(לא הגשנו ולא קיבלנו|לא - תעזרו לי לבדוק)$/, payYes: 'עוברים עליו כל חודש', payNo: 'כמעט לא מסתכלים'
 };
 
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2); // Edge phone emulation: see nothingSticksOut
@@ -75,17 +76,17 @@ test('home page: the featured quick tile is above the topic tiles and is not one
   await expect(tile).toBeVisible();
   await expect(tile).toHaveAttribute('href', '/kaspchem/check/quick');
   await expect(tile).toContainText('אני לא יודע מה מגיע לי — תבדקו אותי');
-  await expect(tile).toContainText('עד עשר שאלות קצרות');
-  await expect(page.locator('.tile')).toHaveCount(5);                                   // the five areas of the home page
+  await expect(tile).toContainText('כעשר שאלות קצרות');
+  await expect(page.locator('.tile')).toHaveCount(10);                                  // the ten areas of the home page
   await expect(page.locator('#tiles .qk-tile')).toHaveCount(0);                          // the quick tile is not one of the cubes
-  await expect(page.locator('#tiles > li')).toHaveCount(5);
+  await expect(page.locator('#tiles > li')).toHaveCount(10);
   await expect(page.locator('.qk-tile.tile')).toHaveCount(0);
   // one snapshot of the three boxes (measured in the same frame, so a moving page cannot skew the comparison)
-  const { t, grid, first } = await page.evaluate(() => { const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }; return { t: r(document.querySelector('a.qk-tile')), grid: r(document.querySelector('#tiles')), first: r(document.querySelector('#tiles > li')) }; });
+  const { t, card, first } = await page.evaluate(() => { const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }; return { t: r(document.querySelector('a.qk-tile')), card: r(document.querySelector('#what')), first: r(document.querySelector('#tiles > li')) }; });
   expect(t.y + t.height).toBeLessThanOrEqual(first.y);                                   // above the grid, no overlap
   expect(t.height).toBeGreaterThanOrEqual(44);
-  expect(Math.abs(t.x - grid.x)).toBeLessThanOrEqual(2); expect(Math.abs(t.width - grid.width)).toBeLessThanOrEqual(2); // full width of the grid at every viewport
-  if (page.viewportSize().width < 700) expect(t.width).toBeGreaterThan(page.viewportSize().width - 40);
+  expect(t.x).toBeGreaterThanOrEqual(card.x); expect(t.x + t.width).toBeLessThanOrEqual(card.x + card.width + 1);      // inside the top card
+  if (page.viewportSize().width < 700) expect(t.width).toBeGreaterThan(page.viewportSize().width - 80);
   await nothingSticksOut(page);
   expect(await page.evaluate(() => document.querySelector('.qk-arrow').getBoundingClientRect().left < document.querySelector('.qk-h').getBoundingClientRect().left)).toBe(true); // RTL: the arrow is at the end (left)
 });

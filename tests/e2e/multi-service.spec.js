@@ -10,7 +10,7 @@ test.beforeAll(async () => { demo = await startReferralDemo(PORT, { multi: true 
 test.afterAll(async () => { await demo.close(); });
 test.beforeEach(async ({ request }) => { await request.get(BASE + '/__demo/switch?open=1'); await request.get(BASE + '/__demo/multi?on=1'); });
 
-const TAX = ['שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)', 'יותר ממעסיק אחד באותה שנה', 'לא הוגש ולא קיבלנו', 'לא היה שינוי', 'לא'];
+const TAX = ['שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)', 'יותר ממעסיק אחד באותה שנה', /^(לא הוגש ולא קיבלנו|לא - תעזרו לי לבדוק)$/, 'לא היה שינוי', 'לא'];
 const sink = async (request) => (await (await request.get(BASE + '/__demo/sink.json')).json());
 async function toResult(page) {
   await page.goto(BASE + '/kaspchem/check/tax-refunds');

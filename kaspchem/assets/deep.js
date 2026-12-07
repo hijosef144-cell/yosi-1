@@ -42,7 +42,7 @@
 
   // The running line: how many topics are already certain enough to be worth checking, from the answers so far. No amounts, no promise.
   function runningLine(answers) {
-    var n = E.evaluateDeep(C.cfg(), answers).counts.highCards;
+    var n = R().current(E.evaluateDeep(C.cfg(), answers).highCards, R().today(), C.cfg().rules).length;
     if (n === 0) return { n: 0, text: M('runningNone', 'עוד לא זיהינו נושא לבדיקה') };
     return { n: n, text: n === 1 ? M('runningOne', 'כרגע נושא אחד שכדאי לבדוק') : M('running', 'כרגע {n} נושאים שכדאי לבדוק').replace('{n}', n) };
   }
@@ -118,103 +118,119 @@
   }
 
   /* ------------------------------------------------------------------ result ------------------------------------------------------------------ */
+  /* 1.1, item 14: the number first, where to start (one open card), the rest closed, one card for what is missing. The cards are drawn by assets/results-view.js. */
 
-  function safeUrl(u) { return /^https:\/\//.test(String(u || '')) ? u : null; }
-  function heDate(d) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; }
-
-  // The three parts of a right: what it is (the finding's reason), how it works (its practical step), who can help (official link + referral text).
-  function help(f) {
-    var h = '', url = f.official && safeUrl(f.official.url);
-    if (url) h += '<p class="dp-link"><a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(f.official.label || 'לבדיקה עצמית באתר הרשמי') + '</a>' + (f.official.checked ? ' <small>(הקישור נבדק ' + esc(heDate(f.official.checked)) + ')</small>' : '') + '</p>';
-    if (f.refer) h += '<p>' + esc(f.refer) + '</p>';
-    return h;
-  }
-  /* ---- the view over the result (assets/deep-lanes.js, optional): domain map, action lanes, "why it came up". Without that file the result is exactly the three tiers. ---- */
-  var lx = null, flt = { lane: 'all', topic: null };
+  var R = function () { return window.KaspResults; };
+  /* ---- the view over the result (assets/deep-lanes.js, optional): the filters and "why it came up". Without that file the cards are the same, without them. ---- */
+  var lx = null, flt = { lane: 'all', topic: null }, claim = {};
   function laneCtx() {
     var L = window.KaspLanes; if (!L || !C.prices) return null;
     var st = document.documentElement.classList.contains('kst'), S = window.KaspStation;
     return { L: L, claim: L.claimSet(C.topic()), proOpen: (C.settings() || {}).legal_approved === true, prices: C.prices(), station: st, merged: E.deepEffective(C.cfg(), C.answers()).merged,
       personal: function (c) { return !!(st && (!S || S.cardSensitive(C.cfg(), c))); } }; // on the shared screen of the stand a personal finding is never counted or described outside its own (hidden) card
   }
+  function isClaim(c) { return (c.parts || [c]).some(function (f) { return !!claim[f.base || f.id] || !!claim[f.id]; }); }
+  function cidOf(c) { return c.id || (c.group ? 'group:' + (c.topicId || '') + '/' + c.group : ''); }
   function tagsFor(c) { return lx ? lx.L.tagsOf(c, lx) : null; }
   function laneAttr(c, tier) {
     var t = tier === 'high' && tagsFor(c);
     return ' data-topic="' + esc(c.topicId || '') + '" data-lanes="' + esc(t ? lx.L.laneList(t).join(' ') : 'all') + '"';
   }
-  function tagsHtml(c, tier) {
-    var t = tier === 'high' && lx && lx.bar && lx.bar.length ? tagsFor(c) : null; if (!t) return '';
-    var chips = ['alone', 'claim', 'pro'].filter(function (k) { return t[k]; }).map(function (k) { return '<span class="dl-tag dl-tag-' + k + '">' + esc(lx.L.TAGS[k]) + '</span>'; });
-    return chips.length ? '<p class="dl-tags">' + chips.join('') + '</p>' : '';
-  }
   // Why it came up: the visitor's own answers that made the rule true, one line per question. Nothing is claimed beyond them.
   function becauseHtml(c) {
     if (!lx) return '';
     var list = lx.L.reasonOf(E, C.cfg(), lx.merged, c); if (!list.length) return '';
-    return '<div class="dp-part dp-because"><h3 class="dp-bt">' + esc(M('partBecause', 'למה זה עלה אצלכם')) + '</h3><ul>' + list.map(function (r) { return '<li><span class="dp-bq">' + esc(r.q) + '</span> <b class="dp-ba">' + esc(r.a) + '</b></li>'; }).join('') + '</ul></div>';
+    return '<div class="dp-because"><h3 class="dp-bt">' + esc(M('partBecause', 'למה זה עלה אצלכם')) + '</h3><ul>' + list.map(function (r) { return '<li><span class="dp-bq">' + esc(r.q) + '</span> <b class="dp-ba">' + esc(r.a) + '</b></li>'; }).join('') + '</ul></div>';
   }
-  // The professional way: only when the lane exists for this card (gate open, a real public price for the topic, a service for the card; never on the stand).
+  // The professional way: only when it exists for this card (gate open, a real public price for the topic, a service for the card; never on the stand).
   function proHtml(c) {
     var t = tagsFor(c); if (!t || !t.pro) return '';
-    return '<p class="dp-part dl-pro"><b>' + esc(M('proTitle', 'עם בעל מקצוע')) + '</b> ' + esc(M('proLine', 'יש בתחום הזה שירות מקצועי שפעיל כרגע דרך כספכם. הבחירה שלכם, והבדיקה אינה קובעת שאתם זקוקים לו.')) + ' <a class="btn link" href="/kaspchem/check/' + esc(c.topicId) + '">' + esc(M('proGo', 'לפרטים ולמחיר')) + '</a></p>';
+    return '<p class="dl-pro"><b>' + esc(M('proTitle', 'עם בעל מקצוע')) + '</b> ' + esc(M('proLine', 'יש בתחום הזה שירות מקצועי שפעיל כרגע דרך כספכם. הבחירה שלכם, והבדיקה אינה קובעת שאתם זקוקים לו.')) + ' <a class="btn link" href="/kaspchem/check/' + esc(c.topicId) + '">' + esc(M('proGo', 'לפרטים ולמחיר')) + '</a></p>';
   }
-  function partsHtml(c, tier) {
-    var items = c.parts || [c], get = [], how = [];
-    items.forEach(function (f) {
-      var label = c.parts ? '<b>' + esc(f.section || f.title) + '</b> ' : '';
-      if (f.why) get.push('<p>' + label + esc(f.why) + '</p>');
-      if (f.step) how.push('<p>' + label + esc(f.step) + '</p>');
-    });
-    var helpH = help(c.parts ? { official: c.official || items[0].official, refer: c.refer || items[0].refer } : c);
-    var P = function (k, d) { return M(k, d); };
-    if (tier === 'missing') { // no claim about the visitor: only how to find out
-      var more = (how.join('') + (helpH ? '<div class="dp-help">' + helpH + '</div>' : ''));
-      return more ? '<details class="dp-part dp-det"><summary>איך לברר</summary>' + more + '</details>' : '';
-    }
-    return (get.length ? '<div class="dp-part"><h3 class="dp-pt">' + esc(P('partGet', 'מה כדאי לבדוק')) + '</h3>' + get.join('') + '</div>' : '') + (tier === 'high' ? becauseHtml(c) : '') +
-      (how.length ? '<details class="dp-part dp-det"><summary>' + esc(P('partHow', 'איך זה עובד')) + '</summary>' + how.join('') + '</details>' : '') +
-      (helpH ? '<details class="dp-part dp-det"><summary>' + esc(P('partHelp', 'מי יכול לעזור')) + '</summary><div class="dp-help">' + helpH + '</div></details>' : '') + (tier === 'high' ? proHtml(c) : '');
-  }
-  function missingLine(c, given) {
-    var items = c ? (c.parts || [c]) : [], seen = {}, list = given || [];
-    if (!given) { list = []; items.forEach(function (f) { (f.missing || []).forEach(function (m) { if (!seen[m.id]) { seen[m.id] = true; list.push(m); } }); }); }
-    return '<ul class="dp-miss">' + list.map(function (m) {
-      return '<li><span class="dp-mq">' + esc(M('missingLine', 'חסר מידע:')) + ' ' + esc(m.text) + '</span> <button type="button" class="btn link dp-fill" data-ask="' + esc(m.ask || m.id) + '">' + esc(M('completeAnswer', 'להשלמת התשובה')) + '</button></li>';
-    }).join('') + '</ul>';
-  }
-  // Several rights that wait for the same unanswered question are shown as ONE item: the question, a button to answer it, and the list of what depends on it.
-  function groupHtml(g, i) {
-    // ONE calm card per missing answer: what is missing (one sentence), a neutral line that it touches several areas, and the action. No list of rights.
-    var m = g.missing[0] || {};
-    return '<li class="find dp-card dp-card-missing dp-group-card" data-topic="" data-lanes="all" style="animation-delay:' + (reduce ? 0 : 300 + i * 140) + 'ms"><i class="mk" aria-hidden="true"></i><div><b>' + esc(M('missingGroupTitle', 'חסרה תשובה אחת, והיא משפיעה על כמה תחומים בבדיקה')) + '</b>' +
-      '<p class="dp-mq dp-mq-one">' + esc(M('missingLine', 'חסר מידע:')) + ' ' + esc(m.text || '') + '</p>' +
-      '<p class="dp-note">' + esc(M('missingGroupNote', 'תשובה זו משפיעה על כמה תחומים בבדיקה.')) + '</p>' +
-      '<button type="button" class="btn dp-fill dp-fill-main" data-ask="' + esc(m.ask || m.id || '') + '">' + esc(M('completeAnswer', 'להשלמת התשובה')) + '</button></div></li>';
-  }
-  function itemHtml(it, i, tier) { return it.folded ? groupHtml(it, i) : cardHtml(it.card || it, i, tier); }
   // Whom a finding is about. Always named when the finding comes from a per-person rule; for another person the card also says that it is about that person, not about the respondent.
-  function subjectHtml(c) {
-    if (!c.subject || !c.subjectLabel) return '';
+  function chipHtml(c) { return c.subject && c.subjectLabel ? ' <span class="dp-chip">' + esc(M('subjectLine', 'עבור: {s}').replace('{s}', c.subjectLabel)) + '</span>' : ''; }
+  function noteHtml(c) {
+    if (!c.subject || !c.subjectLabel || c.subject === 'me') return '';
     var meta = ((C.cfg() || {}).subjects || {})[c.subject] || {};
-    var chip = '<p class="dp-subj"><span class="dp-chip">' + esc(M('subjectLine', 'עבור: {s}').replace('{s}', c.subjectLabel)) + '</span></p>';
-    return chip + (c.subject !== 'me' ? '<p class="dp-subjnote">' + esc(M('subjectNote', 'ההתאמה נבדקה לפי התשובות שלכם על {to}, ולא לפי מצבכם.').replace('{to}', meta.to || c.subjectLabel)) + '</p>' : '');
+    return '<p class="dp-subjnote">' + esc(M('subjectNote', 'ההתאמה נבדקה לפי התשובות שלכם על {to}, ולא לפי מצבכם.').replace('{to}', meta.to || c.subjectLabel)) + '</p>';
   }
-  function cardHtml(c, i, tier) {
-    var title = c.parts ? c.title : c.title;
+  function iconOf(topicId) { var t = C.topics().filter(function (x) { return x.id === topicId; })[0]; return t && window.KaspIcon ? window.KaspIcon(t.icon, 24) : ''; }
+  function cardHtml(c, i, tier, open) {
     var weak = tier === 'low' ? (c.parts ? c.parts[0] : c).weakNote : '';
-    return '<li class="find dp-card dp-card-' + tier + (c.subject ? ' dp-card-for' : '') + '"data-cid="' + esc(c.id || (c.group ? 'group:' + (c.topicId || '') + '/' + c.group : '')) + '"' + laneAttr(c, tier) + ' style="animation-delay:' + (reduce ? 0 : 300 + i * 140) + 'ms"><i class="mk" aria-hidden="true"></i><div><b>' + esc(title) + '</b>' + tagsHtml(c, tier) + subjectHtml(c) +
-      (tier === 'missing' ? missingLine(c) : '') + (weak ? '<p class="dp-weak">' + esc(weak) + '</p>' : '') + partsHtml(c, tier) + '</div></li>';
+    var claimed = tier === 'high' && isClaim(c);
+    return R().cardHtml({
+      cls: 'dp-card dp-card-' + tier + (c.subject ? ' dp-card-for' : ''), cid: cidOf(c),
+      attrs: laneAttr(c, tier) + ' style="animation-delay:' + (reduce ? 0 : 300 + i * 140) + 'ms"', open: open,
+      icon: iconOf(c.topicId), domain: topicName(c.topicId), title: c.title, chip: chipHtml(c),
+      tag: tier !== 'high' ? '' : claimed ? 'להגשה' : 'לבדיקה', tagKind: claimed ? 'claim' : 'check',
+      body: noteHtml(c) + (weak ? '<p class="dp-weak">' + esc(weak) + '</p>' : '') + R().bodyHtml(c, { because: tier === 'high' ? becauseHtml(c) : '', after: tier === 'high' ? proHtml(c) : '', doTitle: 'מה עושים' })
+    });
   }
-  function tierHtml(tier, cards, title, sub) {
-    if (!cards.length) return '';
-    var top = cards.slice(0, CAP), more = cards.slice(CAP), id = 'dp-' + tier;
-    var body = '<ul class="finds dp-top">' + top.map(function (c, i) { return itemHtml(c, i, tier); }).join('') + '</ul>' +
-      (more.length ? '<ul class="finds dp-rest" id="' + id + '-more" hidden>' + more.map(function (c, i) { return itemHtml(c, i, tier); }).join('') + '</ul>' +
-        '<div class="dp-tog-row"><button type="button" class="btn dp-tog" id="' + id + '-tog" aria-expanded="false" aria-controls="' + id + '-more" data-n="' + more.length + '">הצגת כל הנושאים (' + more.length + ')</button></div>' : '');
-    if (tier === 'low') { // collapsed by default
-      return '<details class="dp-tier dp-low" id="dp-low"><summary class="dp-tier-h"><span class="dp-tt">' + esc(title) + '</span> <span class="dp-n">(' + cards.length + ')</span></summary><p class="dp-tier-sub">' + esc(sub) + '</p>' + body + '</details>';
-    }
-    return '<section class="dp-tier dp-' + tier + '" id="dp-sec-' + tier + '" aria-labelledby="' + id + '-h"><div class="dp-tier-h"><h2 class="dp-tt" id="' + id + '-h">' + esc(title) + '</h2> <span class="dp-n" aria-label="' + cards.length + ' פריטים">(' + cards.length + ')</span></div><p class="dp-tier-sub">' + esc(sub) + '</p>' + body + '</section>';
+
+  /* ---- what is missing ---- */
+  function missingOf(c) {
+    var seen = {}, out = [];
+    (c.parts || [c]).forEach(function (f) { (f.missing || []).forEach(function (m) { if (!seen[m.id]) { seen[m.id] = true; out.push(m); } }); });
+    return out;
+  }
+  function askButton(m, label, cls) { return '<button type="button" class="btn ' + cls + ' dp-fill" data-ask="' + esc(m.ask || m.id || '') + '">' + esc(label) + '</button>'; }
+  function questionList(list) {
+    return '<ul class="dp-miss">' + list.map(function (m) { return '<li><span class="dp-mq">' + esc(M('missingLine', 'חסר מידע:')) + ' ' + esc(m.text) + '</span> ' + askButton(m, M('completeAnswer', 'להשלמת התשובה'), 'link') + '</li>'; }).join('') + '</ul>';
+  }
+  // One card for everything that waits for an answer: how many answers, one button, and (folded) which answers and how to find out. Nothing is claimed about the visitor.
+  function missingCard(items) {
+    var seen = {}, qs = [], how = [];
+    items.forEach(function (it) {
+      var list = it.folded ? it.missing : missingOf(it.card || it);
+      list.forEach(function (m) { if (!seen[m.id]) { seen[m.id] = true; qs.push(m); } });
+      if (!it.folded) { // a single right: where to find out by oneself (a folded item lists no rights)
+        var c = it.card || it, parts = c.parts || [c], links = R().linksOf([c].concat(c.parts ? parts : []));
+        var steps = parts.map(function (f) { return R().stepsHtml(f.step); }).join('');
+        if (steps || links.length) how.push('<details class="rs-more rs-how"><summary>' + esc(c.title) + '</summary>' + chipHtml(c) + steps + R().goHtml(links.slice(0, 1)) + '</details>');
+      }
+    });
+    if (!qs.length) return '';
+    return '<li class="find rs-card dp-card dp-card-missing rs-miss" data-cid="" data-topic="" data-lanes="all"><div><b class="rs-t">' + esc(R().missingCount(qs.length)) + '</b>' +
+      '<p>' + (qs.length === 1 ? 'בלעדיה' : 'בלעדיהן') + ' אי אפשר לומר אם יש מה לבדוק.</p>' + askButton(qs[0], 'להשלים עכשיו', 'dp-fill-main') +
+      '<details class="rs-more rs-which"><summary>' + (qs.length === 1 ? 'איזו תשובה חסרה' : 'אילו תשובות חסרות') + '</summary>' + questionList(qs) + (how.length ? '<h3 class="rs-h">איך לברר לבד</h3>' + how.join('') : '') + '</details></div></li>';
+  }
+  // On the shared screen of the stand a personal one stays a card of its own, so that it can be covered.
+  function privateMissing(c, i) {
+    return R().cardHtml({ cls: 'dp-card dp-card-missing', cid: cidOf(c), attrs: laneAttr(c, 'missing') + ' style="animation-delay:' + (reduce ? 0 : 300 + i * 140) + 'ms"', open: true,
+      domain: topicName(c.topicId), title: c.title, chip: chipHtml(c), body: questionList(missingOf(c)) + R().moreHtml(R().linksOf([c]), '') });
+  }
+  function missingSection(items) {
+    if (!items.length) return '';
+    var priv = [], rest = [];
+    items.forEach(function (it) { if (!it.folded && lx && lx.station && lx.personal(it.card || it)) priv.push(it.card || it); else rest.push(it); });
+    return '<section class="dp-tier dp-missing" id="dp-sec-missing" aria-labelledby="dp-missing-h"><h2 class="sr" id="dp-missing-h">' + esc(M('missingTitle', 'חסר מידע — כדאי להשלים בדיקה')) + '</h2><ul class="finds">' +
+      missingCard(rest) + priv.map(privateMissing).join('') + '</ul></section>';
+  }
+
+  /* ---- the likely findings ---- */
+  function filterHtml(hi) { // ONE row: a chip per domain (a domain that holds only covered findings is not named at the stand), then the claim / professional lanes when they filter something
+    if (!lx) return '';
+    var shownCards = hi.filter(function (c) { return !lx.personal(c); }), ids = [], n = {};
+    shownCards.forEach(function (c) { if (!n[c.topicId]) { n[c.topicId] = 0; ids.push(c.topicId); } n[c.topicId]++; });
+    var count = function (k) { return lx.station ? '' : ' <span class="dp-n">' + k + '</span>'; };
+    var h = '';
+    if (ids.length > 1) h += '<button type="button" class="rs-chip" data-topic="" aria-pressed="true">הכול' + count(hi.length) + '</button>' +
+      ids.map(function (id) { return '<button type="button" class="rs-chip" data-topic="' + esc(id) + '" aria-pressed="false"><span aria-hidden="true">' + iconOf(id) + '</span>' + esc(topicName(id)) + count(n[id]) + '</button>'; }).join('');
+    var bar = lx.L.laneBar(shownCards, lx).filter(function (b) { return b.id !== 'all'; });
+    h += bar.map(function (b) { return '<button type="button" class="rs-chip dl-lane" data-lane="' + esc(b.id) + '" aria-pressed="false">' + esc(b.label) + count(b.n) + '</button>'; }).join('');
+    return h ? '<div class="rs-filter" role="group" aria-label="סינון">' + h + '</div><div id="rs-body"></div>' + (bar.length ? '<p class="dl-sub" id="dl-sub" hidden></p>' : '') : '';
+  }
+  function highSection(hi) {
+    if (!hi.length) return '';
+    var first = hi[0], next = hi.slice(1, CAP), more = hi.slice(CAP);
+    return '<section class="dp-tier dp-high" id="dp-sec-high" aria-labelledby="dp-high-h"><h2 class="rs-start" id="dp-high-h">מאיפה להתחיל</h2><ul class="finds rs-first">' + cardHtml(first, 0, 'high', true) + '</ul>' +
+      filterHtml(hi) + (next.length ? '<ul class="finds dp-top">' + next.map(function (c, i) { return cardHtml(c, i + 1, 'high'); }).join('') + '</ul>' : '') +
+      (more.length ? '<ul class="finds dp-rest" id="dp-high-more" hidden>' + more.map(function (c, i) { return cardHtml(c, i + CAP, 'high'); }).join('') + '</ul>' +
+        '<div class="dp-tog-row"><button type="button" class="btn dp-tog" id="dp-high-tog" aria-expanded="false" aria-controls="dp-high-more" data-n="' + more.length + '">' + esc(R().moreLabel(more.length)) + '</button></div>' : '') + '</section>';
+  }
+  function lowSection(lo) { // off in the content; if it is ever switched on it stays folded
+    if (!lo.length) return '';
+    return '<details class="dp-tier dp-low" id="dp-low"><summary class="dp-tier-h"><span class="dp-tt">' + esc(M('lowTitle', 'סבירות נמוכה')) + '</span> <span class="dp-n">(' + lo.length + ')</span></summary><p class="dp-tier-sub">' + esc(M('lowSub', '')) + '</p><ul class="finds">' + lo.map(function (c, i) { return cardHtml(c, i, 'low'); }).join('') + '</ul></details>';
   }
 
   function result() {
@@ -229,25 +245,6 @@
     setTimeout(reveal, reduce ? 0 : 1000);
   }
 
-  function mapHtml() {
-    if (!lx) return '';
-    var L = lx.L, names = {}; C.topics().forEach(function (t) { names[t.id] = t.name; });
-    var vis = { highCards: res.highCards.filter(function (c) { return !lx.personal(c); }), missingCards: res.missingCards.filter(function (c) { return !lx.personal(c); }) };
-    var hidden = {}; res.highCards.concat(res.missingCards).forEach(function (c) { if (lx.personal(c)) hidden[c.topicId] = true; });
-    var tiles = L.domainMap(E, C.cfg(), C.answers(), vis, C.topic().topics, names, hidden);
-    if (!tiles.some(function (d) { return d.state !== 'none'; })) return '';
-    return '<section class="dm-map" aria-labelledby="dm-h"><h2 id="dm-h">' + esc(M('mapTitle', 'מפת התחומים')) + '</h2><p class="dm-sub">' + esc(M('mapSub', 'מה עלה בכל תחום שנבדק. אפשר ללחוץ על תחום כדי לראות רק אותו.')) + '</p><ul class="dm-tiles">' +
-      tiles.map(function (d) {
-        var inner = '<b>' + esc(d.name) + '</b><span>' + esc(L.tileText(d)) + '</span>';
-        return '<li>' + (d.state === 'none' ? '<div class="dm-tile dm-none">' + inner + '</div>' : '<button type="button" class="dm-tile dm-' + d.state + '" data-topic="' + esc(d.id) + '" aria-pressed="false">' + inner + '</button>') + '</li>';
-      }).join('') + '</ul></section>';
-  }
-  function laneBarHtml() {
-    if (!lx || !lx.bar || !lx.bar.length) return '';
-    return '<div class="dl-lanes" role="group" aria-label="' + esc(M('lanesLabel', 'מסלולי פעולה')) + '">' + lx.bar.map(function (b) {
-      return '<button type="button" class="dl-lane" data-lane="' + esc(b.id) + '" aria-pressed="' + (b.id === 'all') + '">' + esc(b.label) + (lx.station ? '' : ' <span class="dp-n">(' + b.n + ')</span>') + '</button>';
-    }).join('') + '</div><p class="dl-sub" id="dl-sub" hidden></p>';
-  }
   // The filter over the cards already on the page (nothing is dropped from the page; the printed summary of the stand does not depend on it).
   function applyFilter(box) {
     var active = flt.lane !== 'all' || !!flt.topic, left = 0;
@@ -257,53 +254,54 @@
     });
     [].forEach.call(box.querySelectorAll('.dp-rest'), function (ul) { var tog = document.getElementById(ul.id.replace('-more', '-tog')); ul.hidden = active ? false : !(tog && tog.getAttribute('aria-expanded') === 'true'); });
     [].forEach.call(box.querySelectorAll('.dp-tog-row'), function (r) { r.hidden = active; });
-    [].forEach.call(box.querySelectorAll('.dp-tier'), function (t) { t.hidden = active && !t.querySelector('li.dp-card:not([hidden])'); });
-    [].forEach.call(box.querySelectorAll('.dm-tile[data-topic]'), function (b) { b.setAttribute('aria-pressed', String(flt.topic === b.getAttribute('data-topic'))); });
+    var missing = document.getElementById('dp-sec-missing'); if (missing) missing.hidden = active;
+    [].forEach.call(box.querySelectorAll('.rs-chip[data-topic]'), function (b) { var id = b.getAttribute('data-topic'); b.setAttribute('aria-pressed', String(id ? flt.topic === id : !active)); });
     [].forEach.call(box.querySelectorAll('.dl-lane'), function (b) { b.setAttribute('aria-pressed', String(flt.lane === b.getAttribute('data-lane'))); });
+    var body = document.getElementById('rs-body'); if (body) body.innerHTML = R().badge(flt.topic, flt.topic ? iconOf(flt.topic) : ''); // 1.1 item 13: at the head of one public body's group
     var sub = document.getElementById('dl-sub'), lane = lx && lx.L.LANES.filter(function (l) { return l.id === flt.lane; })[0];
     if (sub) { sub.textContent = lane && lane.sub || ''; sub.hidden = !(lane && lane.sub); }
     var empty = document.getElementById('dl-empty'); if (empty) empty.hidden = !(active && !left);
     var live = document.getElementById('dl-live'); if (live) live.textContent = active ? (left ? M('filterShown', 'מוצגים {n} נושאים').replace('{n}', left) : M('filterNone', 'אין נושאים בבחירה הזו')) : '';
   }
   function wireView(box) {
-    [].forEach.call(box.querySelectorAll('.dm-tile[data-topic]'), function (b) {
-      b.addEventListener('click', function () {
-        flt.topic = flt.topic === b.getAttribute('data-topic') ? null : b.getAttribute('data-topic'); applyFilter(box);
-        var sec = document.getElementById('dp-sec-high') || box.querySelector('.dp-tier:not([hidden])'); if (flt.topic && sec) sec.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-      });
+    [].forEach.call(box.querySelectorAll('.rs-chip[data-topic]'), function (b) {
+      b.addEventListener('click', function () { var id = b.getAttribute('data-topic'); if (!id) flt.lane = 'all'; flt.topic = id && flt.topic !== id ? id : null; applyFilter(box); });
     });
-    [].forEach.call(box.querySelectorAll('.dl-lane'), function (b) { b.addEventListener('click', function () { flt.lane = b.getAttribute('data-lane'); applyFilter(box); }); });
+    [].forEach.call(box.querySelectorAll('.dl-lane'), function (b) { b.addEventListener('click', function () { var id = b.getAttribute('data-lane'); flt.lane = flt.lane === id ? 'all' : id; applyFilter(box); }); });
     var reset = document.getElementById('dl-reset'); if (reset) reset.addEventListener('click', function () { flt.lane = 'all'; flt.topic = null; applyFilter(box); });
   }
 
   function reveal() {
     var box = document.getElementById('result'); if (!box) return;
     lx = laneCtx(); flt = { lane: 'all', topic: null };
-    if (lx) lx.bar = lx.L.laneBar(res.highCards.filter(function (c) { return !lx.personal(c); }), lx);
-    var hi = res.highCards, mi = res.missingItems, lo = res.lowCards, n = hi.length, html = '';
-    // The page heading is neutral; the tier names are the section titles. The count (or the reason for no result) is the line under the heading.
-    var sub = n ? (n === 1 ? M('foundOne', 'נושא אחד בסבירות גבוהה שכדאי לבדוק') : M('found', '{n} נושאים בסבירות גבוהה שכדאי לבדוק').replace('{n}', n))
-      : mi.length ? M('insufficient', 'חסר לנו מידע כדי להצביע על הזדמנות לבדיקה') + '. ' + M('insufficientBody', '') : M('none', 'לא עלה נושא מיוחד לבדיקה כרגע') + '. ' + M('noneBody', '');
-    html += '<div class="head"><div class="goldline" aria-hidden="true"></div><h1 id="rt">' + esc(M('resultTitle', 'תוצאות הבדיקה המעמיקה')) + '</h1>' +
-      '<p class="sub dp-resultsub">' + esc(sub) + '</p><p class="prelim">תוצאות ראשוניות בלבד</p></div>';
-    html += mapHtml() + laneBarHtml() + (lx ? '<p class="sr" role="status" id="dl-live"></p><p class="dl-empty" id="dl-empty" hidden>' + esc(M('filterNone', 'אין נושאים בבחירה הזו')) + '. <button type="button" class="btn link" id="dl-reset">' + esc(M('filterReset', 'חזרה לכל הנושאים')) + '</button></p>' : '');
-    html += tierHtml('high', hi, M('highTitle', 'סבירות גבוהה'), M('highSub', ''));
-    html += tierHtml('missing', mi, M('missingTitle', 'חסר מידע — כדאי להשלים בדיקה'), M('missingSub', ''));
-    html += tierHtml('low', lo, M('lowTitle', 'סבירות נמוכה'), M('lowSub', ''));
-    html += '<div class="cta-row dp-cta">' +
-      (!n ? '<button type="button" class="btn link" id="fix">לחזור ולתקן תשובות</button>' : '') + '<a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>';
+    claim = {}; ((C.topic().lanes || {}).claim || []).forEach(function (id) { claim[id] = true; });
+    // a finding whose last day passed is not shown; what has a last day comes first, then what is filed as a claim
+    var day = R().today(), open_ = function (list) { return R().current(list, day, C.cfg().rules); };
+    var hi = R().order(open_(res.highCards), isClaim), lo = open_(res.lowCards);
+    var mi = res.missingItems.filter(function (it) { return open_(it.folded ? it.cards : [it.card || it]).length; });
+    var n = hi.length, dated = R().withDate(hi), asked = {}, open = 0, html = '';
+    mi.forEach(function (it) { (it.folded ? it.missing : missingOf(it.card || it)).forEach(function (m) { if (!asked[m.id]) { asked[m.id] = true; open++; } }); });
+    // the number first; the page heading stays neutral and the line under the number says what it counts
+    html += '<div class="head rs-head"><p class="prelim">תוצאות ראשוניות בלבד</p><h1 id="rt">' + esc(M('resultTitle', 'תוצאות הבדיקה המעמיקה')) + '</h1>' +
+      (n ? '<p class="sub dp-resultsub"><b class="rs-big">' + n + '</b> <span>' + (n === 1 ? 'דבר שכדאי לבדוק' : 'דברים שכדאי לבדוק') + '</span></p>'
+        : '<p class="sub dp-resultsub">' + esc(mi.length ? M('insufficient', 'חסר לנו מידע כדי להצביע על הזדמנות לבדיקה') + '. ' + M('insufficientBody', '') : M('none', 'לא עלה נושא מיוחד לבדיקה כרגע') + '. ' + M('noneBody', '')) + '</p>') +
+      (dated || open ? '<p class="rs-counts">' + (dated ? '<span>' + dated + ' עם מועד</span>' : '') + (open ? '<span>' + esc(R().missingCount(open)) + '</span>' : '') + '</p>' : '') +
+      (n ? '<p class="rs-caveat">' + esc(M('highSub', '')) + '</p>' : '') + '</div>';
+    if (n || mi.length || lo.length) html += '<div class="rs-sheet">' + highSection(hi) + (lx ? '<p class="sr" role="status" id="dl-live"></p><p class="dl-empty" id="dl-empty" hidden>' + esc(M('filterNone', 'אין נושאים בבחירה הזו')) + '. <button type="button" class="btn link" id="dl-reset">' + esc(M('filterReset', 'חזרה לכל הנושאים')) + '</button></p>' : '') + missingSection(mi) + lowSection(lo) + '</div>';
+    html += '<div class="cta-row dp-cta">' + (n ? '<button type="button" class="btn" id="rs-print">הדפסת הסיכום</button>' : '<button type="button" class="btn link" id="fix">לחזור ולתקן תשובות</button>') + '<a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>';
     html += '<p class="brand-sign">כספכם · אל תוותרו על שלכם.</p>';   // the official slogan, as plain text, at the foot of every result
     box.innerHTML = html;
     if (n) box.classList.add('found');
     var rt = document.getElementById('rt'); rt.setAttribute('tabindex', '-1'); rt.focus({ preventScroll: true });
     C.wireFix(function () { C.fixLast(); });
+    if (C.wirePrint) C.wirePrint(box);
     // 1.1 item 16: several services together, the fields that came up as likely first (nothing happens while the switch is off)
     if (n && C.offerServices) C.offerServices(box, box.querySelector('.dp-cta'), hi.map(function (c) { return c.topicId; }), { title: 'בתחומים שעלו בבדיקה' });
     [].forEach.call(box.querySelectorAll('.dp-tog'), function (tog) {
       tog.addEventListener('click', function () {
         var more = document.getElementById(tog.getAttribute('aria-controls')), open = tog.getAttribute('aria-expanded') === 'true';
         more.hidden = open; tog.setAttribute('aria-expanded', String(!open));
-        tog.textContent = open ? 'הצגת כל הנושאים (' + tog.dataset.n + ')' : 'הצגת פחות';
+        tog.textContent = open ? R().moreLabel(Number(tog.dataset.n)) : 'הצגת פחות';
       });
     });
     [].forEach.call(box.querySelectorAll('.dp-fill'), function (b) { b.addEventListener('click', function () { C.goTo(b.dataset.ask); }); });

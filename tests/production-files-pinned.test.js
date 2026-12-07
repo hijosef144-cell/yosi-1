@@ -34,7 +34,7 @@ const IDENTICAL = {
   'kaspchem/assets/engine.js': '9b5f172b8c945717', 'netlify.toml': '8558d9a4c60aa974',
   'netlify/functions/_kaspchem/admin-entry.js': '87ce56ef4c139a49', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '9ee1ef3b28cdc040',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
   'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': 'd5784b3bb3596db4', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
-  'netlify/functions/kaspchem-admin.mjs': 'b24dfa402760754a', 'netlify/functions/kaspchem-config.js': 'b6f49e1b234aa5f1', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'b7ea9e316560597f', 'netlify/functions/send-results.js': 'a28bff58bfae355a',
+  'netlify/functions/kaspchem-admin.mjs': 'b24dfa402760754a', 'netlify/functions/kaspchem-config.js': 'c11bede96d1bc769', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'b7ea9e316560597f', 'netlify/functions/send-results.js': 'a28bff58bfae355a',
 };
 
 test('authentication, the allow-list, the public configuration, the lead and impact functions, the questionnaires, the alerts and the Netlify settings are exactly as they went live', () => {

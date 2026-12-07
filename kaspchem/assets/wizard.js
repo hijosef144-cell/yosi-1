@@ -4,6 +4,7 @@
   var app = document.getElementById('app');
   var main = document.getElementById('main');
   var topicId = (location.pathname.match(/\/kaspchem\/check\/([a-z-]+)/) || [])[1];
+  var claims = []; // the ids of findings that are filed as a claim (from the config)
   var settings = {}, prices = [], busy = false, topics = [], topic = null, answers = {}, order = [], enc = '', goingBack = false, selected = null, several = [];
   var dcfg = null, D = null; // the deep check (kind "deep") only: its composed config, and its screens (assets/deep.js, loaded on demand). Both stay null for every other check.
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -44,7 +45,7 @@
         .then(function (r) { return { topics: r[0].topics.concat((r[1].topics || []).filter(function (t) { return t.kind !== 'deep'; })) }; }); // API down: the deep check is never shown (its switch is unknown)
     }))
     .then(function (c) {
-      topics = c.topics; settings = c.settings || {}; prices = c.prices || [];
+      topics = c.topics; settings = c.settings || {}; prices = c.prices || []; claims = c.claim || [];
       topic = topics.filter(function (t) { return t.id === topicId; })[0];
       if (!topic && topicId === 'deep') { // switched off (or unknown): a friendly page, nothing about the check itself is loaded or computed
         document.title = 'בדיקה מעמיקה – בקרוב – כספכם';
@@ -134,8 +135,20 @@
     },
     wireFix: function (onFix) { // the "fix my answers" button on a result screen
       var fix = document.getElementById('fix'); if (fix && onFix) fix.addEventListener('click', onFix);
-    }
+    },
+    wirePrint: function (box) { return wirePrint(box); }
   };
+  // "print the summary": everything that is folded is opened for the paper and folded back afterwards. Nothing leaves the device.
+  function wirePrint(box) {
+    var b = box.querySelector('#rs-print'); if (!b) return;
+    b.addEventListener('click', function () {
+      var closed = [].slice.call(box.querySelectorAll('details:not([open])')), hidden = [].slice.call(box.querySelectorAll('.dp-rest[hidden], #rs-more[hidden], li.dp-card[hidden], .dp-tier[hidden]'));
+      closed.forEach(function (d) { d.open = true; }); hidden.forEach(function (h) { h.hidden = false; });
+      var done = function () { window.removeEventListener('afterprint', done); closed.forEach(function (d) { d.open = false; }); hidden.forEach(function (h) { h.hidden = true; }); };
+      window.addEventListener('afterprint', done);
+      window.print();
+    });
+  }
 
   /* ---------- question screen ---------- */
   function crumb() { return '<div class="crumb">' + KaspIcon(topic.icon, 28) + '<span>' + esc(topic.name) + '</span><span class="kp-mini" aria-hidden="true">' + KaspProgress.miniHtml() + '</span></div>'; }
@@ -204,7 +217,7 @@
     if (!q) return result();
     var p = E.progress(topic, answers);
     var pct = Math.round(p.done / p.total * 100);
-    var intro = p.done === 0 ? '<p class="help" style="margin-bottom:1rem">' + esc(topic.intro) + '</p>' : '';
+    var intro = p.done === 0 ? window.KaspResults.badge(topic.id, KaspIcon(topic.icon, 36)) + '<p class="help" style="margin-bottom:1rem">' + esc(topic.intro) + '</p>' : '';
     app.innerHTML =
       crumb() +
       '<div class="progress segs" role="progressbar" aria-valuemin="0" aria-valuemax="' + p.total + '" aria-valuenow="' + p.done + '" aria-label="התקדמות בשאלון">' + segs(p) + '</div>' +
@@ -289,43 +302,69 @@
     var box = document.getElementById('result'); if (!box) return;
     var m = topic.messages, n = res.cardCount != null ? res.cardCount : res.count, html = '';
     var routerTwoTier = topic.kind === 'router' && (res.outcome === 'found' || (res.outcome === 'insufficient' && res.infoCardCount > 0));
+    var R = window.KaspResults, outcome = res.outcome, cards = [];
+    if (!routerTwoTier && outcome === 'found') { // a finding whose last day passed is not shown
+      cards = R.order(R.current(res.cards || res.findings, R.today(), topic.rules), isClaim);
+      n = cards.length; if (!n) outcome = 'none';
+    }
     if (routerTwoTier) {
       html += routerResult(res, m);
-    } else if (res.outcome === 'found') {
+    } else if (outcome === 'found') {
       html += '<div class="head"><div class="big" id="num">' + (reduce ? n : 0) + '</div><div class="bigcap">נושאים שכדאי לברר</div><div class="goldline" aria-hidden="true"></div>' +
         (referralMode() ? warmHeadline(n) : '<h1 id="rt">' + esc(n === 1 ? 'זיהינו נושא אחד שכדאי לבדוק' : m.found.replace('{n}', n)) + ' ב' + esc(topic.name) + '</h1>') +
         PRELIM + '</div>' +
         '';
-      var cards = res.cards || res.findings;
-      var list = '<ul class="finds">' + cards.map(function (f, i) {
-          var body = f.parts
-            ? '<span>' + esc(f.intro || '') + '</span>' + f.parts.map(function (p) { return '<span class="fx part"><b>' + esc(p.section || p.title) + '</b> ' + esc(p.why) + (p.step ? ' ' + esc(p.step) : '') + '</span>'; }).join('') + findingExtras({ step: f.step, official: f.official, refer: f.refer }, referralMode())
-            : '<span>' + esc(f.why) + '</span>' + findingExtras(f, referralMode());
-          return '<li class="find" style="animation-delay:' + (reduce ? 0 : 500 + i * 220) + 'ms"><i class="mk" aria-hidden="true"></i><div><b>' + esc(f.title) + '</b>' + body + '</div></li>';
-        }).join('') + '</ul>';
+      var list = resultList(cards);
       var pathsPart = referralReady() ? pathsHtml() : '';
-      var ctaRow = referralReady() || multiOn() ? '<div class="cta-row"><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>' : '<div class="cta-row"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a></div>';
+      var ctaRow = '<div class="cta-row"><button type="button" class="btn' + (referralReady() || multiOn() ? ' link' : '') + '" id="rs-print">הדפסת הסיכום</button><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>';
       html += referralMode() ? summaryFirst(cards, list, pathsPart, ctaRow) : list + pathsPart + ctaRow;   // 3.12: with the automatic route the screen is short: what came up, the way on, and the long explanations folded below
-    } else if (res.outcome === 'insufficient') {
+    } else if (outcome === 'insufficient') {
       html += '<div class="head"><h1 id="rt">' + esc(m.insufficient) + '</h1><p class="sub">' + esc(m.insufficientBody) + '</p>' + PRELIM + '</div>' +
         '<div class="cta-row" style="margin-top:1.6rem"><button type="button" class="btn ghost" id="fix" style="color:#fff">לחזור ולתקן תשובות</button><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>';
     } else {
       html += '<div class="head"><h1 id="rt">' + esc(m.none) + '</h1><p class="sub">' + esc(m.noneBody) + '</p>' + PRELIM + '</div>' +
         '<div class="cta-row" style="margin-top:1.6rem"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a><button type="button" class="btn link" id="fix">לחזור ולתקן תשובות</button></div>';
     }
-    if (referralReady() && res.outcome === 'found') html += '<div id="lead-slot"></div>';
+    if (referralReady() && outcome === 'found') html += '<div id="lead-slot"></div>';
     html += '<p class="brand-sign">כספכם · אל תוותרו על שלכם.</p>';   // the official slogan, as plain text, at the foot of every result
     box.innerHTML = html;
-    if (res.outcome === 'found' && n > 0) box.classList.add('found');
-    if (res.outcome === 'found' && !reduce && n > 0 && document.getElementById('num')) countUp(document.getElementById('num'), n);
+    if (outcome === 'found' && n > 0) box.classList.add('found');
+    if (outcome === 'found' && !reduce && n > 0 && document.getElementById('num')) countUp(document.getElementById('num'), n);
+    wirePrint(box); wireList(box);
     document.getElementById('rt').setAttribute('tabindex', '-1'); document.getElementById('rt').focus({ preventScroll: true });
     if (routerTwoTier) wireRouter();
     var cta = document.getElementById('cta'); if (cta) cta.addEventListener('click', openForm);
     wireChooser(box);
     // 1.1 item 16: after a topic check, or after a quick check that pointed at topics (which establishes nothing, and the list says so)
-    if (res.outcome === 'found') offerServices(box, box.querySelector('.cta-row'), routerTwoTier ? (res.cards || []).map(function (c) { return c.topic || c.group; }) : [topic.id],
+    if (outcome === 'found') offerServices(box, box.querySelector('.cta-row'), routerTwoTier ? (res.cards || []).map(function (c) { return c.topic || c.group; }) : [topic.id],
       { quick: topic.kind === 'router', title: topic.kind === 'router' ? 'בתחומים שהבדיקה הצביעה עליהם' : 'בתחום שבדקתם' });
     var fix = document.getElementById('fix'); if (fix) fix.addEventListener('click', function () { var last = order.pop(); delete answers[last]; save(); goingBack = true; step(); });
+  }
+
+  // which findings are filed as a claim (a content tag of the extended check, sent on its own): the card then says so
+  function isClaim(f) {
+    return (f.parts || [f]).some(function (p) { var id = String(p.base || p.id || ''); return claims.indexOf(id) !== -1 || claims.indexOf(topic.id + '.' + id) !== -1; });
+  }
+  var CAP = 4;
+  function resultList(cards) {
+    var R = window.KaspResults;
+    var one = function (f, i) {
+      var c = isClaim(f);
+      return R.cardHtml({ cid: f.id || '', open: i === 0, title: f.title, tag: c ? 'להגשה' : 'לבדיקה', tagKind: c ? 'claim' : 'check', icon: KaspIcon(topic.icon, 24),
+        attrs: ' style="animation-delay:' + (reduce ? 0 : 500 + i * 160) + 'ms"', body: R.bodyHtml(f) });
+    };
+    var top = cards.slice(0, CAP), more = cards.slice(CAP);
+    return '<div class="rs-sheet">' + R.badge(topic.id, KaspIcon(topic.icon, 36)) + (cards.length > 1 ? '<h2 class="rs-start">מאיפה להתחיל</h2>' : '') + '<ul class="finds rs-list">' + top.map(one).join('') + '</ul>' +
+      (more.length ? '<ul class="finds rs-list" id="rs-more" hidden>' + more.map(function (f, i) { return one(f, i + CAP); }).join('') + '</ul>' +
+        '<div class="rs-tog-row"><button type="button" class="btn rs-tog" id="rs-tog" aria-expanded="false" aria-controls="rs-more" data-n="' + more.length + '">' + R.moreLabel(more.length) + '</button></div>' : '') + '</div>';
+  }
+  function wireList(box) {
+    var tog = box.querySelector('#rs-tog'); if (!tog) return;
+    tog.addEventListener('click', function () {
+      var more = box.querySelector('#rs-more'), open = tog.getAttribute('aria-expanded') === 'true';
+      more.hidden = open; tog.setAttribute('aria-expanded', String(!open));
+      tog.textContent = open ? window.KaspResults.moreLabel(Number(tog.dataset.n)) : 'הצגת פחות';
+    });
   }
 
   /* ---- the way on from a result: act yourself, or ask for a professional. Shown ONLY while the lead gate is open (public.legal_approved = true, set by an

@@ -11,7 +11,7 @@ test.afterAll(async () => { await demo.close(); });
 test.beforeEach(async ({ request }) => { await request.get(BASE + '/__demo/switch?open=1'); });
 
 const FAMILY = { name: 'דנה לוי', phone: '0501234567', email: 'dana.levi@example.test' };
-const TAX = ['שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)', 'יותר ממעסיק אחד באותה שנה', 'לא הוגש ולא קיבלנו', 'לא היה שינוי', 'לא'];
+const TAX = ['שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)', 'יותר ממעסיק אחד באותה שנה', /^(לא הוגש ולא קיבלנו|לא - תעזרו לי לבדוק)$/, 'לא היה שינוי', 'לא'];
 async function toResult(page, answers, opts) {
   await page.goto(BASE + '/kaspchem/check/tax-refunds');
   for (const a of answers) { await page.getByRole('radio', { name: a, exact: true }).first().click(); await page.waitForTimeout(150); }
@@ -97,9 +97,9 @@ test('the result is short: what came up, then two ways on; nothing long is shown
   if (page.viewportSize().width < 700) { const h = (await page.locator('#result').boundingBox()).height; expect(h).toBeLessThan(1150); }   // the closed result block was about 2800 px tall on a phone before the short layout
   // the first way: every next step and every official link, as one simple action each
   await page.locator('#wb-self').click(); await expect(page.locator('#wb-self')).toHaveAttribute('aria-expanded', 'true'); await expect(page.locator('#way-self')).toBeVisible(); await expect(page.locator('#way-pro')).toBeHidden();
-  await expect(page.locator('#way-self')).toContainText('הצעד הבא'); const go = page.locator('#way-self .go-official').first(); await expect(go).toBeVisible(); await expect(go).toHaveText(/^לבדיקה באתר /); await expect(go).toHaveAttribute('href', /^https:\/\//);
+  await expect(page.locator('#way-self')).toContainText('מה עושים'); const go = page.locator('#way-self .go-official').first(); await expect(go).toBeVisible(); await expect(go).toHaveText(/^לבדיקה באתר /); await expect(go).toHaveAttribute('href', /^https:\/\//);
   // the long label with the form number and the date the link was checked are kept, one tap away
-  const more = page.locator('#way-self .links-more').first(); await expect(more).toHaveJSProperty('open', false); await more.locator('summary').click(); await expect(more).toContainText('הקישור נבדק');
+  const more = page.locator('#way-self .rs-more').first(); await expect(more).toHaveJSProperty('open', false); await more.locator('summary').click(); await expect(more).toContainText('הקישור נבדק');
   // the second way: the services, the prices, the way to the form; the first closes
   await page.locator('#wb-pro').click(); await expect(page.locator('#way-pro')).toBeVisible(); await expect(page.locator('#way-self')).toBeHidden(); await expect(page.locator('label.svc')).toHaveCount(2); await expect(page.locator('#cta')).toBeVisible();
   await page.locator('#wb-pro').click(); await expect(page.locator('#way-pro')).toBeHidden();   // pressing the open one closes it

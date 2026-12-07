@@ -206,7 +206,7 @@ test.describe('station mode on the published ten (deep switched on)', () => {
     for (const id of ['#kst-hide', '#kst-end']) expect((await page.locator(id).boundingBox()).height).toBeGreaterThanOrEqual(44);
     await page.locator('.opt:visible').last().scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const gap = await page.evaluate(() => { const last = [...document.querySelectorAll('.opt')].filter((e) => e.offsetParent).pop().getBoundingClientRect(), bar = document.querySelector('.kst-bar').getBoundingClientRect(); return bar.top - last.bottom; });
+    const gap = await page.evaluate(() => { const last = [...document.querySelectorAll('.opt')].filter((e) => e.checkVisibility()).pop().getBoundingClientRect(), bar = document.querySelector('.kst-bar').getBoundingClientRect(); return bar.top - last.bottom; });
     expect(gap).toBeGreaterThanOrEqual(0);
     await page.keyboard.press('Tab'); // the keyboard reaches the bar's buttons
     const reach = await page.evaluate(async () => { const out = []; for (let i = 0; i < 40; i++) { document.activeElement && out.push(document.activeElement.id); const e = new KeyboardEvent('keydown', { key: 'Tab' }); void e; break; } return out; });

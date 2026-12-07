@@ -1,5 +1,5 @@
 'use strict';
-// The result screen of the extended check as a view: domain map, four lanes, "why it came up". The pure parts, proven in node. The screen itself is in tests/e2e/deep-results.spec.js.
+// The result screen of the extended check as a view: the action lanes and "why it came up". The pure parts, proven in node. The screen itself is in tests/e2e/deep-results.spec.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -17,17 +17,16 @@ const card = (o) => Object.assign({ id: 'x.y', base: 'x.y', topicId: 'x', title:
 const OFF = { url: 'https://www.gov.il/x', label: 'L' };
 const PRICES = [{ id: 7, topic: 'x', label: 'S', price: 100, provider: 'P' }];
 
-test('a card is "alone" only with an official https address; "claim" only when the route lists it; per-person copies follow their base rule', () => {
+test('a card is "claim" only when the route lists it; per-person copies follow their base rule; an official address alone makes no lane', () => {
   const o = { claim: L.claimSet({ lanes: { claim: ['x.y'] } }) };
-  assert.equal(L.tagsOf(card({ official: OFF }), o).alone, true);
-  assert.equal(L.tagsOf(card({ official: { url: 'http://insecure.example/' } }), o).alone, false);
-  assert.equal(L.tagsOf(card({}), o).alone, false);
+  assert.deepEqual(L.tagsOf(card({ official: OFF }), o), { claim: true, pro: false });
   assert.equal(L.tagsOf(card({}), o).claim, true);
   assert.equal(L.tagsOf(card({ id: 'x.y@spouse', base: 'x.y' }), o).claim, true, 'a copy for another person is the same kind of card');
-  assert.equal(L.tagsOf(card({ id: 'x.z', base: 'x.z' }), o).claim, false);
-  const folded = { group: 'g', topicId: 'x', title: 'G', parts: [card({ id: 'x.a', base: 'x.a' }), card({ id: 'x.y', base: 'x.y', official: OFF })] };
-  const t = L.tagsOf(folded, o); assert.equal(t.alone, true); assert.equal(t.claim, true);
-  assert.deepEqual(L.laneList({ alone: true, claim: false, pro: true }), ['all', 'alone', 'pro']);
+  assert.equal(L.tagsOf(card({ id: 'x.z', base: 'x.z', official: OFF }), o).claim, false);
+  const folded = { group: 'g', topicId: 'x', title: 'G', parts: [card({ id: 'x.a', base: 'x.a' }), card({ id: 'x.y', base: 'x.y' })] };
+  assert.equal(L.tagsOf(folded, o).claim, true);
+  assert.deepEqual(L.laneList({ claim: true, pro: true }), ['all', 'claim', 'pro']);
+  assert.deepEqual(L.LANES.map((l) => l.id), ['all', 'claim', 'pro'], 'no "do it yourself" lane: it held the same cards as "all"');
 });
 
 test('the professional lane exists only when the gate is open AND the topic has a real public price AND the card has a service tag AND it is not the shared stand screen', () => {
@@ -43,22 +42,15 @@ test('the professional lane exists only when the gate is open AND the topic has 
   assert.equal(L.tagsOf(c, Object.assign({}, open, { proOpen: 'true' })).pro, false, 'only the real boolean opens it');
 });
 
-test('the lane bar shows only lanes that have a card; with only "all" there is no bar; counts are per lane', () => {
+test('the lane bar offers only a lane that really filters; with only "all" there is no bar; counts are per lane', () => {
   const o = { claim: { 'x.b': true }, proOpen: false };
-  const cards = [card({ id: 'x.a', base: 'x.a', official: OFF }), card({ id: 'x.b', base: 'x.b' }), card({ id: 'x.c', base: 'x.c', official: OFF })];
+  const cards = [card({ id: 'x.a', base: 'x.a' }), card({ id: 'x.b', base: 'x.b' }), card({ id: 'x.c', base: 'x.c' })];
   const bar = L.laneBar(cards, o);
-  assert.deepEqual(bar.map((b) => b.id + ':' + b.n), ['all:3', 'alone:2', 'claim:1']);
+  assert.deepEqual(bar.map((b) => b.id + ':' + b.n), ['all:3', 'claim:1']);
   assert.equal(bar.some((b) => b.id === 'pro'), false, 'no professional lane while no service is active');
+  assert.deepEqual(L.laneBar([cards[1]], o), [], 'every card is a claim: the lane would filter nothing');
   assert.deepEqual(L.laneBar([card({})], { claim: {} }), [], 'nothing to switch between');
   assert.deepEqual(L.laneBar([], {}), []);
-});
-
-test('the domain map: a domain appears when the visitor was asked about it or something came up; the chip text is calm and has no score', () => {
-  assert.equal(L.tileText({ state: 'none' }), 'לא עלה נושא מיוחד לפי התשובות');
-  assert.equal(L.tileText({ state: 'found', nFound: 1, nMissing: 0 }), 'נושא אחד לבדיקה');
-  assert.equal(L.tileText({ state: 'found', nFound: 3, nMissing: 1 }), '3 נושאים לבדיקה · חסר מידע');
-  assert.equal(L.tileText({ state: 'missing', nFound: 0, nMissing: 2 }), 'חסר מידע');
-  for (const d of [{ state: 'none' }, { state: 'found', nFound: 2, nMissing: 0 }, { state: 'missing', nFound: 0, nMissing: 1 }]) assert.doesNotMatch(L.tileText(d), /ציון|אחוז|%|מצב כללי|בסדר/);
 });
 
 test('the claim tags in the route are a list of strings, no repeats, each in the form topic.rule', () => {
@@ -66,7 +58,7 @@ test('the claim tags in the route are a list of strings, no repeats, each in the
   assert.ok(Array.isArray(claim) && claim.length >= 10);
   assert.equal(new Set(claim).size, claim.length);
   claim.forEach((id) => assert.match(id, /^[a-z-]+\.[a-z0-9-]+$/, id));
-  assert.equal(Object.keys(ROUTE.lanes).join(), 'claim', 'only the claim lane is content; alone and pro are derived');
+  assert.equal(Object.keys(ROUTE.lanes).join(), 'claim', 'only the claim lane is content; pro is derived');
 });
 
 test('on the real V6 deep check: every claim tag names a real rule; claim cards are about a request or a claim and have an official address', { skip: SKIP_V6 }, () => {
@@ -78,10 +70,9 @@ test('on the real V6 deep check: every claim tag names a real rule; claim cards 
   });
 });
 
-test('on real V6 paths: every card has a reason made of the visitor\'s own answers; the map matches the result; the lanes only hold real cards', { skip: SKIP_V6 }, () => {
+test('on real V6 paths: every card has a reason made of the visitor\'s own answers; the lanes only hold real cards', { skip: SKIP_V6 }, () => {
   const V6 = JSON.parse(fs.readFileSync(V6F, 'utf8')).topics;
-  const cfg = E.buildDeep(ROUTE, V6), names = {}; V6.forEach((t) => { names[t.id] = t.name; });
-  const qById = {}; cfg.questions.forEach((q) => { qById[q.id] = q; });
+  const cfg = E.buildDeep(ROUTE, V6);
   let seed = 23; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
   let cardsSeen = 0, withReason = 0, claimSeen = 0;
   const o = { claim: L.claimSet(ROUTE), proOpen: false, prices: [], station: false };
@@ -89,12 +80,6 @@ test('on real V6 paths: every card has a reason made of the visitor\'s own answe
     const answers = {};
     for (let i = 0; i < 130; i++) { const q = E.deepNext(cfg, answers); if (!q) break; const ops = q.options.filter((x) => !x.unknown); const p = ops[Math.floor(rnd() * ops.length)]; answers[q.id] = q.multi ? [(ops.filter((x) => !x.exclusive)[0] || p).id] : p.id; }
     const res = E.evaluateDeep(cfg, answers), merged = E.deepEffective(cfg, answers).merged;
-    const map = L.domainMap(E, cfg, answers, res, ROUTE.topics, names);
-    // the map agrees with the result
-    assert.equal(map.reduce((n, d) => n + d.nFound, 0), res.highCards.length, 'every card is counted in exactly one domain');
-    assert.equal(map.reduce((n, d) => n + d.nMissing, 0), res.missingCards.length);
-    map.forEach((d) => { assert.ok(ROUTE.topics.includes(d.id)); assert.equal(d.state, d.nFound ? 'found' : (d.nMissing ? 'missing' : 'none')); });
-    assert.deepEqual(map.map((d) => d.id), ROUTE.topics.filter((id) => map.some((d) => d.id === id)), 'the order of the route');
     // reasons
     res.highCards.forEach((c) => {
       cardsSeen++;
@@ -106,7 +91,8 @@ test('on real V6 paths: every card has a reason made of the visitor\'s own answe
         // short titles (1.1) may repeat: a general question and the topic question it fills in
         const same = cfg.questions.filter((x) => x.text === r.q); assert.ok(same.length, 'the question is a real one');
         const given = [].concat(...same.map((q) => [].concat(merged[q.id] || []).map((id) => (q.options.find((x) => x.id === id) || {}).label)));
-        r.a.split('، ').forEach((lab) => assert.ok(given.includes(lab), 'the answer shown (' + lab + ') is one the visitor gave'));
+        let rest = r.a; given.slice().sort((a, b) => String(b).length - String(a).length).forEach((lab) => { if (lab) rest = rest.split(lab).join(''); });
+        assert.equal(rest.replace(/[, ]/g, ''), '', 'the answers shown (' + r.a + ') are ones the visitor gave');
       });
       const t = L.tagsOf(c, o); if (t.claim) claimSeen++;
       assert.equal(t.pro, false, 'no professional lane without a price');

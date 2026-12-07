@@ -13,7 +13,7 @@ test.beforeEach(({}, ti) => { test.skip(!/desktop-1440|mobile-390/.test(ti.proje
 
 async function pick(page, label) {
   const prev = await page.locator('.q h1').first().textContent();
-  await page.getByRole('radio', { name: label, exact: true }).first().click();
+  await page.getByRole('radio', typeof label === 'string' ? { name: label, exact: true } : { name: label }).first().click();
   await page.waitForFunction((p) => { const h = document.querySelector('.q h1'); return !h || h.textContent !== p; }, prev);
 }
 async function runTaxCheck(page) {
@@ -22,7 +22,7 @@ async function runTaxCheck(page) {
   await expect(page).toHaveURL(/\/kaspchem\/check\/tax-refunds/);
   await pick(page, 'שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)');
   await pick(page, 'יותר ממעסיק אחד באותה שנה');
-  await pick(page, 'לא הוגש ולא קיבלנו');
+  await pick(page, /^(לא הוגש ולא קיבלנו|לא - תעזרו לי לבדוק)$/); // with an active approved service the "no" answer offers help
   await pick(page, 'ילד, חתונה, גירושין או שינוי אחר');
   await page.getByRole('radio', { name: 'הפקדנו או תרמנו בשנה האחרונה', exact: true }).first().click();
   await expect(page.locator('#rt')).toContainText('מסים והחזרים', { timeout: 10000 });
@@ -44,7 +44,7 @@ test('one family: check -> findings -> professional option with approved prices 
   // the family
   await runTaxCheck(page);
   await expect(page.locator('.finds .find').first()).toBeVisible();
-  await expect(page.locator('.finds')).toContainText('הצעד הבא');
+  await expect(page.locator('.finds').first()).toContainText('מה עושים');
   await expect(page.locator('.finds a[href^="https://"]').first()).toBeVisible();                       // official links
   const paths = page.locator('.paths');
   await expect(paths).toContainText('לפעול בעצמכם');
@@ -73,7 +73,7 @@ test('one family: check -> findings -> professional option with approved prices 
   const drawer = page.locator('.drawer');
   await expect(drawer).toContainText(family);
   await expect(drawer).toContainText('הסכמות');
-  await expect(drawer).toContainText('עבדתי חלק מהשנה');                                                 // the family's answers are there
+  await expect(drawer).toContainText('שכיר/ה חלק מהשנה');                                                 // the family's answers are there
   await page.locator('#ds').selectOption('contacted');
   await page.locator('#da').fill('יוסף');
   await page.locator('#dv').selectOption({ label: 'החזר מס לשכירים ' + tag });

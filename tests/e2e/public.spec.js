@@ -27,10 +27,10 @@ const noHelpOffer = async (page) => {
   expect((await other.boundingBox()).height).toBeGreaterThanOrEqual(44);
 };
 
-test('landing: five tiles, RTL, no horizontal scroll', async ({ page }, ti) => {
+test('landing: ten cubes, RTL, no horizontal scroll', async ({ page }, ti) => {
   await page.goto('/kaspchem');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.locator('.tile')).toHaveCount(5);
+  await expect(page.locator('.tile')).toHaveCount(10);
   await noHScroll(page);
   await shot(page, ti, 'landing');
 });
@@ -38,7 +38,7 @@ test('landing: five tiles, RTL, no horizontal scroll', async ({ page }, ti) => {
 test('landing: reduced motion keeps tiles static', async ({ browser, baseURL }, ti) => {
   const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: ti.project.use.viewport });
   const page = await ctx.newPage(); await page.goto(baseURL + '/kaspchem');
-  await expect(page.locator('.tile')).toHaveCount(5);
+  await expect(page.locator('.tile')).toHaveCount(10);
   await expect(page.locator('#tiles')).not.toHaveClass(/reveal/);
   await expect(page.locator('#tiles > li').last()).toHaveCSS('opacity', '1');
   await ctx.close();
@@ -121,8 +121,9 @@ test('branding: Kaspchem is a charity organization with Matzpen Kalkali as the p
     expect(text, url).toContain('מצפן כלכלי');
   }
   await page.goto('/kaspchem');
-  await expect(page.locator('#about')).toContainText('הבדיקה הראשונית חינמית');
-  await expect(page.locator('#about')).toContainText('עשויים להיות בתשלום');
+  await expect(page.locator('#free .pay-free')).toContainText('הבדיקה והרשימה');
+  await expect(page.locator('#free .pay-paid')).toContainText('בתשלום, רק אם תבחר');
+  await expect(page.locator('#free .pay-paid')).toContainText('לפני כל התחייבות');
   await expect(page.locator('#org-details')).toBeHidden(); // nothing about legal form is asserted until an admin fills it
 });
 

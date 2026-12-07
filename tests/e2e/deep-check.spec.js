@@ -122,10 +122,9 @@ test.describe('deep check on the published ten', () => {
     await expect(tile).toContainText('בדיקה מקיפה ומעמיקה יותר, עם שאלות המשך לפי התשובות שלכם');
     expect(await tile.innerText()).not.toMatch(/דקות/);   // no time is promised anywhere
     await expect(page.locator('a.qk-tile')).toHaveCount(1); await expect(page.locator('a.qk-tile')).toBeVisible(); // the quick tile is exactly as before
-    await expect(page.locator('.tile')).toHaveCount(5);
+    await expect(page.locator('.tile')).toHaveCount(10);
     const r = await page.evaluate(() => { const b = (s) => { const x = document.querySelector(s).getBoundingClientRect(); return { x: x.x, y: x.y, w: x.width, h: x.height, r: x.right, b: x.bottom }; }; return { q: b('a.qk-tile'), d: b('#dp-tile'), g: b('#tiles'), vw: document.documentElement.clientWidth }; });
-    if (r.vw >= 900) { expect(Math.abs(r.q.y - r.d.y)).toBeLessThanOrEqual(2); expect(r.q.w).toBeLessThan(r.vw * 0.6); expect(Math.abs(r.q.h - r.d.h)).toBeLessThanOrEqual(2); } // side by side, same height
-    else { expect(r.d.y).toBeGreaterThan(r.q.b - 2); expect(Math.abs(r.q.x - r.d.x)).toBeLessThanOrEqual(2); expect(Math.abs(r.q.w - r.d.w)).toBeLessThanOrEqual(2); } // stacked, same width
+    expect(r.d.y).toBeGreaterThan(r.q.b - 2); expect(Math.abs(r.q.x - r.d.x)).toBeLessThanOrEqual(2); expect(Math.abs(r.q.w - r.d.w)).toBeLessThanOrEqual(2); // 1.1: both in the top card, one under the other (phones, tablets and wide screens)
     expect(Math.max(r.q.b, r.d.b)).toBeLessThanOrEqual(r.g.y);                              // both above the topic cubes
     expect(r.d.h).toBeGreaterThanOrEqual(44);
     await nothingSticksOut(page); await noHScroll(page);
@@ -261,17 +260,18 @@ test.describe('deep check on the V6 draft', () => {
     const sec = page.locator('#dp-sec-missing');
     await expect(sec.locator('h2')).toContainText('חסר מידע — כדאי להשלים בדיקה');
     expect(res.counts.missingItems).toBeLessThanOrEqual(3);
-    await expect(sec.locator('.dp-group-card')).toHaveCount(1);                              // ... and the visitor sees exactly ONE card for them
-    const card = sec.locator('.dp-group-card');
-    await expect(card).toContainText('חסרה תשובה אחת, והיא משפיעה על כמה תחומים בבדיקה');
+    await expect(sec.locator('li.rs-miss')).toHaveCount(1);                                  // ... and the visitor sees exactly ONE card for them
+    const card = sec.locator('li.rs-miss');
+    await expect(card.locator('div > .rs-t')).toHaveText(/^(חסרה תשובה אחת|חסרות \d+ תשובות)$/);
+    await expect(card).toContainText('אי אפשר לומר אם יש מה לבדוק.');
+    await expect(card.locator('.dp-miss')).toBeHidden();                                     // the questions are folded; no list of rights in the open card
+    await card.locator('.rs-which > summary').click();
     await expect(card).toContainText('חסר מידע: מה קורה במשפחה');
-    await expect(card).toContainText('תשובה זו משפיעה על כמה תחומים בבדיקה.');
-    await expect(card.locator('li')).toHaveCount(0);                                         // no list of rights
-    await expect(card.locator('details')).toHaveCount(0);
-    const f0 = res.missingCards[0]; expect(f0.why || (f0.parts && f0.parts[0].why)).toBeTruthy();
+    const folded = res.missingItems.find((it) => it.folded), f0 = folded.cards[0]; expect(f0.why || (f0.parts && f0.parts[0].why)).toBeTruthy();
     expect(await sec.innerText()).not.toContain((f0.why || f0.parts[0].why).slice(0, 40));      // no claim about the visitor
-    expect(await sec.innerText()).not.toContain(f0.title);                                      // none of the 15 titles is listed
-    const action = card.getByRole('button', { name: 'להשלמת התשובה' });
+    for (const c of folded.cards) expect(await sec.innerText()).not.toContain(c.title);          // none of the many titles is listed
+    expect((await card.locator('.dp-fill-main').boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const action = card.locator('.dp-miss li', { hasText: 'מה קורה במשפחה' }).getByRole('button', { name: 'להשלמת התשובה' });
     expect((await action.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await nothingSticksOut(page); await noHScroll(page);
     // keyboard: focus the action, Enter takes the visitor to that very question
@@ -284,8 +284,8 @@ test.describe('deep check on the V6 draft', () => {
     await page.locator('#result h1').waitFor({ timeout: 8000 });
     const after = E.evaluateDeep(cfg, Object.assign({}, run.answers, { 'profile.family': ['none'] }));
     expect(after.counts.missingCards).toBeLessThan(res.counts.missingCards);
-    expect((await counts(page)).missing).toBe(after.counts.missingItems);
-    await expect(sec.locator('.dp-group-card')).toHaveCount(0);                              // the folded card is gone: its answer was given
+    expect((await counts(page)).missing).toBe(after.counts.missingItems ? 1 : 0);
+    await expect(page.locator('#result')).not.toContainText('חסר מידע: מה קורה במשפחה');                          // its answer was given
   });
 
   test('per person: the spouse meets a rule\'s conditions and the respondent does not → the question is asked FOR THE SPOUSE, a HIGH card is labelled for the spouse, nothing for the respondent', async ({ page }) => {
@@ -361,9 +361,10 @@ test.describe('deep check on the V6 draft', () => {
     // the spouse's retirement card is NOT in the high tier
     await expect(page.locator('#dp-sec-high .dp-chip', { hasText: 'עבור: בן/בת הזוג' })).toHaveCount(0);
     // the whom question declined: one calm card (several rights wait for this one answer)
-    await expect(miss.locator('.dp-group-card')).toHaveCount(1);
-    await expect(miss.locator('.dp-group-card')).toContainText('מי נפגע או חולה');
-    await miss.locator('.dp-group-card').getByRole('button', { name: 'להשלמת התשובה' }).focus(); await page.keyboard.press('Enter');
+    await expect(miss.locator('li.rs-miss')).toHaveCount(1);
+    await expect(miss.locator('li.rs-miss .dp-miss')).toContainText('מי חולה או נפגע');
+    await miss.locator('.rs-which > summary').click();
+    await miss.locator('.dp-miss li', { hasText: 'מי חולה או נפגע' }).getByRole('button', { name: 'להשלמת התשובה' }).focus(); await page.keyboard.press('Enter');
     await expect(page.locator('.q h1')).toHaveText(cfg.questions.find((x) => x.id === 'profile.who_health').text);
   });
 
@@ -396,7 +397,7 @@ test.describe('deep check on the V6 draft', () => {
     expect((await page.evaluate(() => window.__ring)).pop()).toBe(1);
   });
 
-  test('result: high and missing-information sections in order with the approved headings, four cards first with an expander, three-part cards, no low tier, no help button or contact form', async ({ page }) => {
+  test('result: the number, "where to start", then what is missing, in order; four cards first with an expander; each card has steps, one official button and folded details; no low tier, no help button or contact form', async ({ page }) => {
     const { cfg } = await configOf();
     await openDeep(page);
     // a long result (many high-likelihood topics) and a missing one (an unknown answer)
@@ -410,38 +411,40 @@ test.describe('deep check on the V6 draft', () => {
     const run = await drive(page, cfg, policy);
     const res = E.evaluateDeep(cfg, run.answers), c = await counts(page);
     expect(res.counts.highCards).toBeGreaterThan(4); expect(res.counts.missingItems).toBeGreaterThan(0); expect(res.counts.lowCards).toBe(0);
-    expect(c).toEqual({ high: res.counts.highCards, missing: res.counts.missingItems, low: 0 });
-    await expect(page.locator('#result h1')).toHaveText('תוצאות הבדיקה המעמיקה');                              // a neutral page heading: the tier names are the section titles
-    await expect(page.locator('#result .dp-resultsub')).toHaveText(res.counts.highCards + ' נושאים בסבירות גבוהה שכדאי לבדוק');
+    expect(c).toEqual({ high: res.counts.highCards, missing: 1, low: 0 });
+    await expect(page.locator('#result h1')).toHaveText('תוצאות הבדיקה המעמיקה');                              // a neutral page heading: the number under it says what was found
+    await expect(page.locator('#result .dp-resultsub')).toHaveText(res.counts.highCards + ' דברים שכדאי לבדוק');
     await expect(page.locator('#dp-low')).toHaveCount(0);                                   // the low tier is off: it never appears
     await expect(page.locator('#result')).not.toContainText('סבירות נמוכה');
     const y = (sel) => page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().top + scrollY);
     expect(await y('#dp-sec-high')).toBeLessThan(await y('#dp-sec-missing')); expect(await y('#dp-sec-missing')).toBeLessThan(await y('.dp-cta'));
-    await expect(page.locator('#dp-sec-high h2')).toHaveText('סבירות גבוהה');                                  // the EXACT tier title, no other words
-    await expect(page.locator('#dp-sec-high .dp-tier-sub')).toHaveText('התאמה גבוהה לתנאי הסינון שנבדקו. זו אינה קביעה סופית של זכאות.');
-    await expect(page.locator('#dp-sec-high .dp-n')).toHaveText('(' + res.counts.highCards + ')');
+    await expect(page.locator('#dp-sec-high h2')).toHaveText('מאיפה להתחיל');
+    await expect(page.locator('#result .rs-caveat')).toHaveText('התאמה גבוהה לתנאי הסינון שנבדקו. זו אינה קביעה סופית של זכאות.');
     await expect(page.locator('#dp-sec-missing h2')).toHaveText('חסר מידע — כדאי להשלים בדיקה');
     // four cards first, the rest behind an expander that works by keyboard; nothing is deleted
-    await expect(page.locator('#dp-sec-high .dp-top .dp-card')).toHaveCount(4);
+    await expect(page.locator('#dp-sec-high .rs-first .dp-card')).toHaveCount(1);
+    await expect(page.locator('#dp-sec-high .dp-top .dp-card')).toHaveCount(3);
     await expect(page.locator('#dp-sec-high .dp-card:visible')).toHaveCount(4);
-    const tog = page.locator('#dp-high-tog'); await expect(tog).toHaveText('הצגת כל הנושאים (' + (res.counts.highCards - 4) + ')');
+    const rest = res.counts.highCards - 4, tog = page.locator('#dp-high-tog'); await expect(tog).toHaveText(rest === 1 ? 'עוד נושא אחד' : 'עוד ' + rest + ' נושאים');
     await tog.focus(); await page.keyboard.press('Enter');
     await expect(tog).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#dp-sec-high .dp-card:visible')).toHaveCount(res.counts.highCards);
     expect(await page.evaluate(() => document.activeElement.id)).toBe('dp-high-tog');
     await page.keyboard.press('Space'); await expect(tog).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('#dp-sec-high .dp-card')).toHaveCount(res.counts.highCards);
-    // each high card: what you can get / how it works / who can help (with an official link)
-    const card = page.locator('#dp-sec-high .dp-card').filter({ has: page.locator('a[href^="https://"]') }).first();
-    await expect(card.locator('.dp-pt')).toHaveText('מה כדאי לבדוק');
-    await expect(card.locator('summary')).toHaveText(['איך זה עובד', 'מי יכול לעזור']);
-    await card.locator('details').nth(1).locator('summary').click();
-    await expect(card.locator('details').nth(1).locator('a[href^="https://"]').first()).toBeVisible();
+    // each high card: why it came up, the steps, ONE button to the official page, and the folded details with every link
+    const card = page.locator('#dp-sec-high .dp-card').filter({ has: page.locator('a.go-official') }).first();
+    if (!(await card.locator('details.rs-det').getAttribute('open') !== null)) await card.locator('.rs-sum').click();
+    await expect(card.locator('.rs-do')).toBeVisible();
+    await expect(card.locator('a.go-official')).toHaveCount(1);
+    await expect(card.locator('.rs-more > summary')).toHaveText('עוד פרטים וטפסים');
+    await card.locator('.rs-more > summary').click();
+    await expect(card.locator('.rs-forms a[href^="https://"]').first()).toBeVisible();
     // wording: the single caveat, nothing that claims an entitlement or a time, on the frame of this screen
     const text = await page.locator('#result').innerText();
     expect((text.match(/תוצאות ראשוניות בלבד/g) || []).length).toBe(1);
     const APPROVED_LINE = 'התאמה גבוהה לתנאי הסינון שנבדקו. זו אינה קביעה סופית של זכאות.';   // the one sentence the owner approved under the high tier (it says what the tier is NOT)
-    const frame = (await page.locator('#result .head, #result .dp-tier-h, #result .dp-tier-sub, #result .dp-cta').allInnerTexts()).join(' ');
+    const frame = (await page.locator('#result .head, #result .rs-start, #result .dp-cta').allInnerTexts()).join(' ');
     expect(frame).toContain(APPROVED_LINE);
     expect(frame.replace(APPROVED_LINE, '')).not.toMatch(/מגיע(ים|ות)? לכם|זכאים|זכאי\b|זכאות|זכיתם|הוענק|בוודאות|אושר|דקות/);
     await noHelpOffer(page);                                                                // no help button, no contact form, only "check another topic"
@@ -542,11 +545,13 @@ test.describe('deep check switched off (the default)', () => {
     expect(await page.evaluate(() => localStorage.getItem('kasp:dp'))).toBeNull();
     expect(await page.evaluate(() => document.querySelector('#dp-tile').getBoundingClientRect().height)).toBe(0);
     expect(await page.evaluate(() => getComputedStyle(document.getElementById('dp-feat')).display)).toBe('block');
-    // layout-neutral wrapper: take the quick tile out of it and nothing below moves
-    const pos = () => page.evaluate(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 100) / 100); }; return { q: r('a.qk-tile'), pick: r('#pick'), tiles: r('#tiles'), how: r('#how') }; });
-    const withWrapper = await pos();
-    await page.evaluate(() => { const w = document.getElementById('dp-feat'); w.replaceWith(...w.childNodes); });
-    expect(await pos()).toEqual(withWrapper);
+    // layout-neutral wrapper: take the quick tile out of it and nothing below moves (1.1: on a wide screen the wrapper is the second column of the top card, so this holds below that width)
+    if (page.viewportSize().width < 1000) {
+      const pos = () => page.evaluate(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 100) / 100); }; return { q: r('a.qk-tile'), pick: r('#pick'), tiles: r('#tiles'), about: r('#about') }; });
+      const withWrapper = await pos();
+      await page.evaluate(() => { const w = document.getElementById('dp-feat'); w.replaceWith(...w.childNodes); });
+      expect(await pos()).toEqual(withWrapper);
+    }
     // no shifts caused by the deep check's switch (the page settles with the same layout when the config arrives)
     await page.waitForLoadState('load'); await page.waitForTimeout(300);
     expect(await page.evaluate(() => window.__mine)).toBeLessThan(0.01);
@@ -738,7 +743,7 @@ test.describe('dashboard readiness gate', () => {
   const AS_ADMIN = () => base + '/admin/kaspchem/?test=' + encodeURIComponent('yosi@example.test|admin');
   const openSettings = async (page) => { await page.goto(AS_ADMIN()); await openScreen(page, 'deep'); await page.locator('#dp-panel').waitFor(); };
 
-  test('not ready (the real route: 14 unverified rules, wording not approved): a checklist, the switch is disabled with the explanation, the server refuses with the unmet reasons and writes nothing; nothing leaks to visitors', async ({ page }) => {
+  test('not ready (the real route: the two work-grant rules not yet read by a person, wording not approved): a checklist, the switch is disabled with the explanation, the server refuses with the unmet reasons and writes nothing; nothing leaks to visitors', async ({ page }) => {
     setReady(false);
     await openSettings(page);
     const panel = page.locator('#dp-panel');
@@ -746,7 +751,7 @@ test.describe('dashboard readiness gate', () => {
     const items = panel.locator('.dp-check > li');
     await expect(items).toHaveCount(3);
     await expect(items.nth(0)).toContainText('תוכן V6 מפורסם והתחומים הנדרשים זמינים'); await expect(items.nth(0)).toContainText('מתקיים');
-    await expect(items.nth(1)).toContainText('כל כללי V6 הרלוונטיים אומתו מקצועית'); await expect(items.nth(1)).toContainText('לא מתקיים'); await expect(items.nth(1)).toContainText('14 כללים');
+    await expect(items.nth(1)).toContainText('כל כללי V6 הרלוונטיים אומתו מקצועית'); await expect(items.nth(1)).toContainText('לא מתקיים'); await expect(items.nth(1)).toContainText('2 כללים');
     await expect(items.nth(2)).toContainText('נוסח הבדיקה אושר על ידי הבעלים'); await expect(items.nth(2)).toContainText('לא מתקיים');
     await expect(panel.locator('#dp-state')).toHaveText('כבוי');
     await expect(panel.locator('#dpe')).toBeDisabled();
