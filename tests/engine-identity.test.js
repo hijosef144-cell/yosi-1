@@ -104,14 +104,28 @@ test('golden master: the engine still returns exactly what was recorded for the 
   });
 });
 
-test('V6 draft (unpublished): composed ids are unique, qualifying changes no result, and the golden master is identical', { skip: SKIP_V6 }, () => {
-  const topics = load(V6);
-  assert.deepEqual(E.idCollisions(topics).map((x) => x.id), ['events']);
-  assert.ok(E.idCollisions(topics).every((x) => !x.same));
-  assert.deepEqual(E.lint(E.composeTopics(topics)), []);
-  equivalence(topics, 4000);
-  const snap = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'golden', 'v6-draft.json'), 'utf8'));
-  assert.equal(require('crypto').createHash('sha256').update(fs.readFileSync(V6)).digest('hex'), snap.contentSha256, 'V6 draft content differs from the recorded one');
-  const r = spawnSync('node', [path.join(root, 'scripts', 'golden-master.js'), 'check', V6, path.join(__dirname, 'fixtures', 'golden', 'v6-draft.json')], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
+test('V6 draft (unpublished): composed ids are unique, qualifying changes no result, and the golden master is identical (the STANDALONE topics: the spouse module is deep-only and is stripped)', { skip: SKIP_V6 }, () => {
+  // The extended check carries a spouse module inside two V6 topics (scripts/add-spouse-module.js). Those items are deep-only; a standalone questionnaire must not carry them.
+  // So the standalone topics (what a V6 publish of the topics would contain) are the file WITHOUT them, and they must give exactly what was recorded before the module existed.
+  const SPM = require('../scripts/add-spouse-module.js');
+  const doc = SPM.stripModule(JSON.parse(fs.readFileSync(V6, 'utf8')));
+  const tmp = path.join(require('os').tmpdir(), 'kasp-v6-standalone-' + process.pid + '.json');
+  fs.writeFileSync(tmp, JSON.stringify(doc, null, 2));
+  try {
+    const topics = doc.topics;
+    assert.deepEqual(E.idCollisions(topics).map((x) => x.id), ['events']);
+    assert.ok(E.idCollisions(topics).every((x) => !x.same));
+    assert.deepEqual(E.lint(E.composeTopics(topics)), []);
+    equivalence(topics, 4000);
+    const snap = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'golden', 'v6-draft.json'), 'utf8'));
+    assert.equal(require('crypto').createHash('sha256').update(fs.readFileSync(tmp)).digest('hex'), snap.contentSha256, 'V6 standalone topics differ from the recorded ones');
+    const r = spawnSync('node', [path.join(root, 'scripts', 'golden-master.js'), 'check', tmp, path.join(__dirname, 'fixtures', 'golden', 'v6-draft.json')], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  } finally { fs.unlinkSync(tmp); }
+  // with the module the ids are still collision-free (the module ids are new). Composed as plain topics, the ONLY thing the lint objects to is the one reference to the
+  // reserve group's copy question (tax-refunds.kind@spouse), which exists only in the extended check: proof that the module is deep-only and must not be published as a standalone topic.
+  const withMod = load(V6);
+  assert.deepEqual(E.idCollisions(withMod).map((x) => x.id), ['events']);
+  const problems = E.lint(E.composeTopics(withMod));
+  assert.ok(problems.every((x) => /tax-refunds.kind@spouse/.test(x)), JSON.stringify(problems));
 });
