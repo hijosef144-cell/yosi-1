@@ -730,7 +730,7 @@ test.describe('dashboard readiness gate', () => {
   const AS_ADMIN = () => base + '/admin/kaspchem/?test=' + encodeURIComponent('yosi@example.test|admin');
   const openSettings = async (page) => { await page.goto(AS_ADMIN()); await page.locator('#tabs button[data-t="settings"]').click(); await page.locator('#dp-panel').waitFor(); };
 
-  test('not ready (the real route: 13 unverified rules, wording not approved): a checklist, the switch is disabled with the explanation, the server refuses with the unmet reasons and writes nothing; nothing leaks to visitors', async ({ page }) => {
+  test('not ready (the real route: 14 unverified rules, wording not approved): a checklist, the switch is disabled with the explanation, the server refuses with the unmet reasons and writes nothing; nothing leaks to visitors', async ({ page }) => {
     setReady(false);
     await openSettings(page);
     const panel = page.locator('#dp-panel');
@@ -738,7 +738,7 @@ test.describe('dashboard readiness gate', () => {
     const items = panel.locator('.dp-check > li');
     await expect(items).toHaveCount(3);
     await expect(items.nth(0)).toContainText('תוכן V6 מפורסם והתחומים הנדרשים זמינים'); await expect(items.nth(0)).toContainText('מתקיים');
-    await expect(items.nth(1)).toContainText('כל כללי V6 הרלוונטיים אומתו מקצועית'); await expect(items.nth(1)).toContainText('לא מתקיים'); await expect(items.nth(1)).toContainText('13 כללים');
+    await expect(items.nth(1)).toContainText('כל כללי V6 הרלוונטיים אומתו מקצועית'); await expect(items.nth(1)).toContainText('לא מתקיים'); await expect(items.nth(1)).toContainText('14 כללים');
     await expect(items.nth(2)).toContainText('נוסח הבדיקה אושר על ידי הבעלים'); await expect(items.nth(2)).toContainText('לא מתקיים');
     await expect(panel.locator('#dp-state')).toHaveText('כבוי');
     await expect(panel.locator('#dpe')).toBeDisabled();

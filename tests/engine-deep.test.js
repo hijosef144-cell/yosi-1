@@ -280,14 +280,16 @@ function property(name, topics, n, seed, pUnknown, route) {
     assert.ok(E.deepValidate(cfg, ans), name + ': a path the flow produced must validate');
     const alone = perTopic(cfg, e.merged), high = {}, miss = {};
     const resp = (f) => !f.subject || f.subject === 'me';   // per-person copies are checked by their own property below
+    // the spouse module (content rules marked subject "spouse", deepOnly) is about another person, derived from a profile question, and is checked by its own property in tests/spouse-module.test.js
+    const spouseMod = {}; topics.forEach((t) => (t.rules || []).forEach((r) => { if (r.subject && r.subject !== 'me') spouseMod[t.id + '.' + r.id] = true; }));
     r.high.filter(resp).forEach((f) => { high[f.base] = true; }); r.missing.filter(resp).forEach((f) => { miss[f.base] = true; });
     const hasUnknown = cfg.questions.some((q) => e.merged[q.id] != null && [].concat(e.merged[q.id]).some((id) => q.options.some((o) => o.id === id && o.unknown)));
     // always: high ⊆ alone (never a finding the topic itself would not give), and what the topic gives but is not high is open because of an unknown answer
     Object.keys(high).forEach((id) => assert.ok(alone[id], name + ' path ' + i + ': ' + id + ' is high but the topic alone does not give it'));
-    Object.keys(alone).forEach((id) => { if (!high[id]) assert.ok(miss[id] && hasUnknown, name + ' path ' + i + ': ' + id + ' is given by the topic but is neither high nor missing (or there is no unknown answer)'); });
+    Object.keys(alone).forEach((id) => { if (spouseMod[id]) { delete alone[id]; return; } if (!high[id]) assert.ok(miss[id] && hasUnknown, name + ' path ' + i + ': ' + id + ' is given by the topic but is neither high nor missing (or there is no unknown answer)'); });
     // missing items must name at least one question, and that question must hold an unknown answer or be a follow-up gated by one
     r.missing.forEach((f) => assert.ok(f.missing.length > 0));
-    r.high.concat(r.missing).forEach((f) => { if (f.subject) assert.ok(f.id.indexOf('@') !== -1 || f.subject === 'me'); });
+    r.high.concat(r.missing).forEach((f) => { if (f.subject) assert.ok(f.id.indexOf('@') !== -1 || f.subject === 'me' || spouseMod[f.id]); });
     if (!hasUnknown) {
       // every relevant answer known → exactly the same findings, no missing item
       assert.deepEqual(Object.keys(high).sort(), Object.keys(alone).sort(), name + ' path ' + i);
@@ -433,7 +435,7 @@ test('V6: the profile pre-fills what it is declared to, the rest of those topic 
   assert.equal(E.deriveAnswers(cfg, { 'profile.worknow': 'retired' })['payslip-rights.emp'], undefined);
   const base = { 'profile.home': 'other', 'profile.mortgage': 'no', 'profile.worknow': 'retired', 'profile.workhist': ['none'], 'profile.family': ['none'] };
   const vis = (a) => E.deepEffective(cfg, a).visible;
-  assert.ok(!Object.keys(vis(base)).some((k) => k.indexOf('payslip-rights.') === 0), 'a retiree without employee work in six years is not asked about payslips');
+  assert.ok(!Object.keys(vis(base)).some((k) => k.indexOf('payslip-rights.') === 0 && !/_sp$/.test(k)), 'a retiree without employee work in six years is not asked about payslips (the spouse items, derived from the spouse profile question, belong to the spouse, not to the respondent)');
   assert.ok(vis(base)['household.homeins'], 'home/contents insurance is asked also of someone who lives with family');
   assert.ok(vis(Object.assign({}, base, { 'profile.workhist': ['emp'] }))['payslip-rights.emp']);
   assert.ok(vis(Object.assign({}, base, { 'profile.worknow': 'employee', 'profile.workhist': ['none'] }))['payslip-rights.slip'] || E.deepEffective(cfg, Object.assign({}, base, { 'profile.worknow': 'employee' })).merged['payslip-rights.emp'] === 'now');
@@ -499,7 +501,7 @@ function walkV6(cfg, over) {
   }
   return a;
 }
-const BASE = { 'profile.home': 'owner', 'profile.mortgage': 'no', 'profile.worknow': 'employee', 'profile.workhist': ['emp'] };
+const BASE = { 'profile.home': 'owner', 'profile.mortgage': 'no', 'profile.worknow': 'employee', 'profile.workhist': ['emp'], 'profile.spouseworks': 'other' }; // 'other': the spouse module (tests/spouse-module.test.js) stays out of the family-group tests
 const ni = (r, tier) => r[tier].filter((f) => f.id.indexOf('national-insurance.') === 0).map((f) => f.localId).sort();
 const WHO = (opt, who, extra) => Object.assign({}, BASE, { 'profile.family': [opt], ['profile.who_' + opt]: who }, extra || {});
 
@@ -554,7 +556,7 @@ test('per-person findings: a spouse, child or parent who meets a rule\'s conditi
     assert.equal(hi[0].subjectLabel, label[who], tag); assert.ok(hi[0].id.indexOf('@' + who) !== -1, tag);
     assert.equal(baseHigh(r, rule).filter((f) => f.subject !== who).length, 0, tag + ': nothing for anyone else (the respondent included)');
     // the respondent's own facts are exactly what the respondent said: nothing was derived from the other person's answers
-    assert.deepEqual(E.deriveAnswers(cfg, a), { 'housing.status': 'owner', 'mortgage.has': 'no', 'payslip-rights.emp': 'now', 'tax-refunds.kind': ['emp'], 'national-insurance.now': [opt] }, tag);
+    assert.deepEqual(E.deriveAnswers(cfg, a), { 'housing.status': 'owner', 'mortgage.has': 'no', 'payslip-rights.emp': 'now', 'tax-refunds.kind': ['emp'], 'tax-refunds.kind_sp': ['none'], 'payslip-rights.emp_sp': 'other', 'national-insurance.now': [opt] }, tag);
     const e = E.deepEffective(cfg, a);
     assert.ok(!(e.merged['payslip-rights.emp'] === 'past'), tag + ': the respondent is still an employee now');
     // the same facts when the respondent is the person: HIGH for "me", labelled; nothing for the others
@@ -633,15 +635,15 @@ test('household and other-person rules are NOT held back by the follow-up (a chi
   assert.ok(A(['care'], { 'national-insurance.carefacts': ['elder_noallow'] }).high.filter((f) => f.base === 'national-insurance.ni-ltc').every((f) => !f.subject));
 });
 
-test('rule classification (every topic): each of the 61 active rules (60, one split in two) is classified, event-person rules are exactly the ones with per-person copies; lint catches gaps', { skip: SKIP_V6 }, () => {
+test('rule classification (every topic): each of the 63 active rules (60, one split in two, plus the two of the spouse module) is classified, event-person rules are exactly the ones with per-person copies; lint catches gaps', { skip: SKIP_V6 }, () => {
   const cfg = E.buildDeep(ROUTE, V6), cls = ROUTE.persons.classes;
   const base = cfg.rules.filter((r) => !r.weak && r.status !== 'inactive' && r.id.indexOf('@') === -1);
-  assert.equal(base.length, 61); assert.equal(Object.keys(cls).length, 61);
+  assert.equal(base.length, 63); assert.equal(Object.keys(cls).length, 63);
   base.forEach((r) => { assert.ok(cls[r.id], r.id + ' is classified'); assert.ok(cls[r.id].why.length > 10); });
   const inGroup = {}; ROUTE.persons.groups.forEach((g) => g.rules.forEach((id) => { inGroup[id] = true; }));
   Object.keys(cls).forEach((id) => assert.equal(cls[id].class === 'event-person', !!inGroup[id], id));
   const counts = {}; Object.keys(cls).forEach((id) => { counts[cls[id].class] = (counts[cls[id].class] || 0) + 1; });
-  assert.deepEqual(counts, { respondent: 17, household: 29, 'event-person': 12, 'other-person': 3 });
+  assert.deepEqual(counts, { respondent: 17, household: 29, 'event-person': 12, 'other-person': 5 });
   assert.deepEqual(L.lintDeep(ROUTE, V6, { noStats: true }).errors, []);
   const bad = JSON.parse(JSON.stringify(ROUTE)); delete bad.persons.classes['national-insurance.ni-unemp'];
   assert.ok(L.lintDeep(bad, V6, { noStats: true }).errors.some((e) => /ni-unemp.*אינו מסווג/.test(e)));
@@ -677,10 +679,10 @@ test('per-person expansion (engine, toy content): copies are made from the origi
   assert.ok(L.lintDeep(mkRoute(['t.leaky']), topics, { noStats: true }).errors.some((e) => /נשען על תשובה של המשיב/.test(e)));
 });
 
-test('route: the 13 partially verified rules are recorded as unverified (with a reason), they exist, and findings from them are flagged; the route is not approved', { skip: SKIP_V6 }, () => {
-  assert.equal(ROUTE.unverified.length, 13); assert.equal(ROUTE.approved, false);
+test('route: the 14 partially verified rules (13 plus the spouse tax rule) are recorded as unverified (with a reason), they exist, and findings from them are flagged; the route is not approved', { skip: SKIP_V6 }, () => {
+  assert.equal(ROUTE.unverified.length, 14); assert.equal(ROUTE.approved, false);
   assert.deepEqual(ROUTE.unverified.map((u) => u.id).sort(), ['education-work.ed-haredi-employment', 'household.hh-ins-mortgage', 'housing.hs-damaged', 'housing.hs-daycare', 'housing.hs-empty', 'lost-funds.lf-inherit-open', 'lost-funds.lf-inherit-search',
-    'national-insurance.ni-disability', 'national-insurance.ni-supplement', 'payslip-rights.ps-bal', 'tax-refunds.tx-grant-2024', 'tax-refunds.tx-grant-2025', 'tax-refunds.tx-jobs']);
+    'national-insurance.ni-disability', 'national-insurance.ni-supplement', 'payslip-rights.ps-bal', 'tax-refunds.tx-grant-2024', 'tax-refunds.tx-grant-2025', 'tax-refunds.tx-jobs', 'tax-refunds.tx-jobs-sp']);
   ROUTE.unverified.forEach((u) => assert.ok(u.reason && u.reason.length > 10));
   const cfg = E.buildDeep(ROUTE, V6);
   const r = E.evaluateDeep(cfg, walkV6(cfg, WHO2('retire', ['me'], { 'national-insurance.retirefacts': ['onlypension'] })));
@@ -724,7 +726,8 @@ test('gate g-payslip: employee rights are hidden only for someone self-employed 
 test('sensitive questions: the final set is exactly this one, each optional with "prefer not to answer" that is unknown (never "no"), and each used by an active rule', { skip: SKIP_V6 }, () => {
   const r = L.lintDeep(ROUTE, V6, { noStats: true }), set = r.cfg.questions.filter((q) => q.sensitive && !q.copyOf).map((q) => q.id).sort();
   assert.deepEqual(set, ['education-work.ew', 'education-work.vetlen', 'housing.bti', 'housing.household', 'national-insurance.carefacts', 'national-insurance.healthfacts', 'national-insurance.now', 'national-insurance.retirefacts',
-    'national-insurance.stopfacts', 'national-insurance.survclaim', 'profile.family', 'profile.who_health', 'profile.who_reserve', 'profile.who_retire', 'profile.who_stopped', 'tax-refunds.grantfam', 'tax-refunds.inc']);
+    'national-insurance.stopfacts', 'national-insurance.survclaim', 'payslip-rights.lines_sp', 'payslip-rights.sen_sp', 'payslip-rights.slip_sp', 'profile.family', 'profile.who_health', 'profile.who_reserve', 'profile.who_retire', 'profile.who_stopped',
+    'tax-refunds.events_sp', 'tax-refunds.grantfam', 'tax-refunds.inc', 'tax-refunds.letters_sp']); // the five questions about the spouse (spouse module) are sensitive: they are about another person and answered by the respondent
   r.cfg.questions.filter((q) => q.sensitive).forEach((q) => { const p = q.options.find((o) => o.pna); assert.ok(p && p.unknown && p.label === 'מעדיפ/ה לא לענות', q.id); assert.ok(q.sensitiveWhy && q.sensitiveWhy.length > 10, q.id); assert.ok(r.used[q.id], q.id + ' is used by a rule'); });
   assert.deepEqual(r.errors, []);
   // the three newly sensitive questions: declining is unknown, so the rules that depend on them are missing information
@@ -776,7 +779,7 @@ test('wording: every deep string (route, screens, tile, load/unavailable/coming-
 test('wording, V6 finding texts (not ours): the fields that use the word eligibility or "approved" are listed so a new one is noticed; they say "worth checking", none claims a granted entitlement', { skip: SKIP_V6 }, () => {
   const BAD = /מגיע(ים|ות)? לכם|(?<![א-ת])(זכאים|זכאית|זכאי|זכאות)(?![א-ת])|(?<![א-ת])(מאושר|אושר)(?![א-ת])|זכיתם|הוענק|בוודאות|בטוח שיש|מובטח|תקבלו/, out = [];
   V6.forEach((t) => t.rules.filter((r) => r.status !== 'inactive').forEach((r) => ['title', 'why', 'step', 'refer', 'section'].forEach((k) => { if (BAD.test((r.finding || {})[k] || '')) out.push(t.id + '.' + r.id + '.' + k); })));
-  assert.deepEqual(out.sort(), ["banking-loans.bk-credit-overview.why","housing.hs-daycare.why","housing.hs-disc.title","housing.hs-rentaid.title","housing.hs-rentaid.why","national-insurance.ni-child-disabled.title","national-insurance.ni-child-disabled.why","national-insurance.ni-disability.title","national-insurance.ni-disability.why","national-insurance.ni-ltc.title","national-insurance.ni-ltc.why","national-insurance.ni-selfclosed.title","national-insurance.ni-selfclosed.why","national-insurance.ni-survivors.title","national-insurance.ni-unemp.why","payslip-rights.ps-pen.why","tax-refunds.tx-grant-2024.step","tax-refunds.tx-grant-2024.title","tax-refunds.tx-grant-2025.step","tax-refunds.tx-grant-2025.title"]);
+  assert.deepEqual(out.sort(), ["banking-loans.bk-credit-overview.why","housing.hs-daycare.why","housing.hs-disc.title","housing.hs-rentaid.title","housing.hs-rentaid.why","national-insurance.ni-child-disabled.title","national-insurance.ni-child-disabled.why","national-insurance.ni-disability.title","national-insurance.ni-disability.why","national-insurance.ni-ltc.title","national-insurance.ni-ltc.why","national-insurance.ni-selfclosed.title","national-insurance.ni-selfclosed.why","national-insurance.ni-survivors.title","national-insurance.ni-unemp.why","payslip-rights.ps-pen-sp.why","payslip-rights.ps-pen.why","tax-refunds.tx-grant-2024.step","tax-refunds.tx-grant-2024.title","tax-refunds.tx-grant-2025.step","tax-refunds.tx-grant-2025.title"]);
   // the 5 neutral "מאושר" uses of the previous round are among them or have been rephrased by the strict word-boundary check: no entitlement is ever granted in these texts, they all start from "כדאי לבדוק"
   V6.forEach((t) => t.rules.filter((r) => r.status !== 'inactive').forEach((r) => assert.match(r.finding.title, /^(כדאי|גם אחרי|הצעה)/)));
 });
@@ -823,7 +826,7 @@ test('property (V6): with unknown answers mixed in, a finding for a person is ne
   for (let i = 0; i < 1500; i++) {
     const ans = draw(), r = E.evaluateDeep(cfg, ans);
     r.high.forEach((f) => { assert.ok(!f.missing); });
-    r.missing.forEach((f) => { assert.ok(f.missing.length > 0); if (f.subject && f.subject !== 'me') assert.ok(f.id.indexOf('@' + f.subject) !== -1); });
+    r.missing.forEach((f) => { assert.ok(f.missing.length > 0); if (f.subject && f.subject !== 'me') assert.ok(f.id.indexOf('@' + f.subject) !== -1 || /-sp$/.test(f.id)); });
     assert.equal(new Set(r.high.map((f) => f.id)).size, r.high.length);
   }
 });
@@ -833,5 +836,8 @@ test('property (V6): with unknown answers mixed in, a finding for a person is ne
 test('deep golden master: the composed deep check gives exactly what was recorded on 3,000 seeded paths (published ten, and V6 when present)', () => {
   const G = require('../scripts/golden-deep.js'), dir = path.join(root, 'tests', 'fixtures', 'golden');
   assert.ok(G.check(path.join(root, 'kaspchem', 'content', 'topics.json'), path.join(dir, 'deep-published-v1.json')).same, 'published ten: the deep check changed; re-record on purpose');
-  if (!SKIP_V6) assert.ok(G.check(V6F, path.join(dir, 'deep-v6.json')).same, 'V6: the deep check changed; re-record on purpose');
+  if (!SKIP_V6) {
+    assert.ok(V6.some((t) => t.questions.some((q) => q.id === 'kind_sp')), 'this V6 file does not carry the spouse module: run node scripts/add-spouse-module.js on it');
+    assert.ok(G.check(V6F, path.join(dir, 'deep-v6.json')).same, 'V6: the deep check changed; re-record on purpose');
+  }
 });
