@@ -190,4 +190,20 @@ test.describe('the spouse module on the V6 draft', () => {
     await page.waitForURL(/\/kaspchem\/station$/);
     expect(JSON.parse(await page.evaluate(() => JSON.stringify({ s: Object.keys(sessionStorage), l: Object.keys(localStorage).filter((k) => /^kaspchem/i.test(k)) })))).toEqual({ s: [], l: [] });
   });
+
+  test('the shared screen, a declined question about the spouse: the card with the missing answer is covered too, so nothing on the screen mentions the spouse until it is shown', async ({ page }) => {
+    const cfg = await configOf();
+    await open(page, true);
+    const run = await drive(page, cfg, Object.assign({}, WORKS, WIFE, { 'tax-refunds.events_sp': ['pna'], 'payslip-rights.lines_sp': ['unk'] }));
+    const res = E.evaluateDeep(cfg, run.answers);
+    const openSp = res.missingCards.filter((c) => spouseOf(c) === 'spouse');
+    expect(openSp.length).toBeGreaterThan(0);
+    await page.locator('#result .head').waitFor({ timeout: 10000 });
+    for (const id of ['#dp-high-tog', '#dp-missing-tog']) { const t = page.locator(id); if (await t.count()) await t.click(); }
+    const screen = () => page.locator('#result').innerText();
+    expect(await screen()).not.toContain('בן/בת הזוג');
+    const card = page.locator('li.dp-card-missing[data-cid="' + openSp[0].id + '"]');
+    await card.locator('.kst-reveal').click(); await expect(card).toContainText(titleOf(openSp[0]));
+    await card.locator('.kst-hideagain').click(); expect(await screen()).not.toContain('בן/בת הזוג');
+  });
 });
