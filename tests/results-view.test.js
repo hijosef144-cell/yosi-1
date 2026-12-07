@@ -106,8 +106,24 @@ test('on the V6 package: the two work-grant findings carry their last day, and b
 
 test('item 13: the check lens exists only for the two public bodies, says Kaspchem is not part of them, and uses no official emblem', () => {
   assert.equal(R.badge('mortgage', ''), ''); assert.equal(R.badge(null, ''), ''); assert.equal(R.badge('deep', ''), '');
-  const tax = R.badge('tax-refunds', '<svg></svg>'), ni = R.badge('national-insurance', '<svg></svg>');
+  const tax = R.badge('tax-refunds'), ni = R.badge('national-insurance');
   assert.ok(tax.includes('עוזרים לך לבדוק זכויות מול רשות המסים') && tax.includes('כספכם אינו חלק מרשות המסים ואינו פועל מטעמה.'));
   assert.ok(ni.includes('עוזרים לך לבדוק זכויות מול ביטוח לאומי') && ni.includes('כספכם אינו חלק מביטוח לאומי ואינו פועל מטעמו.'));
-  for (const h of [tax, ni]) { assert.ok(h.includes('את הפעולה מול הגוף עושים בעצמך, באתר הרשמי.')); assert.doesNotMatch(h, /<img|<image|menorah|logo/i); }
+  for (const h of [tax, ni]) { assert.ok(h.includes('את הפעולה מול הגוף עושים בעצמך, באתר הרשמי.')); assert.equal(h.split('<img ').length - 1, 1, 'one logo, the body\'s own'); assert.match(h, /alt=""/); }
+  assert.ok(tax.includes('/kaspchem/assets/logos/tax-authority.png') && ni.includes('/kaspchem/assets/logos/btl.png'));
+});
+
+test('an official logo goes only with the address of that site, and its file is there', () => {
+  const of = (url, label) => R.logoOf({ url, label: label || '' });
+  assert.equal(of('https://www.btl.gov.il/benefits/children/Pages/default.aspx'), 'btl');
+  assert.equal(of('https://harb.cma.gov.il/'), 'har-habituach');
+  assert.match(R.bodyHtml({ id: 'x', step: 'בדקו.', official: { url: 'https://harb.cma.gov.il/', label: 'כל הפוליסות (רשות שוק ההון)' } }), /לבדיקה באתר הר הביטוח<\/a>/);
+  assert.equal(of('https://www.misim.gov.il/gmtrumot/startPage1.aspx'), 'tax-authority');
+  assert.equal(of('https://www.gov.il/he/service/itc135'), 'tax-authority');
+  assert.equal(of('https://www.gov.il/he/service/tax-credit', 'מחשבון (רשות המסים)'), 'tax-authority');
+  assert.equal(of('https://www.gov.il/he/service/assistance-rent-or-public-housing', 'בקשה לסיוע (משרד הבינוי והשיכון)'), 'housing');
+  assert.equal(of('https://www.gov.il/he/pages/tax', 'הנחות בארנונה (משרד הפנים)'), 'gov-il');
+  for (const url of ['https://boi.org.il/x', 'https://itur.mof.gov.il/home/bank', 'https://www.taasuka.gov.il/', 'https://btl.gov.il.evil.example/', 'https://example.com/he/service/itc135', 'http://www.btl.gov.il/']) assert.equal(of(url, 'x (רשות המסים)'), '', url);
+  const fs = require('node:fs'), path = require('node:path');
+  for (const n of ['btl', 'tax-authority', 'housing', 'gov-il', 'har-habituach']) assert.ok(fs.existsSync(path.join(__dirname, '..', 'kaspchem/assets/logos', n + '.png')), n);
 });

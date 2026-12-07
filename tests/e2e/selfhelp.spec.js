@@ -39,17 +39,20 @@ for (const t of topics) {
       await expect(page.locator('#result .find').first()).toBeVisible({ timeout: 10000 });
       const res = E.evaluate(t, p.answers);
       await expect(page.locator('#result .find')).toHaveCount(res.cards.length);
+      // 1.1: the cards are closed and the long details folded; everything is opened here, so that what each one holds can be read
+      await page.evaluate(() => document.querySelectorAll('#result details').forEach((d) => { d.open = true; }));
       for (const f of res.findings) {
         const rule = t.rules.find((r) => r.id === f.id), fin = rule.finding;
         // the card whose TITLE is exactly this finding's title (a title can appear inside another card's text, e.g. "דמי כרטיס")
         const card = page.locator('#result .find').filter({ has: page.getByText(fin.title, { exact: true }) });
         await expect(card).toBeVisible();
-        await expect(card).toContainText('הצעד הבא');
+        await expect(card.locator('.rs-do')).toBeVisible();
         for (const para of fin.step.split('\n')) await expect(card).toContainText(para.slice(0, 40));
         if (fin.official) {
-          await expect(card.getByRole('link', { name: fin.official.label })).toHaveAttribute('href', fin.official.url);
+          await expect(card.locator('a.go-official')).toHaveAttribute('href', fin.official.url);   // one button to the official page ...
+          await expect(card.getByRole('link', { name: fin.official.label })).toHaveAttribute('href', fin.official.url);   // ... and its full name in the list below
           await expect(card.getByRole('link', { name: fin.official.label })).toHaveAttribute('target', '_blank');
-          await expect(card).toContainText('איפה');
+          await expect(card.locator('a.go-official')).toContainText('לבדיקה באתר');
         } else {
           await expect(card.locator('a[target=_blank]')).toHaveCount(0); // the two rules with no official page: the step alone is the help
         }

@@ -217,7 +217,7 @@
     if (!q) return result();
     var p = E.progress(topic, answers);
     var pct = Math.round(p.done / p.total * 100);
-    var intro = p.done === 0 ? window.KaspResults.badge(topic.id, KaspIcon(topic.icon, 36)) + '<p class="help" style="margin-bottom:1rem">' + esc(topic.intro) + '</p>' : '';
+    var intro = p.done === 0 ? window.KaspResults.badge(topic.id) + '<p class="help" style="margin-bottom:1rem">' + esc(topic.intro) + '</p>' : '';
     app.innerHTML =
       crumb() +
       '<div class="progress segs" role="progressbar" aria-valuemin="0" aria-valuemax="' + p.total + '" aria-valuenow="' + p.done + '" aria-label="התקדמות בשאלון">' + segs(p) + '</div>' +
@@ -354,7 +354,7 @@
         attrs: ' style="animation-delay:' + (reduce ? 0 : 500 + i * 160) + 'ms"', body: R.bodyHtml(f) });
     };
     var top = cards.slice(0, CAP), more = cards.slice(CAP);
-    return '<div class="rs-sheet">' + R.badge(topic.id, KaspIcon(topic.icon, 36)) + (cards.length > 1 ? '<h2 class="rs-start">מאיפה להתחיל</h2>' : '') + '<ul class="finds rs-list">' + top.map(one).join('') + '</ul>' +
+    return '<div class="rs-sheet">' + R.badge(topic.id) + (cards.length > 1 ? '<h2 class="rs-start">מאיפה להתחיל</h2>' : '') + '<ul class="finds rs-list">' + top.map(one).join('') + '</ul>' +
       (more.length ? '<ul class="finds rs-list" id="rs-more" hidden>' + more.map(function (f, i) { return one(f, i + CAP); }).join('') + '</ul>' +
         '<div class="rs-tog-row"><button type="button" class="btn rs-tog" id="rs-tog" aria-expanded="false" aria-controls="rs-more" data-n="' + more.length + '">' + R.moreLabel(more.length) + '</button></div>' : '') + '</div>';
   }

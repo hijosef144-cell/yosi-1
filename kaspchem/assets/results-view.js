@@ -77,10 +77,27 @@
     });
     return out;
   }
+  /* An official logo beside a link says one thing: where the link goes. It is chosen by the address, and a page of a body whose logo we do not have gets the gov.il one only if it is on gov.il. */
+  var LOGO_SIZE = { btl: [120, 120], 'tax-authority': [120, 120], housing: [120, 120], 'gov-il': [252, 144], 'har-habituach': [64, 68] };
+  function logoOf(o) {
+    var m = /^https:\/\/([^\/?#]+)([^?#]*)/.exec((o && o.url) || ''); if (!m) return '';
+    var host = m[1].toLowerCase().replace(/^www\./, ''), path = m[2], who = authorityOf(o.label);
+    if (host === 'harb.cma.gov.il') return 'har-habituach';
+    if (host === 'btl.gov.il') return 'btl';
+    if (host === 'misim.gov.il' || host === 'taxes.gov.il') return 'tax-authority';
+    if (host !== 'gov.il') return '';
+    if (who === 'רשות המסים' || /^\/he\/(service\/itc|departments\/israel_tax_authority)/.test(path)) return 'tax-authority';
+    if (who === 'משרד הבינוי והשיכון' || /^\/he\/departments\/ministry_of_construction_and_housing/.test(path)) return 'housing';
+    return 'gov-il';
+  }
+  function logoImg(name, cls) { // decoration: the words beside it already name the body, so a screen reader says it once
+    var d = LOGO_SIZE[name]; if (!d) return '';
+    return '<img class="' + cls + ' lg-' + name + '" src="/kaspchem/assets/logos/' + name + '.png" alt="" width="' + d[0] + '" height="' + d[1] + '" decoding="async">';
+  }
   function goHtml(links) {
     return links.map(function (o) {
-      var who = String(o.label || '').replace(/\s*\([^()]+\)\s*$/, '');
-      return '<p class="rs-link"><a class="go-official" href="' + esc(o.url) + '" target="_blank" rel="noopener noreferrer">' + esc('לבדיקה באתר ' + (authorityOf(o.label) || 'הרשמי')) + '</a>' + (links.length > 1 && who ? ' <small class="go-who">' + esc(who) + '</small>' : '') + '</p>';
+      var who = String(o.label || '').replace(/\s*\([^()]+\)\s*$/, ''), logo = logoOf(o);
+      return '<p class="rs-link"><a class="go-official" href="' + esc(o.url) + '" target="_blank" rel="noopener noreferrer">' + (logo ? logoImg(logo, 'go-logo') : '') + esc('לבדיקה באתר ' + (logo === 'har-habituach' ? 'הר הביטוח' : authorityOf(o.label) || 'הרשמי')) + '</a>' + (links.length > 1 && who ? ' <small class="go-who">' + esc(who) + '</small>' : '') + '</p>';
     }).join('');
   }
   // Everything long waits here: how it works, every official page and form with the day its link was checked, and who can help.
@@ -126,24 +143,15 @@
   function moreLabel(n) { return n === 1 ? 'עוד נושא אחד' : 'עוד ' + n + ' נושאים'; }
   function missingCount(n) { return n === 1 ? 'חסרה תשובה אחת' : 'חסרות ' + n + ' תשובות'; }
 
-  /* ---- 1.1 item 13: the "check lens". Only for the two public bodies the family checks AGAINST. Our own drawing: no state emblem and no official logo (the flag and
-     emblem law, and a logo beside the name reads as a partnership). Letters are placed one by one so that the curved words look the same in every browser. ---- */
-  var BODIES = { 'tax-refunds': { name: 'רשות המסים', from: 'מרשות המסים', their: 'מטעמה' }, 'national-insurance': { name: 'ביטוח לאומי', from: 'מביטוח לאומי', their: 'מטעמו' } };
-  var NARROW = { 'י': 3.2, 'ו': 3.2, 'ן': 3.2, 'ז': 3.6, 'ג': 4.4, 'ל': 5.4, 'ש': 7.6, 'מ': 6.4, 'ם': 6.4, ' ': 3.4 };
-  function arc(words, r, bottom) { // Hebrew reads from right to left: the first letter stands at the right end of the arc, on top and at the bottom alike
-    var widths = words.split('').map(function (c) { return (NARROW[c] || 5.9) + .5; }), total = widths.reduce(function (a, b) { return a + b; }, 0), at = 0;
-    return words.split('').map(function (c, i) {
-      var deg = (total / 2 - (at + widths[i] / 2)) / r * 180 / Math.PI; at += widths[i];
-      return c === ' ' ? '' : '<text x="60" y="' + (bottom ? 60 + r : 60 - r) + '" transform="rotate(' + (bottom ? -deg : deg).toFixed(1) + ' 60 60)">' + esc(c) + '</text>';
-    }).join('');
-  }
-  function badge(topicId, icon) {
+  /* ---- 1.1 item 13: the "check lens". Only for the two public bodies the family checks AGAINST. Their own logo, as it is (supplied by the owner as approved for use, 7.12),
+     and beside it, always, that Kaspchem is not part of that body and does not act for it. ---- */
+  var BODIES = { 'tax-refunds': { name: 'רשות המסים', from: 'מרשות המסים', their: 'מטעמה', logo: 'tax-authority' }, 'national-insurance': { name: 'ביטוח לאומי', from: 'מביטוח לאומי', their: 'מטעמו', logo: 'btl' } };
+  function badge(topicId) {
     var b = BODIES[topicId];
     if (!b) return '';
-    return '<aside class="auth" data-body="' + esc(topicId) + '"><span class="auth-seal" aria-hidden="true"><svg viewBox="0 0 120 120" focusable="false"><circle class="o" cx="60" cy="60" r="57"/><circle class="i" cx="60" cy="60" r="38"/>' +
-      '<g class="up">' + arc('מה כדאי לבדוק מול', 45, false) + '</g><g class="down">' + arc(b.name, 52, true) + '</g></svg><span class="auth-ico">' + (icon || '') + '</span></span>' +
+    return '<aside class="auth" data-body="' + esc(topicId) + '">' + logoImg(b.logo, 'auth-logo') +
       '<div class="auth-t"><p class="auth-h">עוזרים לך לבדוק זכויות מול ' + esc(b.name) + '</p><p class="auth-s">את הפעולה מול הגוף עושים בעצמך, באתר הרשמי.</p><p class="auth-n">כספכם אינו חלק ' + esc(b.from) + ' ואינו פועל ' + esc(b.their) + '.</p></div></aside>';
   }
 
-  return { badge: badge, esc: esc, today: today, past: past, current: current, nearest: nearest, withDate: withDate, order: order, stepsHtml: stepsHtml, authorityOf: authorityOf, linksOf: linksOf, goHtml: goHtml, moreHtml: moreHtml, bodyHtml: bodyHtml, cardHtml: cardHtml, moreLabel: moreLabel, missingCount: missingCount, heDate: heDate };
+  return { badge: badge, logoOf: logoOf, esc: esc, today: today, past: past, current: current, nearest: nearest, withDate: withDate, order: order, stepsHtml: stepsHtml, authorityOf: authorityOf, linksOf: linksOf, goHtml: goHtml, moreHtml: moreHtml, bodyHtml: bodyHtml, cardHtml: cardHtml, moreLabel: moreLabel, missingCount: missingCount, heDate: heDate };
 });

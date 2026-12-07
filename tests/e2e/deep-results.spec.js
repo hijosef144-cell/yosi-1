@@ -120,7 +120,7 @@ test.describe('the extended check result as a view (real V6 content)', () => {
   test('a domain chip shows only that domain; it can be combined with a lane, cleared by pressing again, and a combination with no card says so and offers the way back', async ({ page }) => {
     await open(page, hit.answers);
     const topic = hit.res.highCards[0].topicId, inTopic = hit.res.highCards.filter((c) => c.topicId === topic);
-    await expect(page.locator('.rs-chip')).toHaveCount(new Set(hit.res.highCards.map((c) => c.topicId)).size + 1);
+    await expect(page.locator('.rs-chip[data-topic]')).toHaveCount(new Set(hit.res.highCards.map((c) => c.topicId)).size + 1);   // the domain chips; the lanes share the row
     await expect(page.locator('.rs-chip[data-topic=""] .dp-n')).toHaveText(String(hit.res.highCards.length));
     const chip = page.locator('.rs-chip[data-topic="' + topic + '"]');
     await chip.click(); await expect(chip).toHaveAttribute('aria-pressed', 'true');

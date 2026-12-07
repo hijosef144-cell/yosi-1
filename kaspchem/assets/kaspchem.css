@@ -920,6 +920,9 @@ html.a11y-large { font-size: calc(118.75% + var(--grow) * 1.1875); }
 .find.rs-card .go-official { justify-content: center; width: 100%; min-height: 2.9rem; margin-top: 0; border-radius: 12px; background: var(--gold); border-color: var(--gold); color: var(--ink) !important; }
 .find.rs-card .go-official:hover, .find.rs-card .go-official:focus-visible { background: var(--gold-l); border-color: var(--gold-l); color: var(--ink) !important; }
 .find.rs-card .go-who { display: block; margin-top: .15rem; }
+/* the official logo of the site the button opens, on its own white ground so that every logo keeps its colours */
+.go-logo { flex: none; width: 2.1rem; height: 2.1rem; margin-inline-end: .6rem; padding: 2px; border-radius: 8px; background: #fff; object-fit: contain; }
+.go-logo.lg-gov-il { width: 3.2rem; padding-inline: 4px; }
 .rs-more { margin-top: .6rem; }
 .rs-more > summary { display: list-item; min-height: 2.75rem; padding-block: .55rem; font-weight: 700; color: var(--teal-d); cursor: pointer; }
 .rs-forms { font-size: .92rem; color: #3e5f63; }
@@ -973,20 +976,12 @@ html.kst #rs-print { display: none; }   /* the stand has its own printed sheet *
 }
 /* ---- 1.1 item 13: the check lens beside a public body ---- */
 .auth { display: flex; align-items: center; gap: .9rem; margin: 0 0 1rem; padding: .8rem .9rem; border-radius: 16px; background: #fff; border: 1px solid var(--line); color: var(--ink); text-align: start; }
-.auth-seal { position: relative; flex: none; width: 6rem; height: 6rem; }
-.auth-seal > svg { display: block; width: 100%; height: 100%; }
-.auth-seal .o { fill: #0e3b41; stroke: var(--gold); stroke-width: 3; }
-.auth-seal .i { fill: none; stroke: var(--gold); stroke-width: 1.2; }
-.auth-seal text { font-family: var(--font-body); font-size: 10px; font-weight: 700; text-anchor: middle; fill: var(--gold-l); }
-.auth-seal .down text { fill: #fff; }
-.auth-ico { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
-.auth-ico svg { width: 2.1rem; height: 2.1rem; }
-.auth-ico .a { stroke: var(--gold-l); }
+.auth-logo { flex: none; width: 5rem; height: 5rem; object-fit: contain; }
 .auth-t { min-width: 0; }
 .auth p { margin: 0; line-height: 1.45; }
 .auth .auth-h { font-weight: 900; font-size: 1.02rem; text-wrap: balance; }
 .auth .auth-s { font-size: .92rem; margin-top: .15rem; }
 .auth .auth-n { font-size: .84rem; color: #4a686c; margin-top: .2rem; }
 #rs-body:empty { display: none; }
-@media (max-width: 420px) { .auth { gap: .6rem; padding: .6rem; } .auth-seal { width: 4.5rem; height: 4.5rem; } .auth-ico svg { width: 1.6rem; height: 1.6rem; } .auth .auth-h { font-size: .96rem; } .auth .auth-s { font-size: .85rem; } .auth .auth-n { font-size: .8rem; } }
-@media (forced-colors: active) { .auth { border: 1px solid CanvasText; } .auth-seal { display: none; } }
+@media (max-width: 420px) { .auth { gap: .6rem; padding: .6rem; } .auth-logo { width: 3.75rem; height: 3.75rem; } .auth .auth-h { font-size: .96rem; } .auth .auth-s { font-size: .85rem; } .auth .auth-n { font-size: .8rem; } }
+@media (forced-colors: active) { .auth { border: 1px solid CanvasText; } }

@@ -257,7 +257,7 @@
     var missing = document.getElementById('dp-sec-missing'); if (missing) missing.hidden = active;
     [].forEach.call(box.querySelectorAll('.rs-chip[data-topic]'), function (b) { var id = b.getAttribute('data-topic'); b.setAttribute('aria-pressed', String(id ? flt.topic === id : !active)); });
     [].forEach.call(box.querySelectorAll('.dl-lane'), function (b) { b.setAttribute('aria-pressed', String(flt.lane === b.getAttribute('data-lane'))); });
-    var body = document.getElementById('rs-body'); if (body) body.innerHTML = R().badge(flt.topic, flt.topic ? iconOf(flt.topic) : ''); // 1.1 item 13: at the head of one public body's group
+    var body = document.getElementById('rs-body'); if (body) body.innerHTML = R().badge(flt.topic); // 1.1 item 13: at the head of one public body's group
     var sub = document.getElementById('dl-sub'), lane = lx && lx.L.LANES.filter(function (l) { return l.id === flt.lane; })[0];
     if (sub) { sub.textContent = lane && lane.sub || ''; sub.hidden = !(lane && lane.sub); }
     var empty = document.getElementById('dl-empty'); if (empty) empty.hidden = !(active && !left);
