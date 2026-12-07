@@ -628,6 +628,8 @@ button.dm-tile[aria-pressed="true"] { background: rgba(227,176,75,.22); border-c
 .find .dp-ba { font-weight: 700; }
 .find .dl-pro .btn.link { color: var(--gold-l); min-height: 2.25rem; padding-inline: .3rem; }
 @media (max-width: 30em) { .dl-lane { flex: 1 1 auto; } }
+/* narrow phones: the cards of the extended result lost four tenths of the screen to paddings and the round mark, so the long cards ran to a screen and a half. The mark is decoration (a card keeps its gold edge). */
+@media (max-width: 30em) { .dp-result { padding-inline: .8rem; } .dp-result .find { padding-inline: .8rem; gap: 0; } .dp-result .find .mk { display: none; } }
 @media (forced-colors: active) { .dm-tile, .dl-lane { border: 2px solid CanvasText; } .dl-lane[aria-pressed="true"], button.dm-tile[aria-pressed="true"] { outline: 3px solid Highlight; } }
 @media (forced-colors: active) { .dp-tile { border: 2px solid CanvasText; } .dp-ph-cur { outline: 2px solid Highlight; } }
 
