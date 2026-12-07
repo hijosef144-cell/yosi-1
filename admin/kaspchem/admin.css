@@ -167,5 +167,29 @@ details.extra > summary, details.answers > summary { cursor: pointer; font-weigh
 .adm .glogin { display: inline-flex; align-items: center; gap: .6rem; min-height: 3.25rem; padding: .5rem 1.5rem; border-radius: 999px; border: 1.5px solid #747775; background: #fff; color: #1f1f1f; font-weight: 700; text-decoration: none; }
 .glogin b { font-size: 1.25rem; color: #1a73e8; }
 .tbl td.next { font-weight: 700; }
-/* phones: with five areas the whole menu is shown, wrapped, instead of a strip that has to be scrolled to find "settings" */
-@media (max-width: 700px) { .adm #tabs { flex-wrap: wrap; overflow-x: visible; padding-inline-end: 0; -webkit-mask-image: none; mask-image: none; } .adm #tabs button { padding: .35rem .65rem; } }
+/* phones (1.1 item 5): the five areas are a fixed row at the bottom of the screen, under the thumb */
+@media (max-width: 700px) {
+  .adm #tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 45; background: var(--deep-2); flex-wrap: nowrap; overflow: visible; justify-content: stretch; gap: 0; margin: 0; padding: .25rem .2rem calc(.25rem + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(255,255,255,.16); -webkit-mask-image: none; mask-image: none; }
+  .adm #tabs button { flex: 1 1 0; min-width: 0; white-space: normal; font-size: .76rem; line-height: 1.15; min-height: 3rem; padding: .2rem .1rem; }
+  body.adm { padding-bottom: 4.5rem; }
+  .adm .toast { bottom: 5rem; }
+}
+/* 1.1 item 5: yes / no lists, waiting requests, what is active, and the stand's guide */
+.yn { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; }
+.yn li { display: flex; justify-content: space-between; gap: .8rem; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+.yn li:last-child { border-bottom: 0; }
+.todo li.late { border-inline-start-color: var(--coral); }
+.pill.late { background: #f6d6d1; }
+.tbl small.wait { color: #4a6a6e; font-weight: 400; }
+#livetbl td:last-child { white-space: normal; }
+.station-guide h3 { margin: .9rem 0 .3rem; }
+.station-guide ol, .station-guide ul { margin: 0; padding-inline-start: 1.4rem; }
+.station-guide ul.checks { list-style: none; padding-inline-start: 0; }
+.adm .station-guide ul.checks label { font-weight: 400; display: flex; gap: .5rem; align-items: flex-start; font-size: 1rem; }
+.station-guide input[type=checkbox] { width: 1.1rem; height: 1.1rem; flex: none; margin-top: .2rem; }
+@media print {
+  .adm .top, .adm .subnav, .adm .toast, .adm .no-print, .adm .skip, .adm .view-h { display: none !important; }
+  body.adm { background: #fff; padding: 0; }
+  .adm .station-guide { border: 0; padding: 0; }
+  @page { margin: 14mm; }
+}

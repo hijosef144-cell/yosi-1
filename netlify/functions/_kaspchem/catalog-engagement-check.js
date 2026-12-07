@@ -71,4 +71,39 @@ async function agreementSummary() {
   } catch (e) { return new Map(); }
 }
 
-module.exports = { engagementReady, publicPrices, shownPriceIds, agreementSummary, offeredService };
+// 1.1 item 5, the administrators' screen "what is active": one row per engagement, and whether a family sees it on the site now; if not, every reason that holds it back (codes; the screen
+// words them). READ ONLY, and where the catalog cannot be read the answer is "not available", never an empty "all is well". No cost, compensation or contact detail is selected.
+const ENGAGEMENTS = 'SELECT ps.professional_id, ps.service_id, ps.pricing_id, ps.agreement_state, ps.activation, pr.name AS provider, s.name AS service, s.topic, p.id AS price_id, p.price, p.approved, p.public, p.professional_id AS price_provider, ' +
+  'ss.legal_cleared, (pp.archived_at IS NOT NULL) AS archived, (pp.paused_until IS NOT NULL AND pp.paused_until > now()) AS paused, (pp.capacity_open IS NOT NULL AND pp.capacity_open <= 0) AS full_up ' +
+  'FROM provider_services ps JOIN professionals pr ON pr.id = ps.professional_id JOIN services s ON s.id = ps.service_id LEFT JOIN pricing p ON p.id = ps.pricing_id AND p.service_id = ps.service_id ' +
+  'LEFT JOIN service_settings ss ON ss.service_id = ps.service_id LEFT JOIN provider_profiles pp ON pp.professional_id = ps.professional_id ORDER BY s.name, pr.name, ps.professional_id LIMIT 500';
+async function liveOffers() {
+  try {
+    if ((await priceGuard.catalogState()) !== 'usable') return { available: false, rows: [] };
+    const [rows, open, shown, gate] = await Promise.all([db.query(ENGAGEMENTS), guards.activationOpen(), publicPrices(), db.query("SELECT value FROM settings WHERE key = 'public.legal_approved'")]);
+    const offered = new Set(shown.map((r) => Number(r.id))), requestsOpen = !!gate[0] && gate[0].value === true;
+    return {
+      available: true,
+      rows: rows.map((r) => {
+        const why = [];
+        if (r.activation !== 'active') why.push('not_active');
+        if (r.price_id == null) why.push('no_price');
+        else {
+          if (r.approved !== true) why.push('price_not_approved');
+          else if (r.public !== true) why.push('price_not_public');
+          if (r.price_provider != null && Number(r.price_provider) !== Number(r.professional_id)) why.push('price_of_another_provider');
+        }
+        if (r.legal_cleared !== true) why.push('no_legal_clearance');
+        if (r.archived === true) why.push('provider_archived');
+        if (r.paused === true) why.push('provider_paused');
+        if (r.full_up === true) why.push('provider_full');
+        if (!open) why.push('activation_closed');
+        if (!requestsOpen) why.push('requests_closed');
+        if (!why.length && !offered.has(Number(r.price_id))) why.push('not_offered');   // the public rule and this list disagree: say "no" rather than guess
+        return { provider: r.provider, service: r.service, topic: r.topic, agreement: r.agreement_state, activation: r.activation, price: r.price == null ? null : Number(r.price), has_price: r.price_id != null, shown: !why.length, why };
+      })
+    };
+  } catch (e) { return { available: false, rows: [] }; }
+}
+
+module.exports = { engagementReady, publicPrices, shownPriceIds, agreementSummary, offeredService, liveOffers };

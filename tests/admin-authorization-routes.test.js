@@ -19,7 +19,7 @@ const KEYS = ['KASPCHEM_REQUIRE_ROLE', 'KASPCHEM_GOOGLE_ADMIN_ROLE_EMAILS', 'KAS
 
 // ---- the routes, from the source -----------------------------------------------------------------------------------------------------------------
 const plain = [];
-for (const f of ['admin-router.js', 'admin-ops-routes.js', 'admin-referral-routes.js']) {
+for (const f of ['admin-router.js', 'admin-ops-routes.js', 'admin-referral-routes.js', 'admin-overview-routes.js']) {
   const src = fs.readFileSync(path.join(FN, '_kaspchem', f), 'utf8');
   const found = [...src.matchAll(/\bon\('([A-Z]+)',\s*'([^']+)'/g)];
   assert.equal(found.length, (src.match(/^\s*on\(/gm) || []).length, f + ': a route is declared in a form this test cannot read');

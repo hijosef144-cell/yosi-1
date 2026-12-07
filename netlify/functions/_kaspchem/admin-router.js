@@ -14,6 +14,7 @@ const closure = require('./request-closure');   // 2.12: "cancelled" / "not rele
 const contactNote = require('./contact-note');   // a shared phone: requests whose confirmed details differ from the applicant record
 const referralAdmin = require('./admin-referral-routes');   // 3.12: follow-up of the automatic referral to providers (list, immediate stop, retry)
 const referralLedger = require('./referral');
+const overview = require('./admin-overview-routes');   // 1.1 item 5: the state of the system and "what is active" (read only)
 const ops = require('./admin-ops-routes');   // 2.12: income per service and provider, hand-off of a request to a provider
 
 const STATUSES = ['new', 'contacted', 'in_progress', 'awaiting_client', 'done', 'closed', 'spam'];
@@ -28,30 +29,55 @@ async function audit(actor, action, entity, entityId, detail) {
   await db.query('INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ($1,$2,$3,$4,$5::jsonb)', [actor, action, entity, String(entityId || ''), JSON.stringify(detail || {})]);
 }
 
+// >>> 1.1 item 5 (weeks)
+// The last twelve weeks (a week begins on Sunday), oldest first, each with the number of requests that arrived in it. `days` is [{ day: 'YYYY-MM-DD', n }] in Israel's calendar.
+function weekly(days, now) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(now || new Date());   // 'YYYY-MM-DD'
+  const sunday = (day) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return d.toISOString().slice(0, 10); };
+  const weeks = [], by = {};
+  for (let i = 11; i >= 0; i--) { const d = new Date(sunday(today) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 7 * i); const w = d.toISOString().slice(0, 10); by[w] = weeks.push({ week: w, n: 0 }) - 1; }
+  (days || []).forEach((r) => { const i = by[sunday(r.day)]; if (i !== undefined) weeks[i].n += r.n; });
+  return weeks;
+}
+
+// <<< 1.1 item 5 (weeks)
 // ---- route table: [method, regex, handler(ctx)] ----------------------------------------------------------------
 const routes = [];
 const on = (method, pattern, fn) => routes.push([method, new RegExp('^' + pattern + '$'), fn]);
 
 on('GET', '/me', async (c) => ({ email: c.me.email }));
 
+// >>> 1.1 item 5 (stats)
 on('GET', '/stats', async () => {
-  const [byStatus, byTopic, money] = await Promise.all([
+  const [byStatus, byTopic, money, month, days, prices, incomes] = await Promise.all([
     db.query('SELECT ' + closure.SHOWN_STATUS('r') + ' AS status, count(*)::int AS n FROM treatment_requests r GROUP BY 1'),
     db.query('SELECT topic, count(*)::int AS n FROM treatment_requests GROUP BY topic ORDER BY n DESC'),
-    db.query("SELECT coalesce(sum(amount),0) AS revenue, coalesce(sum(cost),0) AS cost, count(*)::int AS n FROM revenues WHERE status = 'approved'")
+    db.query("SELECT coalesce(sum(amount),0) AS revenue, coalesce(sum(cost),0) AS cost, count(*)::int AS n FROM revenues WHERE status = 'approved'"),
+    // 1.1 item 5: completed this month, requests by week, and what waits for an approval. Days and months are Israel's.
+    db.query("SELECT count(*)::int AS n FROM treatment_requests WHERE status = 'done' AND to_char(updated_at AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM') = to_char(now() AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM')"),
+    db.query("SELECT to_char(created_at AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM-DD') AS day, count(*)::int AS n FROM treatment_requests WHERE created_at > now() - interval '92 days' GROUP BY 1"),
+    db.query('SELECT count(*)::int AS n FROM pricing WHERE approved = false'),
+    db.query("SELECT request_id, count(*)::int AS n FROM revenues WHERE status = 'pending' GROUP BY request_id ORDER BY request_id")
   ]);
   const m = money[0];
-  return { byStatus, byTopic, approved: { revenue: Number(m.revenue), cost: Number(m.cost), profit: Number(m.revenue) - Number(m.cost), count: m.n } };
+  return { byStatus, byTopic, approved: { revenue: Number(m.revenue), cost: Number(m.cost), profit: Number(m.revenue) - Number(m.cost), count: m.n },
+    doneThisMonth: month[0] ? month[0].n : 0, weekly: weekly(days),
+    pending: { prices: prices[0] ? prices[0].n : 0, incomes: incomes.reduce((t, x) => t + x.n, 0), incomeRequests: incomes.slice(0, 5).map((x) => Number(x.request_id)) } };
 });
+// <<< 1.1 item 5 (stats)
 
 // Treatment requests --------------------------------------------------------------------------------------------
 on('GET', '/requests', async (c) => {
   const q = c.query; const where = []; const p = [];
   if (q.status && SHOWN_STATUSES.includes(q.status)) { p.push(q.status); where.push(closure.SHOWN_STATUS('r') + ' = $' + p.length); }
   if (q.topic) { p.push(String(q.topic).slice(0, 40)); where.push('r.topic = $' + p.length); }
+  // >>> 1.1 item 5 (provider filter): by the provider a request is assigned to
+  if (q.provider === 'none') where.push('r.professional_id IS NULL');
+  else if (q.provider && /^\d{1,12}$/.test(String(q.provider))) { p.push(Number(q.provider)); where.push('r.professional_id = $' + p.length); }
+  // <<< 1.1 item 5 (provider filter)
   if (q.q) { p.push('%' + String(q.q).slice(0, 60) + '%'); where.push('(a.name ILIKE $' + p.length + ' OR a.phone LIKE $' + p.length + " OR EXISTS (SELECT 1 FROM request_notes cs WHERE cs.request_id = r.id AND cs.author = '" + contactNote.AUTHOR + "' AND cs.body ILIKE $" + p.length + '))'); }
   const rows = await db.query(
-    `SELECT r.id, r.topic, ${closure.SHOWN_STATUS('r')} AS status, r.assignee, r.outcome, r.created_at, r.consent_marketing, a.id AS applicant_id, a.name, a.phone, a.email,
+    `SELECT r.id, r.topic, ${closure.SHOWN_STATUS('r')} AS status, r.assignee, r.outcome, r.created_at, r.updated_at, r.consent_marketing, a.id AS applicant_id, a.name, a.phone, a.email,
             (SELECT count(*)::int FROM treatment_requests x WHERE x.applicant_id = a.id) AS applicant_requests,
             sv.name AS service_name, pf.name AS provider_name, ${contactNote.FLAG('r')} AS other_contact,
             EXISTS (SELECT 1 FROM audit_log al WHERE al.action = 'request.handoff' AND al.entity = 'request' AND al.entity_id = r.id::text) AS handed_off
@@ -447,7 +473,10 @@ on('POST', '/requests/(\\d+)/outcome/remove', async (c, id) => {
 
 // Settings & audit ----------------------------------------------------------------------------------------------
 on('GET', '/settings', async () => {
-  const rows = await db.query('SELECT key, value, updated_by, updated_at FROM settings ORDER BY key');
+  // >>> 1.1 item 5 (settings)
+  // 1.1 item 5: the ledger of the automatic referrals is kept in this table too (private.referral.<request>.<service>, with the recipient address and a hash). No screen of the settings needs it.
+  const rows = await db.query("SELECT key, value, updated_by, updated_at FROM settings WHERE key NOT LIKE 'private.referral.%' ORDER BY key");
+  // <<< 1.1 item 5 (settings)
   return { settings: rows };
 });
 // The deep check's readiness panel (read only). The checklist is computed from the served content and the route; nothing is stored.
@@ -479,6 +508,7 @@ on('GET', '/audit', async () => ({ audit: await db.query('SELECT actor, action, 
 // ---- entry: caller (kaspchem-admin.mjs) has already authenticated and authorized `me` --------------------------------
 ops.register(on, { audit, idOf });
 referralAdmin.register(on, { audit, idOf });
+overview.register(on);
 
 async function handle(event, me) {
   try {

@@ -6,9 +6,9 @@
   var TEST_USER = LOCAL ? new URLSearchParams(location.search).get('test') : null; // local dev/test only; the server ignores it in production
   // Issue 23: five areas in the menu. Every screen belongs to one area; the rare and technical tools sit apart, under "כלים מתקדמים" inside the settings.
   var TABS = [['dash', 'סקירה'], ['requests', 'פניות'], ['providers', 'נותני שירות ושירותים'], ['results', 'תוצאות ופעילות'], ['settings', 'הגדרות']];
-  var AREA = { dash: 'dash', requests: 'requests', referrals: 'requests', catalog: 'providers', pricing: 'providers', impact: 'results', money: 'results', activity: 'results', settings: 'settings', advanced: 'settings', forms: 'settings', deep: 'settings', services: 'settings', pros: 'settings', mailtest: 'settings', audit: 'settings' };
+  var AREA = { dash: 'dash', requests: 'requests', referrals: 'requests', catalog: 'providers', pricing: 'providers', impact: 'results', money: 'results', activity: 'results', settings: 'settings', advanced: 'settings', forms: 'settings', deep: 'settings', services: 'settings', pros: 'settings', mailtest: 'settings', audit: 'settings', live: 'providers', system: 'settings', station: 'settings' };
   var FIRST = { providers: 'catalog', results: 'impact' };   // the screen an area opens with, when the area is not a screen of its own
-  var SUB = { requests: [['requests', 'כל הפניות'], ['referrals', 'הפניות לספקים']], providers: [['catalog', 'ספקים ושירותים'], ['pricing', 'תמחור']], results: [['impact', 'השפעה באתר'], ['money', 'כסף והכנסות'], ['activity', 'פעילות אחרונה']] };
+  var SUB = { requests: [['requests', 'כל הפניות'], ['referrals', 'הפניות לספקים']], providers: [['catalog', 'ספקים ושירותים'], ['pricing', 'תמחור'], ['live', 'מה פעיל']], results: [['impact', 'השפעה באתר'], ['money', 'כסף והכנסות'], ['activity', 'פעילות אחרונה']] };
   var TOOLS = [['forms', 'עריכת שאלונים', 'טיוטה, תצוגה מקדימה, פרסום וחזרה לגרסה קודמת'], ['deep', 'בדיקה מעמיקה', 'רשימת התנאים והמתג'], ['audit', 'יומן שינויים', 'מי שינה מה ומתי'], ['mailtest', 'בדיקת דואר אליי', 'הודעת בדיקה לכתובת שלך בלבד'], ['services', 'שירותים (המסך הישן)', 'כפי שהיה; היום־יום נמצא ב״נותני שירות ושירותים״'], ['pros', 'בעלי מקצוע (המסך הישן)', 'כפי שהיה; היום־יום נמצא ב״נותני שירות ושירותים״']];
   var navSeq = 0;   // counts screen changes: a late answer of a screen already left is not drawn over the new one
   var loginNote = '';
@@ -127,12 +127,12 @@
   function go(t) {
     t = FIRST[t] || t;
     var area = AREA[t] || 'dash';
-    var subs = SUB[area] || (area !== 'settings' || t === 'settings' ? [] : [t === 'advanced' ? ['settings', 'חזרה להגדרות'] : ['advanced', 'חזרה לכלים מתקדמים']]);
+    var subs = SUB[area] || (area !== 'settings' || t === 'settings' ? [] : [t === 'advanced' || t === 'system' || t === 'station' ? ['settings', 'חזרה להגדרות'] : ['advanced', 'חזרה לכלים מתקדמים']]);
     [].forEach.call(tabsEl.querySelectorAll('button'), function (b) { b.setAttribute('aria-current', b.dataset.t === area ? 'page' : 'false'); });
     subEl.hidden = !subs.length;
     subEl.innerHTML = subs.map(function (s) { return '<button type="button" data-s="' + s[0] + '" aria-current="' + (s[0] === t ? 'page' : 'false') + '">' + s[1] + '</button>'; }).join('');
     navSeq++; view.onclick = null; view.onchange = null;   // the handlers of a screen end with it (the questionnaire editor sets them on the whole view)
-    ({ dash: dash, requests: requests, referrals: referrals, catalog: catalog, pricing: pricing, impact: impact, money: income, activity: activity, settings: settings, advanced: advanced, forms: forms, deep: deep, services: services, pros: pros, mailtest: mailtest, audit: audit })[t]();
+    ({ dash: dash, requests: requests, referrals: referrals, catalog: catalog, pricing: pricing, impact: impact, money: income, activity: activity, settings: settings, advanced: advanced, forms: forms, deep: deep, services: services, pros: pros, mailtest: mailtest, audit: audit, live: liveScreen, system: systemScreen, station: stationScreen })[t]();
     view.focus({ preventScroll: true });
   }
   var H = function (title, extra) { return '<div class="view-h"><h1>' + title + '</h1>' + (extra || '') + '</div>'; };
@@ -161,36 +161,62 @@
     if (isAtProvider(x, f)) return 'לוודא שנוצר קשר';
     return x.provider_name ? 'להעביר לנותן השירות' : 'לבחור נותן שירות';
   }
+  // 1.1 item 5: how long a request has been waiting. Israel's business days are Sunday to Thursday (holidays are not counted out).
+  var IL_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' });
+  function ilNoon(d) { return new Date(IL_DAY.format(new Date(d)) + 'T12:00:00Z'); }
+  function daysSince(d) { return Math.max(0, Math.round((ilNoon(Date.now()) - ilNoon(d)) / 86400000)); }
+  function businessDaysSince(d) { var a = ilNoon(d), b = ilNoon(Date.now()), n = 0; while (a < b && n < 60) { a.setUTCDate(a.getUTCDate() + 1); if (a.getUTCDay() < 5) n++; } return n; }
+  var isLate = function (x) { return x.status === 'new' && businessDaysSince(x.created_at) > 2; };
+  function waitText(x) { var n = daysSince(x.updated_at || x.created_at); return n === 0 ? 'מהיום' : n === 1 ? 'מחכה יום' : 'מחכה ' + n + ' ימים'; }
+  var isHandling = function (x, f) { return (x.status === 'contacted' || x.status === 'in_progress' || x.status === 'awaiting_client') && !isAtProvider(x, f) && !isFailed(x, f); };
+  function dmy(day) { var p = String(day).split('-'); return p[2] + '.' + p[1] + '.' + p[0]; }
   var orNull = function (p) { return p.catch(function (e) { if (e && (e.status === 401 || e.status === 403)) throw e; return null; }); };
 
-  /* ---------- overview: what to do now ---------- */
+  /* ---------- overview: how things stand, what to do now, and what the public sees ---------- */
   function dash() {
     var my = navSeq;
-    Promise.all([api('GET', '/stats'), api('GET', '/requests'), orNull(api('GET', '/referrals')), api('GET', '/settings')]).then(function (a) {
+    Promise.all([api('GET', '/stats'), api('GET', '/requests'), orNull(api('GET', '/referrals')), orNull(api('GET', '/system'))]).then(function (a) {
       if (my !== navSeq) return;
-      var s = a[0], rows = a[1].requests, ref = a[2], flags = refFlags(ref && ref.referrals);
+      var s = a[0], rows = a[1].requests, ref = a[2], sys = a[3], flags = refFlags(ref && ref.referrals);
       var by = {}; s.byStatus.forEach(function (r) { by[r.status] = r.n; });
-      var open = a[3].settings.some(function (x) { return x.key === 'public.legal_approved' && x.value === true; });
+      var open = sys ? sys.flags.requests_open : null;
       var sending = ref ? ref.enabled === true : null;
       var of = function (x) { return flags[x.id] || {}; };
-      var failed = rows.filter(function (x) { return isFailed(x, of(x)); }), fresh = rows.filter(isNew), waiting = rows.filter(isWaiting), sent = rows.filter(function (x) { return isAtProvider(x, of(x)); });
+      var failed = rows.filter(function (x) { return isFailed(x, of(x)); }), fresh = rows.filter(isNew), waiting = rows.filter(isWaiting);
+      var sent = rows.filter(function (x) { return isAtProvider(x, of(x)); }), handling = rows.filter(function (x) { return isHandling(x, of(x)); });
       var unassigned = rows.filter(function (x) { return (x.status === 'contacted' || x.status === 'in_progress') && !x.provider_name && !isFailed(x, of(x)) && !isAtProvider(x, of(x)); });
-      var todo = failed.map(function (x) { return { x: x, text: BAD_TEXT[of(x).bad], bad: true, label: 'לטפל' }; })
-        .concat(fresh.map(function (x) { return { x: x, text: 'חדשה, עוד לא חזרתם למשפחה.', label: 'לפתוח' }; }))
+      // the order of what to do: a send that failed, a family waiting more than two business days, new, without a provider, waiting for the family, then approvals
+      var todo = failed.map(function (x) { return { x: x, text: BAD_TEXT[of(x).bad], cls: 'bad', label: 'לטפל' }; })
+        .concat(fresh.filter(isLate).map(function (x) { return { x: x, text: 'מחכה כבר ' + daysSince(x.created_at) + ' ימים, מעל 2 ימי עסקים.', cls: 'late', label: 'לטפל' }; }))
+        .concat(fresh.filter(function (x) { return !isLate(x); }).map(function (x) { return { x: x, text: 'חדשה, עוד לא חזרתם למשפחה.', label: 'לפתוח' }; }))
         .concat(unassigned.map(function (x) { return { x: x, text: 'עוד לא נבחר נותן שירות.', label: 'לפתוח' }; }))
         .concat(waiting.map(function (x) { return { x: x, text: 'ממתינים לתשובת המשפחה.', label: 'לפתוח' }; }));
       var shown = todo.slice(0, 8);
+      var approvals = [], pend = s.pending || { prices: 0, incomes: 0, incomeRequests: [] };
+      if (pend.prices) approvals.push('<li id="todo-prices"><span><strong>מחירים שממתינים לאישור:</strong> ' + pend.prices + '</span><button type="button" class="btn mini sec" data-go="pricing">לתמחור</button></li>');
+      if (pend.incomes) approvals.push('<li id="todo-incomes"><span><strong>הכנסות שממתינות לאישור:</strong> ' + pend.incomes + '</span><span>' + pend.incomeRequests.map(function (id) { return '<button type="button" class="btn mini sec" data-open="' + id + '">פנייה ' + id + '</button>'; }).join(' ') + '</span></li>');
+      var items = shown.map(function (t) { return '<li' + (t.cls ? ' class="' + t.cls + '"' : '') + '><span><strong>פנייה ' + t.x.id + ' · ' + esc(t.x.name) + ':</strong> ' + t.text + '</span><button type="button" class="btn mini' + (t.cls === 'bad' ? '' : ' sec') + '" data-open="' + t.x.id + '">' + t.label + '</button></li>'; }).concat(approvals);
+      // the state bar: four lines, each says on / off / unknown
+      var bar = function (id, title, on, yes, no, action) { return '<div id="' + id + '"><span><strong>' + title + ':</strong> ' + pill(on === null || on === undefined ? 'לא ידוע' : on ? yes : no, on ? 'done' : '') + '</span>' + action + '</div>'; };
+      var more = function (to, label) { return '<button type="button" class="btn sec mini" data-go="' + to + '">' + label + '</button>'; };
+      var P = sys && sys.public;
+      var seen = function (label, on, text) { return '<li><span>' + label + '</span>' + pill(on === null || on === undefined ? 'לא ידוע' : on ? (text || 'מוצג') : 'לא מוצג', on ? 'done' : '') + '</li>'; };
       view.innerHTML = H('סקירה') +
         '<div class="safety">' +
-        '<div id="s-gate"><span><strong>קבלת פניות מהציבור:</strong> ' + pill(open ? 'פתוחה' : 'סגורה', open ? 'done' : '') + '</span><button type="button" class="btn sec mini" data-go="settings">להגדרות</button></div>' +
-        '<div id="s-send"><span><strong>שליחה אוטומטית לנותני שירות:</strong> ' + pill(sending === null ? 'לא ידוע' : sending ? 'פעילה' : 'כבויה', sending ? 'done' : '') + '</span>' + (sending ? '<button type="button" class="btn danger mini" id="d-stop">עצירה מיידית</button>' : '<button type="button" class="btn sec mini" data-go="referrals">לפרטים</button>') + '</div></div>' +
+        bar('s-gate', 'קבלת פניות מהציבור', open, 'פתוחה', 'סגורה', more('settings', 'להגדרות')) +
+        bar('s-send', 'שליחה אוטומטית לנותני שירות', sending, 'פעילה', 'כבויה', sending ? '<button type="button" class="btn danger mini" id="d-stop">עצירה מיידית</button>' : more('referrals', 'לפרטים')) +
+        bar('s-deep', 'בדיקה מעמיקה', sys && sys.flags.deep_on, 'פעילה', 'כבויה', more('deep', 'לתנאים')) +
+        bar('s-mail', 'דואר התראות למנהלים', sys && sys.flags.alert_mail_set, 'מוגדר', 'לא מוגדר', more('system', 'מצב המערכת')) + '</div>' +
         '<h2 class="sec-h">מה לעשות עכשיו</h2>' +
-        (shown.length ? '<ul class="todo">' + shown.map(function (t) { return '<li' + (t.bad ? ' class="bad"' : '') + '><span><strong>פנייה ' + t.x.id + ' · ' + esc(t.x.name) + ':</strong> ' + t.text + '</span><button type="button" class="btn mini' + (t.bad ? '' : ' sec') + '" data-open="' + t.x.id + '">' + t.label + '</button></li>'; }).join('') + '</ul>' +
+        (items.length ? '<ul class="todo">' + items.join('') + '</ul>' +
           (todo.length > shown.length ? '<p><button type="button" class="btn sec mini" data-go="requests">ועוד ' + (todo.length - shown.length) + ' פניות</button></p>' : '') : '<p class="panel">אין כרגע משהו שמחכה לכם.</p>') +
         '<h2 class="sec-h">תמונת מצב</h2><div class="grid">' +
-        [[by['new'] || 0, 'חדשות', 'new'], [by.awaiting_client || 0, 'ממתינות למשפחה', 'family'], [sent.length, 'אצל נותן שירות', 'sent'], [failed.length, 'שליחה נכשלה', 'failed']].map(function (c) { return '<button type="button" class="stat" data-chip="' + c[2] + '"><b>' + c[0] + '</b><span>' + c[1] + '</span></button>'; }).join('') + '</div>';
+        [[by['new'] || 0, 'חדשות', 'new'], [handling.length, 'בטיפול', 'handling'], [sent.length, 'אצל נותן שירות', 'sent'], [s.doneThisMonth || 0, 'הושלמו החודש', 'done']].map(function (c) { return '<button type="button" class="stat" data-chip="' + c[2] + '"><b>' + c[0] + '</b><span>' + c[1] + '</span></button>'; }).join('') + '</div>' +
+        '<h2 class="sec-h">מה הציבור רואה עכשיו</h2>' +
+        (P ? '<div class="panel" id="s-public"><ul class="yn">' + seen('טופס פנייה באתר', P.requests_open) + seen('מחירים של נותני שירות', P.prices_shown > 0, 'מוצגים: ' + P.prices_shown) + seen('בדיקה מעמיקה', P.deep_shown) +
+          seen('בחירת כמה שירותים יחד', P.several_services) + seen('מונה ההשפעה בדף הבית', P.counter_shown) + seen('פרטי הגוף המשפטי', P.org_details_shown) + '</ul><p>' + more('live', 'מה פעיל') + '</p></div>' : '<p class="panel" id="s-public">לא ניתן לבדוק כרגע.</p>');
       wireGo(view);
-      [].forEach.call(view.querySelectorAll('[data-chip]'), function (b) { b.onclick = function () { rchip = b.dataset.chip; rq = { status: '', topic: '', q: '' }; go('requests'); }; });
+      [].forEach.call(view.querySelectorAll('[data-chip]'), function (b) { b.onclick = function () { var done = b.dataset.chip === 'done'; rchip = done ? 'all' : b.dataset.chip; rq = { status: done ? 'done' : '', topic: '', q: '', provider: '' }; go('requests'); }; });
       [].forEach.call(view.querySelectorAll('[data-open]'), function (b) { b.onclick = function () { detail(b.dataset.open, function () { if (my === navSeq) go('dash'); }); }; });
       var stop = document.getElementById('d-stop'); if (stop) stop.onclick = function () { stopSending(stop, function () { go('dash'); }); };
     }).catch(fail);
@@ -207,7 +233,8 @@
         '<div class="grid"><div class="stat"><b>' + money(s.approved.revenue) + '</b><span>הכנסות מאושרות</span></div><div class="stat"><b>' + money(s.approved.cost) + '</b><span>עלויות</span></div><div class="stat"><b>' + money(s.approved.profit) + '</b><span>רווח (' + s.approved.count + ' רשומות)</span></div></div>' +
         '<h2 style="margin:1.5rem 0 .6rem">הכנסות לפי שירות ונותן שירות</h2><div id="rr"><div class="row"><div><label for="rrf">מתאריך</label><input id="rrf" type="date"></div><div><label for="rrt">עד תאריך</label><input id="rrt" type="date"></div><div><button class="btn sec" id="rrgo">הצגה</button></div></div><div id="rrbody"></div></div>' +
         '<h2 style="margin:1.5rem 0 .6rem">פניות לפי תחום</h2>' +
-        (s.byTopic.length ? '<table class="tbl"><tbody>' + s.byTopic.map(function (r) { return '<tr><td>' + esc(topicNames[r.topic] || r.topic) + '</td><td>' + r.n + '</td></tr>'; }).join('') + '</tbody></table>' : '<p>עדיין אין פניות.</p>');
+        (s.byTopic.length ? '<table class="tbl"><tbody>' + s.byTopic.map(function (r) { return '<tr><td>' + esc(topicNames[r.topic] || r.topic) + '</td><td>' + r.n + '</td></tr>'; }).join('') + '</tbody></table>' : '<p>עדיין אין פניות.</p>') +
+        '<h2 style="margin:1.5rem 0 .6rem">פניות לפי שבוע (12 השבועות האחרונים)</h2><table class="tbl" id="weekly"><thead><tr><th>שבוע שמתחיל ב־</th><th>פניות</th></tr></thead><tbody>' + (s.weekly || []).slice().reverse().map(function (w) { return '<tr><td>' + dmy(w.week) + '</td><td>' + w.n + '</td></tr>'; }).join('') + '</tbody></table>';
       var rr = document.getElementById('rr');
       revenueReport(rr, '', '');
       document.getElementById('rrgo').onclick = function () { revenueReport(rr, document.getElementById('rrf').value, document.getElementById('rrt').value); };
@@ -215,16 +242,21 @@
   }
 
   /* ---------- requests: one place for a family's request, from the first call to the end ---------- */
-  var rq = { status: '', topic: '', q: '' }, rchip = 'all';
-  var CHIPS = [['all', 'הכול'], ['new', 'חדשות'], ['family', 'ממתינות למשפחה'], ['sent', 'אצל נותן שירות'], ['failed', 'שליחה נכשלה'], ['closed', 'סגורות']];
-  var CHIP = { all: function () { return true; }, new: isNew, family: isWaiting, sent: isAtProvider, failed: isFailed, closed: function (x) { return !!ENDED[x.status]; } };
+  var rq = { status: '', topic: '', q: '', provider: '' }, rchip = 'all';
+  var CHIPS = [['all', 'הכול'], ['new', 'חדשות'], ['handling', 'בטיפול'], ['family', 'ממתינות למשפחה'], ['sent', 'אצל נותן שירות'], ['failed', 'שליחה נכשלה'], ['closed', 'סגורות']];
+  var CHIP = { all: function () { return true; }, new: isNew, handling: isHandling, family: isWaiting, sent: isAtProvider, failed: isFailed, closed: function (x) { return !!ENDED[x.status]; } };
   function requests() {
     var my = navSeq;
     view.innerHTML = H('פניות') +
       '<div class="chips" role="group" aria-label="סינון מהיר">' + CHIPS.map(function (c) { return '<button type="button" data-chip="' + c[0] + '" aria-pressed="' + (rchip === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="panel row"><div><label for="fs">סטטוס</label><select id="fs"><option value="">הכול</option>' + Object.keys(STATUS).map(function (k) { return '<option value="' + k + '"' + (rq.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('') + '</select></div>' +
-      '<div><label for="ft">תחום</label><select id="ft">' + topicOpts(rq.topic, 'הכול') + '</select></div><div><label for="fq">חיפוש שם/טלפון</label><input id="fq" type="search" value="' + esc(rq.q) + '"></div><div><button class="btn" id="fgo">סינון</button></div></div><div id="rlist" class="scroll"></div>';
-    document.getElementById('fgo').onclick = function () { rq = { status: fs.value, topic: ft.value, q: fq.value }; load(); };
+      '<div><label for="ft">תחום</label><select id="ft">' + topicOpts(rq.topic, 'הכול') + '</select></div><div><label for="fq">חיפוש שם/טלפון</label><input id="fq" type="search" value="' + esc(rq.q) + '"></div><div><label for="fp">נותן שירות</label><select id="fp"><option value="">הכול</option><option value="none"' + (rq.provider === 'none' ? ' selected' : '') + '>בלי נותן שירות</option></select></div><div><button class="btn" id="fgo">סינון</button></div></div><div id="rlist" class="scroll"></div>';
+    orNull(api('GET', '/professionals')).then(function (r) {
+      if (my !== navSeq || !r) return;
+      var sel = document.getElementById('fp');
+      r.professionals.forEach(function (p) { var o = document.createElement('option'); o.value = p.id; o.textContent = p.name; o.selected = rq.provider === String(p.id); sel.appendChild(o); });
+    });
+    document.getElementById('fgo').onclick = function () { rq = { status: fs.value, topic: ft.value, q: fq.value, provider: document.getElementById('fp').value }; load(); };
     [].forEach.call(view.querySelectorAll('[data-chip]'), function (b) { b.onclick = function () { rchip = b.dataset.chip; [].forEach.call(view.querySelectorAll('[data-chip]'), function (o) { o.setAttribute('aria-pressed', String(o === b)); }); load(); }; });
     function load() {
       var qs = Object.keys(rq).filter(function (k) { return rq[k]; }).map(function (k) { return k + '=' + encodeURIComponent(rq[k]); }).join('&');
@@ -234,7 +266,7 @@
         var rows = a[0].requests.filter(function (x) { return CHIP[rchip](x, of(x)); });
         document.getElementById('rlist').innerHTML = rows.length ?
           '<table class="tbl req"><thead><tr><th>#</th><th>שם</th><th>טלפון</th><th>תחום</th><th>תוצאה</th><th>סטטוס</th><th>שיוך</th><th>אחראי</th><th>תאריך</th><th>הצעד הבא</th></tr></thead><tbody>' + rows.map(function (x) {
-            return '<tr class="click" tabindex="0" data-id="' + x.id + '"><td>' + x.id + '</td><td>' + esc(x.name) + (x.applicant_requests > 1 ? ' <span class="pill">' + x.applicant_requests + ' בקשות</span>' : '') + (x.other_contact ? ' <span class="pill ref-held other-contact">פרטים אחרים בפנייה</span>' : '') + '</td><td dir="ltr">' + esc(x.phone) + '</td><td>' + esc(topicNames[x.topic] || x.topic) + '</td><td>' + ({ found: 'זוהה נושא', insufficient: 'חסר מידע', none: 'לא זוהה' }[x.outcome]) + '</td><td><span class="pill ' + x.status + '">' + STATUS[x.status] + '</span>' + (isFailed(x, of(x)) ? ' <span class="pill ref-failed">' + BAD_PILL[of(x).bad] + '</span>' : '') + '</td><td>' + (x.service_name || x.provider_name ? esc(x.service_name || '') + (x.provider_name ? '<br><small>' + esc(x.provider_name) + (x.handed_off ? ' · הועבר' : '') + '</small>' : '') : '<small>לא שויך</small>') + '</td><td>' + esc(x.assignee || '') + '</td><td>' + fdate(x.created_at) + '</td><td class="next">' + nextStep(x, of(x)) + '</td></tr>';
+            return '<tr class="click" tabindex="0" data-id="' + x.id + '"><td>' + x.id + '</td><td>' + esc(x.name) + (x.applicant_requests > 1 ? ' <span class="pill">' + x.applicant_requests + ' בקשות</span>' : '') + (x.other_contact ? ' <span class="pill ref-held other-contact">פרטים אחרים בפנייה</span>' : '') + '</td><td dir="ltr">' + esc(x.phone) + '</td><td>' + esc(topicNames[x.topic] || x.topic) + '</td><td>' + ({ found: 'זוהה נושא', insufficient: 'חסר מידע', none: 'לא זוהה' }[x.outcome]) + '</td><td><span class="pill ' + x.status + '">' + STATUS[x.status] + '</span>' + (isFailed(x, of(x)) ? ' <span class="pill ref-failed">' + BAD_PILL[of(x).bad] + '</span>' : '') + '</td><td>' + (x.service_name || x.provider_name ? esc(x.service_name || '') + (x.provider_name ? '<br><small>' + esc(x.provider_name) + (x.handed_off ? ' · הועבר' : '') + '</small>' : '') : '<small>לא שויך</small>') + '</td><td>' + esc(x.assignee || '') + '</td><td>' + fdate(x.created_at) + '</td><td class="next">' + nextStep(x, of(x)) + (ENDED[x.status] ? '' : '<br><small class="wait">' + waitText(x) + '</small>' + (isLate(x) ? ' ' + pill('מעל 2 ימי עסקים', 'late') : '')) + '</td></tr>';
           }).join('') + '</tbody></table>' : '<p class="panel">אין פניות שמתאימות לסינון.</p>';
         [].forEach.call(document.querySelectorAll('tr.click'), function (tr) { tr.onclick = function () { detail(tr.dataset.id, load); }; tr.onkeydown = function (e) { if (e.key === 'Enter') detail(tr.dataset.id, load); }; });
       }).catch(fail);
@@ -530,6 +562,8 @@
         '<div class="panel" id="set-multi"><h2 class="set-h">בחירת כמה שירותים יחד ' + pill(multi ? 'פעילה' : 'כבויה', multi ? 'done' : '') + '</h2><p>כשהיא פעילה, משפחה יכולה לסמן כמה שירותים. המשפחה מאשרת פעם אחת עבור כל מה שבחרה; לכל שירות נפתחת בקשה נפרדת, והפרטים עוברים רק לנותן השירות שלו.</p><p class="warn">היא פועלת רק כשגם קבלת הפניות והשליחה האוטומטית פתוחות.</p><label style="display:flex;gap:.6rem;font-weight:700"><input type="checkbox" id="ms"' + (multi ? ' checked' : '') + '> לאפשר בחירת כמה שירותים</label></div>' +
         '<div class="panel"><h2 style="margin-bottom:.6rem">פרטי הגוף המשפטי (רשות)</h2><p>טקסט חופשי שיוצג בעמוד הציבורי ובתחתיתו, למשל שם הגוף ומספר רישום. מלאו רק לאחר שהמבנה המשפטי אושר. ריק = לא מוצג דבר.</p><div class="row"><div><label for="od">פרטים להצגה</label><textarea id="od" maxlength="300">' + esc(cur['public.org_details'] || '') + '</textarea></div><div><button class="btn" id="ods">שמירה</button></div></div></div>' +
         '<details class="extra"><summary>מיתוג ומבנה</summary><p><strong>כספכם</strong> מוצג לציבור כארגון חסד, בשיתוף <strong>מצפן כלכלי</strong> כגוף המקצועי. הבדיקה הראשונית חינמית, ושירותי המשך עשויים להיות בתשלום לפי מחיר ותנאים שמוצגים מראש. לא נקבע באתר אם כספכם עמותה רשומה ומי הגוף שמקבל את התשלום, ולכן אין לציין זאת עד שיוכרע.</p></details>' +
+        '<button type="button" class="tool" data-go="station"><strong>עמדה (חפ״ק)</strong><small>פתיחת העמדה, רשימת הכנה ומדריך להדפסה</small></button>' +
+        '<button type="button" class="tool" data-go="system"><strong>מצב המערכת</strong><small>מה פתוח ומה מוגדר: כן או לא</small></button>' +
         '<button type="button" class="tool" data-go="advanced"><strong>כלים מתקדמים</strong><small>שאלונים, בדיקה מעמיקה, יומן שינויים ודברים שמשתמשים בהם לעיתים רחוקות</small></button>';
       wireGo(view);
       document.getElementById('la').onchange = function (e) { if (e.target.checked && !confirm('לאשר שהנוסחים המשפטיים אושרו ולפתוח לקבלת פניות?')) { e.target.checked = false; return; } api('PUT', '/settings', { key: 'public.legal_approved', value: e.target.checked }).then(function () { toast(e.target.checked ? 'האתר מקבל פניות' : 'קבלת פניות כבויה'); gatePill(e.target.checked); }).catch(function (er) { e.target.checked = !e.target.checked; fail(er); }); };
@@ -537,6 +571,55 @@
       document.getElementById('ms').onchange = function (e) { if (e.target.checked && !confirm('לאפשר למשפחות לבחור כמה שירותים יחד? אישור אחד של המשפחה יחול על כל מה שבחרה.')) { e.target.checked = false; return; } api('PUT', '/settings', { key: 'public.multi_service_enabled', value: e.target.checked }).then(function () { toast(e.target.checked ? 'אפשר לבחור כמה שירותים' : 'בחירת כמה שירותים כבויה'); settings(); }).catch(function (er) { e.target.checked = !e.target.checked; fail(er); }); };
       document.getElementById('ods').onclick = function () { api('PUT', '/settings', { key: 'public.org_details', value: od.value.trim() }).then(function () { toast('נשמר'); }).catch(fail); };
     }).catch(fail);
+  }
+
+  /* ---------- what is active (read only): who offers what, and whether a family sees it on the site now ---------- */
+  var WHY = { not_active: 'ההתקשרות לא פעילה', no_price: 'לא קושר מחיר', price_not_approved: 'המחיר לא אושר', price_not_public: 'המחיר לא סומן כציבורי', price_of_another_provider: 'המחיר שייך לנותן שירות אחר', no_legal_clearance: 'אין אישור משפטי להפניה בשירות הזה', provider_archived: 'נותן השירות בארכיון', provider_paused: 'נותן השירות מושהה', provider_full: 'אין לנותן השירות מקום פנוי', activation_closed: 'מתג ההפעלה של הקטלוג סגור', requests_closed: 'קבלת הפניות סגורה', not_offered: 'לא מוצע כרגע' };
+  var ENG_STATE = { draft: 'טיוטה', pending: 'ממתין לאישור', active: 'פעיל', paused: 'מושהה', retired: 'הוצא משימוש' };
+  var ENG_AGREEMENT = { not_discussed: 'לא נדון', draft: 'טיוטת הסכם', signed: 'חתום', ended: 'הסתיים' };
+  function liveScreen() {
+    var my = navSeq;
+    api('GET', '/live').then(function (r) {
+      if (my !== navSeq) return;
+      var head = H('מה פעיל') + '<p class="ia-small">שורה לכל התקשרות: מי מציע מה, ואם משפחה רואה את זה עכשיו באתר. קריאה בלבד; שינוי נעשה בקטלוג ובתמחור.</p>';
+      if (!r.available) { view.innerHTML = head + '<p class="panel">קטלוג הספקים לא זמין כרגע, ולכן אי אפשר לומר מה פעיל.</p>'; return; }
+      var on = r.rows.filter(function (x) { return x.shown; }).length;
+      view.innerHTML = head + (r.rows.length ? '<p><b>מוצגים באתר: ' + on + ' מתוך ' + r.rows.length + '</b></p><div class="scroll"><table class="tbl" id="livetbl"><thead><tr><th>שירות</th><th>תחום</th><th>נותן שירות</th><th>הסכם</th><th>מצב</th><th>מחיר</th><th>מוצג באתר?</th></tr></thead><tbody>' + r.rows.map(function (x) {
+        return '<tr><td>' + esc(x.service) + '</td><td>' + esc(topicNames[x.topic] || x.topic || '') + '</td><td>' + esc(x.provider) + '</td><td>' + esc(ENG_AGREEMENT[x.agreement] || x.agreement) + '</td><td>' + esc(ENG_STATE[x.activation] || x.activation) + '</td><td>' + (x.has_price ? (x.price == null ? 'לאחר בדיקה' : money(x.price)) : 'אין') + '</td><td>' + (x.shown ? pill('כן', 'done') : pill('לא') + ' <small>' + x.why.map(function (w) { return esc(WHY[w] || w); }).join('; ') + '</small>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="panel">עדיין אין התקשרויות בקטלוג.</p>');
+    }).catch(fail);
+  }
+
+  /* ---------- the state of the system: yes or no, never a value ---------- */
+  var SYSTEM = [
+    ['מה פתוח', [['requests_open', 'קבלת פניות מהציבור'], ['sending_on', 'שליחה אוטומטית לנותני שירות'], ['deep_on', 'בדיקה מעמיקה'], ['several_services_on', 'בחירת כמה שירותים יחד'], ['ack_mail_on', 'מייל אישור למשפחה']]],
+    ['דואר', [['mail_account', 'חשבון הדואר מוגדר'], ['alert_list', 'רשימת הנמענים להתראות מוגדרת'], ['alert_mail_set', 'התראות למנהלים יכולות להישלח'], ['provider_mail_live', 'אפשר לשלוח מכאן הודעה אמיתית לנותן שירות']]],
+    ['קטלוג ספקים', [['catalog_ready', 'טבלאות הקטלוג זמינות'], ['catalog_open', 'הקטלוג פתוח למנהלים'], ['activation_open', 'אפשר להפעיל התקשרויות']]],
+    ['כניסה ומפתחות', [['google_signin_set', 'כניסה עם Google מוגדרת'], ['admin_list', 'רשימת המנהלים מוגדרת'], ['admin_address', 'כתובת הניהול מוגדרת'], ['google_keys', 'מפתחות Google מוגדרים'], ['session_key', 'מפתח החיבור מוגדר'], ['hash_key', 'מפתח הגיבוב מוגדר'], ['database', 'מסד הנתונים מוגדר']]]
+  ];
+  function systemScreen() {
+    var my = navSeq;
+    api('GET', '/system').then(function (r) {
+      if (my !== navSeq) return;
+      view.innerHTML = H('מצב המערכת') + SYSTEM.map(function (g) {
+        return '<div class="panel"><h2 class="set-h">' + g[0] + '</h2><ul class="yn">' + g[1].map(function (i) { var v = r.flags[i[0]]; return '<li data-flag="' + i[0] + '"><span>' + i[1] + '</span>' + pill(v === true ? 'כן' : v === false ? 'לא' : 'לא ידוע', v === true ? 'done' : '') + '</li>'; }).join('') + '</ul></div>';
+      }).join('') + '<p class="ia-small">מוצג רק כן או לא, בלי הערכים עצמם. את המענה האוטומטי של Gmail המערכת לא יכולה לקרוא, ולכן הוא לא מופיע כאן.</p>';
+    }).catch(fail);
+  }
+
+  /* ---------- the stand: open it, prepare it, print the operator's guide ---------- */
+  var STATION_PREP = ['מחשב ייעודי ומשתמש נפרד', 'דפדפן בלי חשבון, בלי סנכרון ובלי תוספים', 'מדפסת אמיתית בלבד, מחוברת למחשב. להסיר את ״הדפסה ל־PDF״, ולא להשתמש במדפסת מרוחקת או בענן', 'בדיקת אינטרנט', 'דף ניסיון עם תשובות מומצאות'];
+  function stationScreen() {
+    var url = /(^|\.)matzpenkalkali\.com$/.test(location.hostname) ? 'https://kaspchem.com/kaspchem/station' : '/kaspchem/station';
+    view.innerHTML = H('עמדה') +
+      '<div class="no-print"><p class="warn">אירוע אמיתי דורש אישור נפרד, אחרי בדיקת המחשב והמדפסת.</p><p><a class="btn" id="st-open" href="' + url + '" target="_blank" rel="noopener">פתיחת העמדה</a> <button type="button" class="btn sec" id="st-print">הדפסת המדריך</button></p></div>' +
+      '<section class="panel station-guide" id="st-guide"><h2>מדריך למפעיל העמדה · כספכם</h2><p>כתובת העמדה: <span dir="ltr">https://kaspchem.com/kaspchem/station</span></p>' +
+      '<h3>לפני האירוע</h3><ul class="checks">' + STATION_PREP.map(function (p) { return '<li><label><input type="checkbox"> ' + p + '</label></li>'; }).join('') + '</ul>' +
+      '<h3>פתיחה</h3><p>פותחים את קיצור הדרך שעל המחשב, במסך מלא.</p>' +
+      '<h3>לכל משפחה</h3><ol><li>בוחרים בדיקה קצרה, או מורחבת אם היא מוצעת.</li><li>המשפחה עונה בעצמה.</li><li>ממצאים אישיים מוצגים רק אם המשפחה רוצה.</li><li>מדפיסים, אם המשפחה רוצה דף.</li><li>לוחצים ״סיום ומחיקה״.</li><li>מוסרים את הדפים ובודקים שלא נשאר דף במדפסת.</li></ol>' +
+      '<h3>מישהו מתקרב</h3><p>לוחצים ״הסתר מסך״.</p>' +
+      '<h3>סוף היום</h3><p>סוגרים את הדפדפן, מנקים את תור ההדפסה ומכבים את המחשב.</p></section>';
+    document.getElementById('st-print').onclick = function () { window.print(); };
   }
 
   /* ---------- advanced tools: rare and technical, kept apart from the daily screens ---------- */

@@ -160,7 +160,7 @@ test('the admin page is wired with a small focused change: one more tab, one mor
   const tabs = /var TABS = (\[\[.*?\]\]);/.exec(ADMIN)[1];
   assert.deepEqual([...tabs.matchAll(/\['([a-z]+)'/g)].map((m) => m[1]), ['dash', 'requests', 'providers', 'results', 'settings']);   // 4.12 (issue 23): five areas; the catalog is the first screen of 'providers', and every older screen is still dispatched below
   const screens = /\(\{ (dash: dash[^}]*)\}\)\[t\]\(\);/.exec(ADMIN)[1].split(',').map((p) => p.split(':')[0].trim());
-  assert.deepEqual(screens, ['dash', 'requests', 'referrals', 'catalog', 'pricing', 'impact', 'money', 'activity', 'settings', 'advanced', 'forms', 'deep', 'services', 'pros', 'mailtest', 'audit']);
+  assert.deepEqual(screens, ['dash', 'requests', 'referrals', 'catalog', 'pricing', 'impact', 'money', 'activity', 'settings', 'advanced', 'forms', 'deep', 'services', 'pros', 'mailtest', 'audit', 'live', 'system', 'station']);   // 1.1 item 5: three read-only screens
   assert.match(ADMIN, /var FIRST = \{ providers: 'catalog', results: 'impact' \};/);
   const handOver = /function catalog\(\) \{[\s\S]*?\n  \}\n/.exec(ADMIN)[0];
   assert.match(handOver, /window\.KaspchemCatalog\.open\(\{ api: api, view: view, fail: fail,/); assert.doesNotMatch(handOver, /api\('(POST|PUT|PATCH|DELETE)'/);

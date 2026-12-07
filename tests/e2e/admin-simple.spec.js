@@ -69,7 +69,7 @@ test('five areas, developer tools kept apart, and a request handled as one path,
   await fits(page, 'one request'); await shot(page, ti, 'request');
   await page.keyboard.press('Escape'); await expect(dr).toHaveCount(0);
 
-  for (const [key, heading] of [['referrals', 'הפניות לספקים'], ['catalog', null], ['pricing', 'תמחור'], ['impact', 'השפעה'], ['money', 'כסף והכנסות'], ['activity', 'פעילות אחרונה'], ['settings', 'הגדרות'], ['advanced', 'כלים מתקדמים']]) {
+  for (const [key, heading] of [['referrals', 'הפניות לספקים'], ['catalog', null], ['pricing', 'תמחור'], ['live', 'מה פעיל'], ['impact', 'השפעה'], ['money', 'כסף והכנסות'], ['activity', 'פעילות אחרונה'], ['settings', 'הגדרות'], ['advanced', 'כלים מתקדמים']]) {
     await openScreen(page, key);
     if (heading) await expect(page.locator('#view h1').first(), key).toHaveText(heading); else await expect(page.locator('#view h1').first()).toBeVisible();
     await page.waitForLoadState('networkidle'); await fits(page, key);
@@ -78,6 +78,46 @@ test('five areas, developer tools kept apart, and a request handled as one path,
   await expect(page.locator('#view button.tool')).toHaveCount(6);
   await expect(page.locator('#subnav button')).toHaveText(['חזרה להגדרות']);
   await openScreen(page, 'forms'); await expect(page.locator('#subnav button')).toHaveText(['חזרה לכלים מתקדמים']);
+  expect(errors).toEqual([]);
+});
+
+test('1.1 item 5: the overview says how things stand and what the public sees; the system screen, the stand and the bottom menu on a phone', async ({ page, request }, ti) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await lead(request, ti, 'משפחת סקירה ' + ti.project.name);
+  await page.goto(AS_ADMIN);
+  await expect(page.locator('.safety > div')).toHaveCount(4);
+  for (const id of ['#s-gate', '#s-send', '#s-deep', '#s-mail']) await expect(page.locator(id + ' .pill')).not.toHaveText('לא ידוע');
+  await expect(page.locator('.grid .stat span')).toHaveText(['חדשות', 'בטיפול', 'אצל נותן שירות', 'הושלמו החודש']);
+  await expect(page.locator('#s-public li')).toHaveCount(6);
+  const phone = page.viewportSize().width <= 700;
+  const box = await page.locator('#tabs').boundingBox();
+  if (phone) { expect(Math.round(box.y + box.height)).toBe(page.viewportSize().height); expect(box.width).toBeGreaterThan(page.viewportSize().width - 2); }
+  else expect(box.y).toBeLessThan(120);
+  await fits(page, 'overview'); await shot(page, ti, 'overview');
+  await page.locator('.grid [data-chip="done"]').click();
+  await expect(page.locator('#fs')).toHaveValue('done');
+
+  await openScreen(page, 'requests');
+  await expect(page.locator('#fp option').nth(1)).toHaveText('בלי נותן שירות');
+  await page.locator('#fs').selectOption(''); await page.locator('#fp').selectOption('none'); await page.locator('#fgo').click();
+  await expect(page.locator('tr.click', { hasText: 'משפחת סקירה ' + ti.project.name }).first()).toContainText('מהיום');
+  await page.locator('#fp').selectOption(''); await page.locator('#fgo').click();
+
+  await openScreen(page, 'money'); await expect(page.locator('#weekly tbody tr')).toHaveCount(12); await fits(page, 'money'); await shot(page, ti, 'money');
+
+  await openScreen(page, 'settings'); await page.locator('#view button[data-go="system"]').click();
+  await expect(page.locator('#view h1')).toHaveText('מצב המערכת'); await expect(page.locator('#subnav button')).toHaveText(['חזרה להגדרות']);
+  await expect(page.locator('[data-flag]')).toHaveCount(19);
+  expect((await page.locator('[data-flag] .pill').allTextContents()).every((x) => ['כן', 'לא', 'לא ידוע'].includes(x))).toBe(true);
+  await fits(page, 'system'); await shot(page, ti, 'system');
+
+  await openScreen(page, 'settings'); await page.locator('#view button[data-go="station"]').click();
+  await expect(page.locator('#st-open')).toHaveAttribute('href', '/kaspchem/station');
+  await expect(page.locator('#st-guide')).toContainText('סיום ומחיקה'); await expect(page.locator('#st-guide')).toContainText('הסתר מסך');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#st-guide')).toBeVisible(); await expect(page.locator('header.top')).toBeHidden(); await expect(page.locator('#st-open')).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+  await fits(page, 'station'); await shot(page, ti, 'station');
   expect(errors).toEqual([]);
 });
 

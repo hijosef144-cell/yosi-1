@@ -1,7 +1,7 @@
 'use strict';
 // The administration's menu after issue 23: five areas, a second row inside some of them, and the developer screens under settings → advanced tools.
 // openScreen(page, key) clicks the same way a person does, from wherever the administration is now.
-const AREA_OF = { dash: 'dash', requests: 'requests', referrals: 'requests', catalog: 'providers', pricing: 'providers', impact: 'results', money: 'results', activity: 'results', settings: 'settings' };
+const AREA_OF = { dash: 'dash', requests: 'requests', referrals: 'requests', catalog: 'providers', pricing: 'providers', impact: 'results', money: 'results', activity: 'results', settings: 'settings', live: 'providers' };
 const FIRST = { dash: 'dash', requests: 'requests', providers: 'catalog', results: 'impact', settings: 'settings' };
 const TOOLS = ['forms', 'deep', 'audit', 'mailtest', 'services', 'pros'];
 
