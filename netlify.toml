@@ -58,6 +58,58 @@
   status = 200
   force = true
 
+# 6.12 (owner, basic SEO): pages that belong to matzpenkalkali.com must not answer on kaspchem.com under the name of Kaspchem. Only these paths and only that host.
+# The privacy policy and the terms of Kaspchem already exist under /kaspchem/ (they are the ones its footer links to); the accessibility statement is the one of the parent site.
+[[redirects]]
+  from = "https://kaspchem.com/privacy"
+  to = "https://kaspchem.com/kaspchem/privacy"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/privacy.html"
+  to = "https://kaspchem.com/kaspchem/privacy"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/terms"
+  to = "https://kaspchem.com/kaspchem/terms"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/terms.html"
+  to = "https://kaspchem.com/kaspchem/terms"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/accessibility"
+  to = "https://matzpenkalkali.com/accessibility"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://kaspchem.com/accessibility.html"
+  to = "https://matzpenkalkali.com/accessibility"
+  status = 301
+  force = true
+
+# An internal instruction file of the parent site is not a public page on this host.
+[[redirects]]
+  from = "https://kaspchem.com/GSC-VERIFY-README.txt"
+  to = "/404.html"
+  status = 404
+  force = true
+
+# The icon that browsers ask for at the root of the host (favicon.ico) is the Kaspchem coin.
+[[redirects]]
+  from = "https://kaspchem.com/favicon.ico"
+  to = "/kaspchem/favicon.ico"
+  status = 200
+  force = true
+
 # The pages of matzpenkalkali.com that load analytics are not served on kaspchem.com (4.12: the privacy policy of Kaspchem says the site uses no analytics): they move to their own domain.
 # Only these paths and only that host; tests/kaspchem-domain-analytics.test.js fails when a page with analytics has no rule here.
 [[redirects]]
@@ -217,6 +269,12 @@
   for = "/kaspchem/assets/fonts/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+# 6.12 (owner, basic SEO): the administration screens are never indexed (the Kaspchem one already says so; this closes the CMS screens the same way)
+[[headers]]
+  for = "/admin/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
 
 [[headers]]
   for = "/api/kaspchem/*"
