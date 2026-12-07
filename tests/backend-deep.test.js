@@ -83,7 +83,7 @@ test('readiness gate: not ready (unverified rules, wording not approved) → the
     const rd = (await call('GET', A + '/deep/readiness', null, ADMIN)).body;
     assert.equal(rd.ready, false); assert.equal(rd.on, false);
     assert.deepEqual(rd.items.map((i) => [i.id, i.ok]), [['content', true], ['verified', false], ['approved', false]]); // degraded test content satisfies the content item; the other two are real
-    assert.equal(rd.items[1].detail.length, 14); assert.ok(rd.items[1].label === 'כל כללי V6 הרלוונטיים אומתו מקצועית');
+    assert.equal(rd.items[1].detail.length, 2);   // 1.1: only the two work-grant cards still wait for a person to read them assert.ok(rd.items[1].label === 'כל כללי V6 הרלוונטיים אומתו מקצועית');
     const flagRow = async () => (await srv.pg.query("SELECT value FROM settings WHERE key = 'public.deep_enabled'")).rows.map((x) => JSON.stringify(x.value));
     const stored0 = await flagRow();
     const r = await setFlag(true);
@@ -172,7 +172,7 @@ test('the admin list names the topic "בדיקה מעמיקה", filters on it, a
   const found = list.find((x) => x.outcome === 'found') || list[0];
   const d = (await call('GET', A + '/requests/' + found.id, null, ADMIN)).body.request;
   assert.ok(d.readable.length >= 3 && d.readable.every((x) => x.question && x.answer));
-  assert.ok(d.readable.some((x) => /מצב המגורים/.test(x.question)));
+  assert.ok(d.readable.some((x) => x.question === 'איפה אתם גרים?'));
   assert.equal(d.findingDetails.length, d.findings.length);
   d.findingDetails.forEach((x) => { assert.ok(['high', 'missing', 'low'].includes(x.tier)); assert.ok(x.tierLabel && x.title && !/^[a-z-]+\.[a-z-]+$/.test(x.title)); });
   assert.deepEqual(d.findingTitles, d.findingDetails.map((x) => x.tierLabel + ': ' + x.title));

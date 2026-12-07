@@ -20,11 +20,11 @@ async function runTaxCheck(page) {
   await page.goto('/kaspchem');
   await page.locator('a[href="/kaspchem/check/tax-refunds"]').first().click();   // the home tile: found by its address, not its wording (the tile wording was rewritten in PR 34)
   await expect(page).toHaveURL(/\/kaspchem\/check\/tax-refunds/);
-  await pick(page, 'עבדתי חלק מהשנה');
-  await pick(page, 'כן');
-  await pick(page, 'לא');
-  await pick(page, 'כן');
-  await page.getByRole('radio', { name: 'כן', exact: true }).first().click();
+  await pick(page, 'שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)');
+  await pick(page, 'יותר ממעסיק אחד באותה שנה');
+  await pick(page, 'לא הוגש ולא קיבלנו');
+  await pick(page, 'ילד, חתונה, גירושין או שינוי אחר');
+  await page.getByRole('radio', { name: 'הפקדנו או תרמנו בשנה האחרונה', exact: true }).first().click();
   await expect(page.locator('#rt')).toContainText('מסים והחזרים', { timeout: 10000 });
 }
 

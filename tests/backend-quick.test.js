@@ -13,7 +13,7 @@ const call = async (method, url, body, headers) => {
   return { status: r.status, body: await r.json() };
 };
 // an employee who rents, lost the job and never filed a tax report: tax, national insurance, housing, payslip rights
-const ANSWERS = { work: 'employee', home: 'rent', housebenefit: 'no', events: ['job'], lost: ['none'], cover: 'recent', bills: 'recent', taxfile: 'no', payslip: 'yes' };
+const ANSWERS = { work: 'employee', home: 'rent', rentaid: 'no', events: ['job'], lost: ['none'], cover: 'recent', bills: 'recent', taxfile: 'no', payslip: 'yes' };
 const lead = (over) => Object.assign({ topic: 'quick', answers: ANSWERS, name: 'דנה סודית', phone: '0503330001', email: 'dana@example.test', consentContact: true, consentMarketing: false }, over || {});
 
 test.before(async () => { srv = await start(0); base = 'http://localhost:' + srv.server.address().port; ops.setSender(async (m) => { sent.push(m); }); });
@@ -80,7 +80,7 @@ test('the lead gate still applies to the quick check (closed gate: not_open, not
 
 test('public config: the quick check is served with its rules (the browser evaluates them with the shared engine), questions are those of the draft', async () => {
   const q = (await call('GET', '/api/kaspchem/config')).body.topics.find((t) => t.id === 'quick');
-  assert.equal(q.kind, 'router'); assert.equal(q.questions.length, 9); assert.equal(q.rules.length, 24);
+  assert.equal(q.kind, 'router'); assert.equal(q.questions.length, 11); assert.equal(q.rules.length, 26);
   assert.ok(q.rules.every((r) => r.finding.topic));
 });
 

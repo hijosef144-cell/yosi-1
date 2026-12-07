@@ -13,7 +13,7 @@ const list = (v, fn) => (Array.isArray(v) ? v.map(fn) : v);
 
 const TOPIC = ['id', 'name', 'title', 'kind', 'icon', 'order', 'slug', 'tagline', 'intro', 'messages', 'questionnaireId', 'versionLabel'];
 const QUESTION = ['id', 'text', 'help', 'explain', 'encourage', 'multi', 'showIf', 'noGate', 'subject', 'deepOnly', 'display', 'sensitive'];
-const OPTION = ['id', 'label', 'exclusive', 'unknown', 'pna', 'icon'];
+const OPTION = ['id', 'label', 'exclusive', 'unknown', 'pna', 'icon', 'helpLabel', 'more', 'skip'];
 const RULE = ['id', 'when', 'status', 'weak', 'serviceTag', 'subject', 'deepOnly'];
 const FINDING = ['title', 'why', 'step', 'refer', 'section', 'intro', 'group', 'groupTitle', 'groupIntro', 'groupStep', 'topic', 'needsInfo', 'weakNote'];
 const LINK = ['url', 'label', 'checked'];

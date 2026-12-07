@@ -95,8 +95,8 @@
     dcfg = E.buildDeep(topic, topics);
     if (dcfg.unavailable) { dcfg = null; return loadFail(true, true); }
     if (window.KaspDeep) return deepReady(); // loaded on an earlier try
-    // two optional files first: the result view (map, lanes, reasons) and the pictures of the answer cards. If one does not load, that part is simply absent (three tiers, plain answer buttons).
-    var pre = ['/kaspchem/assets/deep-lanes.js', '/kaspchem/assets/deep-art.js'];
+    // one optional file first: the result view (map, lanes, reasons). If it does not load, the result is simply the three tiers.
+    var pre = ['/kaspchem/assets/deep-lanes.js'];
     (function nextPre() { var src = pre.shift(); if (!src) return loadDeep(); var ps = document.createElement('script'); ps.src = src; ps.onload = ps.onerror = nextPre; document.head.appendChild(ps); })();
     function loadDeep() {
       var sc = document.createElement('script');
@@ -124,6 +124,7 @@
     onPick: function (ev) { return onPick(ev); }, onToggle: function (ev) { return onToggle(ev); }, commitMulti: function (q) { return commitMulti(q); },
     crumb: function () { return crumb(); }, focusMain: function () { return focusMain(); }, findingExtras: function (f) { return findingExtras(f); },
     offerServices: function (box, before, first, o) { return offerServices(box, before, first, o); },   // 1.1 item 16
+    cards: { html: cardHtml, wrap: answerCards, cls: cardsClass, label: labelOf, hidden: isHidden, picture: pictureOf, nav: navRow, wireSkip: wireSkip },
     back: function () { history.back(); },
     fixLast: function () { var last = order.pop(); delete answers[last]; save(); goingBack = true; step(); },
     goTo: function (id) { // complete an earlier answer: only that answer is taken back (and whatever depended on it is dropped by pruning); every other answer is kept
@@ -152,6 +153,50 @@
     return h;
   }
 
+  /* ---------- answers as cards (1.1): a drawing and a plain sentence, no dot. "Skip the question" picks an answer that is not shown; a rarer situation sits under "more situations". ---------- */
+  function isHidden(o) { return !!(o.skip || o.pna); }
+  function isOn(q, o) { return q.multi ? [].concat(answers[q.id] || []).indexOf(o.id) !== -1 : answers[q.id] === o.id; }
+  function skipOption(q) { // "prefer not to answer" when the question has it, otherwise the answer marked for skipping, otherwise its "not known"
+    var o = q.options;
+    return o.filter(function (x) { return x.pna; })[0] || o.filter(function (x) { return x.skip; })[0] || o.filter(function (x) { return x.unknown; })[0] || null;
+  }
+  // a wording that asks for help is used only where there is help to give: the lead gate is open and the subject of the question has an approved public price
+  function labelOf(q, o) {
+    if (!o.helpLabel || STATION || !leadOpen()) return o.label;
+    var subjects = q.topicId ? [q.topicId] : topic.kind !== 'router' ? [topic.id] : topic.rules.filter(function (r) { return JSON.stringify(r.when).indexOf('"q":"' + q.id + '"') !== -1; }).map(function (r) { return r.finding.topic; });
+    return prices.some(function (p) { return p && subjects.indexOf(p.topic) !== -1; }) ? o.helpLabel : o.label;
+  }
+  function pictureOf(o) { return window.KaspArt && o.icon && !isHidden(o) ? window.KaspArt.icon(o.icon) : ''; } // decoration only: the sentence is the answer
+  function cardsClass(q, options) {
+    var shown = options.filter(function (o) { return !isHidden(o) && !o.more; });
+    if (!shown.some(pictureOf)) return '';
+    return ' dp-opts-cards' + (shown.length <= 3 && shown.every(function (o) { return labelOf(q, o).length <= 44 && !o.group; }) ? ' opts-few opts-n' + shown.length : '');
+  }
+  function cardHtml(q, o) {
+    var pic = pictureOf(o);
+    return '<button type="button" class="opt' + (q.multi ? ' chk' : '') + (pic ? ' dp-picopt' : '') + '" role="' + (q.multi ? 'checkbox' : 'radio') + '" aria-checked="' + isOn(q, o) + '" data-q="' + esc(q.id) + '" data-o="' + esc(o.id) + '"' + (o.exclusive ? ' data-x="1"' : '') + (isHidden(o) ? ' hidden' : '') + '>' + pic + '<span class="dp-lbl">' + esc(labelOf(q, o)) + '</span></button>';
+  }
+  function answerCards(q, options, one, mainHtml) {
+    var main = options.filter(function (o) { return !o.more; }), more = options.filter(function (o) { return o.more; });
+    return (mainHtml != null ? mainHtml : main.map(one).join('')) +
+      (more.length ? '<details class="opts-more"' + (more.some(function (o) { return isOn(q, o); }) ? ' open' : '') + '><summary>עוד מצבים</summary><div class="opts-more-in">' + more.map(one).join('') + '</div></details>' : '');
+  }
+  function navRow(q) {
+    var skip = skipOption(q);
+    if (!order.length && !skip) return '';
+    return '<div class="nav-row dp-nav">' + (order.length ? '<button type="button" class="btn link" id="back">חזרה לשאלה הקודמת</button>' : '<span></span>') +
+      (skip ? '<button type="button" class="btn link dp-skip" id="dp-skip" data-o="' + esc(skip.id) + '">דלג על השאלה</button>' : '') + '</div>';
+  }
+  function wireSkip(q) { // skipping IS answering, with the answer that is not shown
+    var sk = document.getElementById('dp-skip'); if (!sk) return;
+    sk.addEventListener('click', function () {
+      var btn = app.querySelector('.opt[data-o="' + sk.dataset.o + '"]'); if (!btn) return;
+      if (q.multi && btn.getAttribute('aria-checked') === 'true') btn.setAttribute('aria-checked', 'false');
+      btn.click();
+      if (q.multi) { var go = document.getElementById('mgo'); if (go && !go.disabled) go.click(); }
+    });
+  }
+
   function step() {
     busy = false;
     if (D) return D.step(); // the deep check draws its own screens
@@ -168,16 +213,13 @@
       '<h1 id="qt">' + esc(q.text) + '</h1>' + (q.help ? '<p class="help">' + esc(q.help) + '</p>' : '') +
       (q.explain ? '<details class="explain"><summary>מה הכוונה?</summary><p>' + esc(q.explain) + '</p></details>' : '') +   // optional: a longer explanation behind one tap; it never answers the question ("I do not know" stays a separate answer)
       (q.multi ? '<p class="multihint">אפשר לבחור יותר מתשובה אחת</p>' : '') +
-      '<div class="opts" role="' + (q.multi ? 'group' : 'radiogroup') + '" aria-labelledby="qt">' +
-      q.options.map(function (o) {
-        var on = q.multi ? [].concat(answers[q.id] || []).indexOf(o.id) !== -1 : answers[q.id] === o.id;
-        return '<button type="button" class="opt' + (q.multi ? ' chk' : '') + '" role="' + (q.multi ? 'checkbox' : 'radio') + '" aria-checked="' + on + '" data-q="' + q.id + '" data-o="' + o.id + '"' + (o.exclusive ? ' data-x="1"' : '') + '><span class="dot"></span><span>' + esc(o.label) + '</span></button>';
-      }).join('') + '</div>' +
+      '<div class="opts' + cardsClass(q, q.options) + '" role="' + (q.multi ? 'group' : 'radiogroup') + '" aria-labelledby="qt">' + answerCards(q, q.options, function (o) { return cardHtml(q, o); }) + '</div>' +
       (q.multi ? '<div class="multi-go"><button type="button" class="btn" id="mgo"' + ([].concat(answers[q.id] || []).length ? '' : ' disabled') + '>המשך</button></div>' : '') +
-      (order.length ? '<div class="nav-row"><button type="button" class="btn link" id="back">חזרה לשאלה הקודמת</button></div>' : '') + '</section>';
+      navRow(q) + '</section>';
     app.querySelector('.opts').addEventListener('click', q.multi ? onToggle : onPick);
     var go = document.getElementById('mgo'); if (go) go.addEventListener('click', function () { commitMulti(q); });
     var b = document.getElementById('back'); if (b) b.addEventListener('click', function () { history.back(); });
+    wireSkip(q);
     KaspProgress.set(p.done / p.total, { back: goingBack }); goingBack = false;
     focusMain();
   }

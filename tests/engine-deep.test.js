@@ -515,7 +515,7 @@ test('family question: every person-dependent option is followed by ONE question
   assert.equal(after(['reserve']), 'profile.who_reserve'); assert.equal(after(['retire']), 'profile.who_retire');
   assert.equal(after(['pna']), 'lost-funds.events');
   const q = cfg.questions.find((x) => x.id === 'profile.who_stopped');
-  assert.equal(q.multi, true); assert.match(q.text, /מדובר בכם, בבן\/בת הזוג, בילד\/ה או בהורה\?/);
+  assert.equal(q.multi, true); assert.equal(q.text, 'מי הפסיק לעבוד?'); assert.match(q.help, /בגלל שסימנתם: ״מישהו הפסיק לעבוד בשנה האחרונה״/);   // 1.1: short title; the help says what it is about
   assert.deepEqual(q.options.map((o) => o.label), ['אני', 'בן/בת הזוג', 'ילד/ה', 'הורה', 'מעדיפ/ה לא לענות']);
   assert.deepEqual(q.options.filter((o) => o.unknown).map((o) => o.id), ['pna']); // only "prefer not to answer" is unknown: the persons are SUBJECTS now
   assert.ok(q.options.find((o) => o.id === 'pna').exclusive && q.sensitive);
@@ -635,16 +635,16 @@ test('household and other-person rules are NOT held back by the follow-up (a chi
   assert.ok(A(['care'], { 'national-insurance.carefacts': ['elder_noallow'] }).high.filter((f) => f.base === 'national-insurance.ni-ltc').every((f) => !f.subject));
 });
 
-test('rule classification (every topic): each of the 70 active rules (including the two of the spouse module) is classified, event-person rules are exactly the ones with per-person copies; lint catches gaps', { skip: SKIP_V6 }, () => {
+test('rule classification (every topic): each of the 72 active rules (including the two of the spouse module) is classified, event-person rules are exactly the ones with per-person copies; lint catches gaps', { skip: SKIP_V6 }, () => {
   const cfg = E.buildDeep(ROUTE, V6), cls = ROUTE.persons.classes;
   const base = cfg.rules.filter((r) => !r.weak && r.status !== 'inactive' && r.id.indexOf('@') === -1);
-  assert.equal(base.length, 70); assert.equal(Object.keys(cls).length, 72);   // the two rules switched off keep their class
+  assert.equal(base.length, 72); assert.equal(Object.keys(cls).length, 74);   // the two rules switched off keep their class
   const whys = require('../netlify/functions/_kaspchem/route-notes.json').classes;
   base.forEach((r) => { assert.ok(cls[r.id], r.id + ' is classified'); assert.ok(whys[r.id].length > 10, r.id); });
   const inGroup = {}; ROUTE.persons.groups.forEach((g) => g.rules.forEach((id) => { inGroup[id] = true; }));
   Object.keys(cls).forEach((id) => assert.equal(cls[id].class === 'event-person', !!inGroup[id], id));
   const counts = {}; Object.keys(cls).forEach((id) => { counts[cls[id].class] = (counts[cls[id].class] || 0) + 1; });
-  assert.deepEqual(counts, { respondent: 22, household: 33, 'event-person': 12, 'other-person': 5 });
+  assert.deepEqual(counts, { respondent: 22, household: 35, 'event-person': 12, 'other-person': 5 });
   assert.deepEqual(L.lintDeep(ROUTE, V6, { noStats: true }).errors, []);
   const bad = JSON.parse(JSON.stringify(ROUTE)); delete bad.persons.classes['national-insurance.ni-unemp'];
   assert.ok(L.lintDeep(bad, V6, { noStats: true }).errors.some((e) => /ni-unemp.*אינו מסווג/.test(e)));

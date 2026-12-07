@@ -62,11 +62,14 @@ async function openDeep(page, url) {
   await page.evaluate(() => sessionStorage.clear()); await page.reload();
   await page.locator('.opt').first().waitFor();
 }
+// "Skip" and "prefer not to answer" are not cards: they are the link "דלג על השאלה". A rarer situation sits under "עוד מצבים".
 async function answerOne(page, q, val) {
-  const ids = [].concat(val);
-  for (const id of ids) {
-    const label = q.options.find((o) => o.id === id).label;
-    await page.getByRole(q.multi ? 'checkbox' : 'radio', { name: label, exact: true }).click();
+  for (const id of [].concat(val)) {
+    const o = q.options.find((x) => x.id === id);
+    if (o.skip || o.pna) { await page.locator('#dp-skip').click(); return; }
+    const card = page.getByRole(q.multi ? 'checkbox' : 'radio', { name: o.label, exact: true });
+    if (!(await card.isVisible())) await page.locator('.opts-more summary').click();
+    await card.click();
   }
   if (q.multi) await page.locator('#mgo').click();
 }
@@ -219,23 +222,24 @@ test.describe('deep check on the V6 draft', () => {
     await expect(q.locator('.dp-group')).toHaveCount(3);
     await expect(q.locator('.dp-gl')).toHaveText(['ילדים ומשפחה', 'עבודה והכנסה', 'בריאות, גיל ועזרה']);
     // a hint beside an option, connected to it for screen readers (and not part of its name)
-    const care = page.getByRole('checkbox', { name: /זקוק לעזרה של אדם אחר/ });
+    const care = page.getByRole('checkbox', { name: /עזרה בפעולות יומיומיות/ });
     await expect(care).toContainText('כולל הורים מבוגרים שבאחריותכם');
     const hid = await care.getAttribute('aria-describedby');
     expect(await page.locator('#' + hid).textContent()).toContain('כולל הורים מבוגרים');
     expect(await care.getAttribute('aria-label')).toBeNull();
-    // the neutral reason, and the optional answer
+    // the neutral reason; declining is the skip link, not a card
     await expect(q.locator('.dp-why')).toContainText('למה שואלים');
-    await expect(q.locator('.dp-why')).toContainText('מעדיפ/ה לא לענות');
-    const pna = page.getByRole('checkbox', { name: 'מעדיפ/ה לא לענות', exact: true });
-    await expect(pna).toBeVisible();
-    // exclusive: choosing it clears the others, and choosing another clears it
-    await page.getByRole('checkbox', { name: 'יש ילדים מתחת לגיל 18 במשפחה', exact: true }).click();
-    await pna.click();
-    await expect(pna).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByRole('checkbox', { name: 'יש ילדים מתחת לגיל 18 במשפחה', exact: true })).toHaveAttribute('aria-checked', 'false');
-    await page.getByRole('checkbox', { name: 'אף אחד מאלה', exact: true }).click();
-    await expect(pna).toHaveAttribute('aria-checked', 'false');
+    await expect(q.locator('.dp-why')).toContainText('אפשר לדלג על השאלה ונמשיך');
+    await expect(page.getByRole('checkbox', { name: 'מעדיפ/ה לא לענות', exact: true })).toHaveCount(0);
+    await expect(page.locator('#dp-skip')).toBeVisible();
+    // exclusive: "nothing of these" clears the others, and choosing another clears it
+    const kids = page.getByRole('checkbox', { name: 'ילדים עד גיל 18', exact: true }), nothing = page.getByRole('checkbox', { name: 'שום דבר מאלה', exact: true });
+    await kids.click();
+    await nothing.click();
+    await expect(nothing).toHaveAttribute('aria-checked', 'true');
+    await expect(kids).toHaveAttribute('aria-checked', 'false');
+    await kids.click();
+    await expect(nothing).toHaveAttribute('aria-checked', 'false');
     await nothingSticksOut(page); await noHScroll(page);
     // skip: answers with "prefer not to answer" and moves on
     await page.locator('#dp-skip').click();
@@ -260,7 +264,7 @@ test.describe('deep check on the V6 draft', () => {
     await expect(sec.locator('.dp-group-card')).toHaveCount(1);                              // ... and the visitor sees exactly ONE card for them
     const card = sec.locator('.dp-group-card');
     await expect(card).toContainText('חסרה תשובה אחת, והיא משפיעה על כמה תחומים בבדיקה');
-    await expect(card).toContainText('חסר מידע: מה מתאים למשפחה שלכם');
+    await expect(card).toContainText('חסר מידע: מה קורה במשפחה');
     await expect(card).toContainText('תשובה זו משפיעה על כמה תחומים בבדיקה.');
     await expect(card.locator('li')).toHaveCount(0);                                         // no list of rights
     await expect(card.locator('details')).toHaveCount(0);
@@ -275,7 +279,7 @@ test.describe('deep check on the V6 draft', () => {
     await expect(page.locator('.q h1')).toHaveText(cfg.questions.find((x) => x.id === 'profile.family').text);
     await expect(page.locator('.dp-ph-cur')).toHaveText('1פרופיל');
     // answer it, and the visitor is back at the RESULT (nothing else is asked again), now evaluated with the new answer
-    await page.getByRole('checkbox', { name: 'אף אחד מאלה', exact: true }).focus(); await page.keyboard.press('Space');
+    await page.getByRole('checkbox', { name: 'שום דבר מאלה', exact: true }).focus(); await page.keyboard.press('Space');
     await page.locator('#mgo').focus(); await page.keyboard.press('Enter');
     await page.locator('#result h1').waitFor({ timeout: 8000 });
     const after = E.evaluateDeep(cfg, Object.assign({}, run.answers, { 'profile.family': ['none'] }));
@@ -291,8 +295,8 @@ test.describe('deep check on the V6 draft', () => {
     const run = await drive(page, cfg, policy, { stopAt: (q) => q.id === 'profile.who_retire' });
     const who = cfg.questions.find((x) => x.id === 'profile.who_retire');
     await expect(page.locator('.q h1')).toHaveText(who.text);
-    await expect(page.locator('.q .help')).toContainText('יש במשפחה אדם שהגיע לגיל הפרישה');
-    await expect(page.getByRole('checkbox')).toHaveText(['אני', 'בן/בת הזוג', 'הורה', 'מעדיפ/ה לא לענות']);
+    await expect(page.locator('.q .help')).toContainText('מישהו בגיל פרישה (גם הורים)');
+    await expect(page.getByRole('checkbox')).toHaveText(['אני', 'בן/בת הזוג', 'הורה']);
     await expect(page.locator('#dp-skip')).toBeVisible();
     expect(run.asked.filter((id) => /^profile\.who_/.test(id))).toEqual([]);                   // the minimal flow: no "whom" screen before it is needed
     const done = await drive(page, cfg, policy, { answers: Object.assign({}, run.answers) });
@@ -451,7 +455,7 @@ test.describe('deep check on the V6 draft', () => {
     const run = await drive(page, cfg, policy, { stopAt: (q) => q.id === 'national-insurance.survclaim' });
     await expect(page.locator('.q h1')).toHaveText(cfg.questions.find((x) => x.id === 'national-insurance.survclaim').text);
     await expect(page.locator('.q .dp-why')).toContainText('למה שואלים'); await expect(page.locator('.q .dp-why')).toContainText('קצבת שאירים');
-    await expect(page.getByRole('radio', { name: 'מעדיפ/ה לא לענות', exact: true })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'מעדיפ/ה לא לענות', exact: true })).toHaveCount(0);   // not a card
     await page.locator('#dp-skip').click();                                                    // skip = prefer not to answer
     const done = await drive(page, cfg, policy, { answers: Object.assign({}, run.answers, { 'national-insurance.survclaim': 'pna' }) });
     const res = E.evaluateDeep(cfg, done.answers);
@@ -474,9 +478,9 @@ test.describe('deep check on the V6 draft', () => {
     await page.locator('.opt').first().focus(); await page.keyboard.press('Space');
     await expect(page.locator('.opt').first()).toHaveAttribute('aria-checked', 'true');
     await page.locator('#mgo').focus(); await page.keyboard.press('Enter');
-    // the spouse's employment question comes next (spouse module); its last option asks nothing more about a spouse
+    // the spouse's employment question comes next (spouse module); its last card asks nothing more about a spouse
     await expect(page.locator('.q h1')).toHaveText(cfg.questions.find((x) => x.id === 'profile.spouseworks').text);
-    await page.locator('.opt').last().focus(); await page.keyboard.press('Enter');
+    await page.locator('.opt:visible').last().focus(); await page.keyboard.press('Enter');
     await expect(page.locator('.q h1')).toHaveText(cfg.questions.find((x) => x.id === 'profile.family').text);
   });
 

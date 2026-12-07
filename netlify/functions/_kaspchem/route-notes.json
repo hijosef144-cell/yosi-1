@@ -76,6 +76,8 @@
     "national-insurance.ni-birth": "לידה או אימוץ במשפחה.",
     "banking-loans.bk-loans": "חשבון הבנק והאשראי של המשיב/ה. אין אירוע משפחתי שמזין אותם.",
     "household.hh-ins": "ביטוח הדירה הוא של משק הבית.",
-    "education-work.ed-income": "שינוי בהכנסה של המשפחה."
+    "education-work.ed-income": "שינוי בהכנסה של המשפחה.",
+    "housing.hs-disc-renew": "ההנחה בארנונה היא של משק הבית.",
+    "housing.hs-rent-renew": "הסיוע בשכר דירה הוא של משק הבית."
   }
 }

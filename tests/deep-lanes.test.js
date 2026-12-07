@@ -103,8 +103,9 @@ test('on real V6 paths: every card has a reason made of the visitor\'s own answe
       if (reason.length) withReason++;
       assert.equal(new Set(reason.map((r) => r.q)).size, reason.length, 'one line per question');
       reason.forEach((r) => {
-        const q = cfg.questions.find((x) => x.text === r.q); assert.ok(q, 'the question is a real one');
-        const given = [].concat(merged[q.id]).map((id) => (q.options.find((x) => x.id === id) || {}).label);
+        // short titles (1.1) may repeat: a general question and the topic question it fills in
+        const same = cfg.questions.filter((x) => x.text === r.q); assert.ok(same.length, 'the question is a real one');
+        const given = [].concat(...same.map((q) => [].concat(merged[q.id] || []).map((id) => (q.options.find((x) => x.id === id) || {}).label)));
         r.a.split('، ').forEach((lab) => assert.ok(given.includes(lab), 'the answer shown (' + lab + ') is one the visitor gave'));
       });
       const t = L.tagsOf(c, o); if (t.claim) claimSeen++;

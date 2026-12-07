@@ -194,10 +194,10 @@ test.describe('the extended check result as a view (real V6 content)', () => {
     await seed(page, answers); await page.goto(base + '/kaspchem/check/deep');
     await expect(page.locator('.q h1')).toHaveText(q.text);
     await expect(page.locator('.dp-opts-cards')).toHaveCount(1);
-    await expect(page.locator('.dp-opts .opt svg.dp-ill')).toHaveCount(q.options.filter((o) => !o.pna && !o.unknown).length);
+    await expect(page.locator('.dp-opts .opt svg.dp-ill')).toHaveCount(q.options.filter((o) => !o.pna && !o.skip).length);
     for (const g of await page.locator('.dp-opts-cards .dp-gl').all()) { const w = (await g.boundingBox()).width, grp = (await g.locator('xpath=..').boundingBox()).width; expect(w).toBeGreaterThan(grp * 0.9); }
-    await expect(page.locator('.dp-opts .opt.dp-pna svg')).toHaveCount(0); // "prefer not to answer" has no picture
-    for (const b of await page.locator('.dp-opts .opt').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await expect(page.locator('.dp-opts .opt[hidden] svg')).toHaveCount(0); // skipping and "prefer not to answer" have no card and no picture
+    for (const b of await page.locator('.dp-opts .opt:visible').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await noHScroll(page);
   });
 

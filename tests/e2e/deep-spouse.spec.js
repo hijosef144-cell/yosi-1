@@ -38,8 +38,15 @@ const noHScroll = async (page) => expect(await page.evaluate(() => document.docu
 const nothingSticksOut = async (page) => expect(await page.evaluate(() => { const vw = document.documentElement.clientWidth; return [].filter.call(document.querySelectorAll('body *'), (e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 2.5 || r.left < -2.5) && !e.closest('#kp-defs') && !e.closest('.hp') && !e.closest('.qk-coin'); }).map((e) => e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className)); })).toEqual([]);
 const plain = (q) => q.options.filter((o) => !o.unknown);
 function nonePick(q) { const ex = q.options.filter((o) => o.exclusive && !o.unknown)[0]; return q.multi ? [(ex || plain(q)[0]).id] : plain(q)[0].id; }
+// "Skip" and "prefer not to answer" are the link "דלג על השאלה", not cards; a rarer situation sits under "עוד מצבים".
 async function answerOne(page, q, val) {
-  for (const id of [].concat(val)) await page.getByRole(q.multi ? 'checkbox' : 'radio', { name: q.options.find((o) => o.id === id).label, exact: true }).click();
+  for (const id of [].concat(val)) {
+    const o = q.options.find((x) => x.id === id);
+    if (o.skip || o.pna) { await page.locator('#dp-skip').click(); return; }
+    const card = page.getByRole(q.multi ? 'checkbox' : 'radio', { name: o.label, exact: true });
+    if (!(await card.isVisible())) await page.locator('.opts-more summary').click();
+    await card.click();
+  }
   if (q.multi) await page.locator('#mgo').click();
 }
 async function open(page, station) {
@@ -82,7 +89,7 @@ test.describe('the spouse module on the V6 draft', () => {
     const run = await drive(page, cfg, Object.assign({}, WORKS, WIFE), async (q) => {
       if (q.id === 'profile.spouseworks') {
         await expect(page.locator('.q .help')).toContainText('בן/בת זוג עצמאי/ת אינו נבדק בשלב זה');
-        await expect(page.getByRole('radio')).toHaveText(['שכיר/ה כיום', 'היה/הייתה שכיר/ה בשש השנים האחרונות, אבל לא כיום', 'אחר: עצמאי/ת, לא עובד/ת, או שאין בן/בת זוג']);
+        await expect(page.getByRole('radio')).toHaveText(['אברך כולל, בלי עבודה כשכיר בשנים האלה', 'שכיר/ה היום', 'היה/הייתה שכיר/ה, אבל לא היום', 'אחר: עצמאי/ת, לא עובד/ת, או שאין בן/בת זוג']);
         await shot(page, ti, 'q-spouseworks');
       }
       if (isSp(q.id)) {

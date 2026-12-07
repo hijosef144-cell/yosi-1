@@ -69,12 +69,12 @@ test('no script that writes or regenerates topics.json can touch routes.json: on
 });
 
 test('golden master for routes: the quick check still returns exactly what was recorded (sampled paths)', () => {
-  // routes-v3.json: recorded on 7.12.2026, after the bank-fees question left the quick check (owner). routes-v1 and v2 are the recordings of before, kept as history.
-  const SNAP = path.join(__dirname, 'fixtures', 'golden', 'routes-v3.json');
+  // routes-v4.json: recorded on 7.12.2026, after the new answers (kollel, skip, renewals) of 1.1. routes-v1 to v3 are the recordings of before, kept as history.
+  const SNAP = path.join(__dirname, 'fixtures', 'golden', 'routes-v4.json');
   const r = spawnSync('node', [path.join(root, 'scripts', 'golden-master.js'), 'check', ROUTES, SNAP], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const snap = read(SNAP);
-  assert.equal(require('crypto').createHash('sha256').update(fs.readFileSync(ROUTES)).digest('hex'), snap.contentSha256, 'routes content changed: re-record routes-v3.json on purpose');
+  assert.equal(require('crypto').createHash('sha256').update(fs.readFileSync(ROUTES)).digest('hex'), snap.contentSha256, 'routes content changed: re-record routes-v4.json on purpose');
   assert.equal(GM.topicSnapshot(E, routes.topics[0]).digest, snap.topics.quick.digest);
 });
 
@@ -86,7 +86,7 @@ test('the published ten keep their original golden master (the snapshot file is 
 
 test('ids: the quick check collides with the ten only on local ids (never merged); composing all eleven lints clean', () => {
   const c = E.idCollisions(topics.topics.concat(routes.topics));
-  assert.deepEqual(c.map((x) => x.id).sort(), ['bills', 'work']);
+  assert.deepEqual(c.map((x) => x.id).sort(), ['bills', 'rentaid', 'work']);
   c.forEach((x) => assert.equal(x.same, false));
   assert.deepEqual(E.lint(E.composeTopics(topics.topics.concat(routes.topics))), []);
 });

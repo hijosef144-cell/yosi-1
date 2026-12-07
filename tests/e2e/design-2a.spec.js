@@ -5,7 +5,7 @@ const { test, expect } = require('@playwright/test');
 const S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!', S3 = 'למה לתת להם לקחת?'; // owner decision 8 of 10.11 and issue #19, word for word
 const pick = async (page, label) => {
   const prev = await page.locator('.q h1').first().textContent();
-  await page.getByRole('radio', { name: label, exact: true }).first().click();
+  if (label === 'דלג על השאלה') await page.locator('#dp-skip').click(); else await page.getByRole('radio', { name: label, exact: true }).first().click();
   await page.waitForFunction((p) => { const h = document.querySelector('.q h1'); return !h || h.textContent !== p; }, prev);
 };
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -127,11 +127,11 @@ test('wizard: progress fills as questions are answered, moves back when the user
   await expect.poll(() => frac(page)).toBeGreaterThan(0);
   const f1 = await frac(page), c1 = await coins(page);
   expect(c1).toBe(Math.round(f1 * 20));
-  await pick(page, 'לא');
+  await pick(page, 'הכול ידוע לנו');
   await expect.poll(() => frac(page)).toBeGreaterThan(f1);
   await page.getByRole('button', { name: 'חזרה לשאלה הקודמת' }).click();
   await expect.poll(async () => Math.abs((await frac(page)) - f1)).toBeLessThan(0.011);   // stepping back is allowed to lower it
-  await pick(page, 'לא'); await pick(page, 'לא'); await pick(page, 'לא');
+  await pick(page, 'הכול ידוע לנו'); await pick(page, 'אין כזה דבר'); await pick(page, 'סגרנו הכול');
   await expect(page.locator('#result h1')).toBeVisible({ timeout: 8000 });
   await expect.poll(() => frac(page)).toBe(1);
   expect(await coins(page)).toBe(20);
@@ -155,6 +155,6 @@ test('results: only the short caveat; the long paragraph and the old footer note
   await expect(page.locator('#result h1')).toContainText('זיהינו', { timeout: 8000 });
   const found = await page.locator('#result').innerText();
   expect(found).toContain('תוצאות ראשוניות בלבד'); OLD.forEach((o) => expect(found).not.toContain(o));
-  await run('lost-funds', ['מקום אחד', 'לא', 'לא', 'לא'], 'לא זיהינו');
-  await run('lost-funds', ['לא זוכר/ת', 'לא', 'לא', 'לא'], 'חסר לנו מידע');
+  await run('lost-funds', ['מקום אחד', 'הכול ידוע לנו', 'אין כזה דבר', 'סגרנו הכול'], 'לא זיהינו');
+  await run('lost-funds', ['דלג על השאלה', 'הכול ידוע לנו', 'אין כזה דבר', 'סגרנו הכול'], 'חסר לנו מידע');
 });

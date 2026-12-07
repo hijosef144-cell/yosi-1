@@ -31,6 +31,7 @@ const noHScroll = async (page) => expect(await page.evaluate(() => document.docu
 const route = () => require(path.join(ROOT, 'kaspchem', 'content', 'routes.json')).topics.find((t) => t.kind === 'deep');
 const seedHome = (page) => page.addInitScript(() => { try { sessionStorage.setItem('kaspchem:deep', JSON.stringify({ a: { 'profile.home': 'owner' }, o: ['profile.home'] })); } catch (e) {} });
 const stored = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('kaspchem:deep') || 'null'));
+const cards = (q) => q.options.filter((o) => !o.skip && !o.pna); // the answers shown as cards (some of them under "עוד מצבים")
 
 test.describe('picture answer cards on the real profile questions', () => {
   test.beforeAll(async ({}, ti) => { await serve(ti, 0, false); });
@@ -43,10 +44,12 @@ test.describe('picture answer cards on the real profile questions', () => {
     await expect(page.locator('.dp-opts')).toHaveClass(/dp-opts-cards/);
     const opts = page.locator('.dp-opts .opt');
     await expect(opts).toHaveCount(q.options.length);
-    await expect(page.locator('.dp-opts .opt svg.dp-ill')).toHaveCount(q.options.filter((o) => !o.pna).length);
-    for (const o of q.options) await expect(page.getByRole('radio', { name: o.label, exact: true })).toBeVisible(); // the name is the label alone: the picture adds nothing to it
+    await expect(page.locator('.dp-opts .opt svg.dp-ill')).toHaveCount(cards(q).length);
+    for (const o of cards(q)) await expect(page.getByRole('radio', { name: o.label, exact: true })).toBeVisible(); // the name is the label alone: the picture adds nothing to it
+    for (const o of q.options.filter((x) => x.skip || x.pna)) await expect(page.getByRole('radio', { name: o.label, exact: true })).toHaveCount(0); // skipping is the link, not a card
+    await expect(page.locator('#dp-skip')).toHaveText('דלג על השאלה');
     expect(await page.locator('.dp-ill').first().getAttribute('aria-hidden')).toBe('true');
-    for (const b of await opts.all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    for (const b of await page.locator('.dp-opts .opt:visible').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await noHScroll(page);
     // the pictures are different from each other
     const svgs = await page.locator('.dp-opts .opt svg.dp-ill').evaluateAll((els) => els.map((e) => e.innerHTML)); expect(new Set(svgs).size).toBe(svgs.length);
@@ -64,7 +67,12 @@ test.describe('picture answer cards on the real profile questions', () => {
     await page.goto(base + '/kaspchem/check/deep');
     await expect(page.locator('.q h1')).toHaveText(fam.text);
     await expect(page.locator('.dp-opts-cards')).toHaveCount(1);
-    await expect(page.locator('.dp-opts .opt svg.dp-ill')).toHaveCount(fam.options.filter((o) => !o.pna).length);
+    await expect(page.locator('.dp-opts .opt svg.dp-ill')).toHaveCount(cards(fam).length);
+    // the rarer situations are one press away
+    const rare = fam.options.find((o) => o.more);
+    await expect(page.getByRole('radio', { name: rare.label, exact: true })).toHaveCount(0);
+    await page.locator('.opts-more summary').click();
+    await expect(page.getByRole('radio', { name: rare.label, exact: true })).toBeVisible();
     await noHScroll(page);
     const one = page.getByRole('radio', { name: fam.options[1].label, exact: true });
     await one.focus(); await page.keyboard.press('Enter');

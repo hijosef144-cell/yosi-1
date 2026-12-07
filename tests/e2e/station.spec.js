@@ -32,7 +32,13 @@ const config = async () => (await fetch(base + '/api/kaspchem/config')).json();
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
 const plain = (q) => q.options.filter((o) => !o.unknown);
 async function answerOne(page, q, val) {
-  for (const id of [].concat(val)) await page.getByRole(q.multi ? 'checkbox' : 'radio', { name: q.options.find((o) => o.id === id).label, exact: true }).click();
+  for (const id of [].concat(val)) {
+    const o = q.options.find((x) => x.id === id);
+    if (o.skip || o.pna) { await page.locator('#dp-skip').click(); return; }
+    const card = page.getByRole(q.multi ? 'checkbox' : 'radio', { name: o.label, exact: true });
+    if (!(await card.isVisible())) await page.locator('.opts-more summary').click();
+    await card.click();
+  }
   if (q.multi) await page.locator('#mgo').click();
 }
 // the quick check (kind "router"): answer with the first plain option of every question until the result appears
@@ -198,9 +204,9 @@ test.describe('station mode on the published ten (deep switched on)', () => {
     await expect(page.locator('.q h1')).toHaveText(first.text);
     await noHScroll(page);
     for (const id of ['#kst-hide', '#kst-end']) expect((await page.locator(id).boundingBox()).height).toBeGreaterThanOrEqual(44);
-    await page.locator('.opt').last().scrollIntoViewIfNeeded();
+    await page.locator('.opt:visible').last().scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const gap = await page.evaluate(() => { const last = [...document.querySelectorAll('.opt')].pop().getBoundingClientRect(), bar = document.querySelector('.kst-bar').getBoundingClientRect(); return bar.top - last.bottom; });
+    const gap = await page.evaluate(() => { const last = [...document.querySelectorAll('.opt')].filter((e) => e.offsetParent).pop().getBoundingClientRect(), bar = document.querySelector('.kst-bar').getBoundingClientRect(); return bar.top - last.bottom; });
     expect(gap).toBeGreaterThanOrEqual(0);
     await page.keyboard.press('Tab'); // the keyboard reaches the bar's buttons
     const reach = await page.evaluate(async () => { const out = []; for (let i = 0; i < 40; i++) { document.activeElement && out.push(document.activeElement.id); const e = new KeyboardEvent('keydown', { key: 'Tab' }); void e; break; } return out; });

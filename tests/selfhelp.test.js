@@ -24,8 +24,8 @@ const strings = (x, out, p) => {
   return out;
 };
 
-test('all 38 rules: a next step in plain Hebrew and an official https link on a government or Bank of Israel domain, with the date it was checked', () => {
-  assert.equal(rules.length, 38);
+test('all 40 rules (the two renewals of 1.1 included): a next step in plain Hebrew and an official https link on a government or Bank of Israel domain, with the date it was checked', () => {
+  assert.equal(rules.length, 40);
   const checkLink = (id, o) => {
     assert.ok(o && typeof o === 'object', id + ' official');
     const u = new URL(o.url);
@@ -93,7 +93,10 @@ test('the professional option and the form exist only behind the lead gate AND a
   assert.ok(wiz.includes('function multiOn() { return leadOpen() && settings.multi_service_enabled === true && !STATION && offered().length > 1 && topicPrices().every(referable); }'));
   assert.ok(wiz.includes('function offered() { return prices.filter(function (p) { return referable(p) && p.topic; }); }'));
   assert.ok(wiz.includes("return prices.filter(function (p) { return p && p.topic === topic.id; });"), "only prices of this topic (the config returns approved AND public rows only)");
-  assert.equal(wiz.split('leadOpen()').length - 1, 3, 'the gate is tested in two places (referralReady and multiOn), besides its definition');
+  assert.equal(wiz.split('leadOpen()').length - 1, 4, 'the gate is tested in three places (referralReady, multiOn and the offer of help written on an answer), besides its definition');
+  // 1.1: "... and help me get it" is written on an answer only when the gate is open AND there is an approved public price for the subject; never at the stand
+  assert.ok(wiz.includes('if (!o.helpLabel || STATION || !leadOpen()) return o.label;'));
+  assert.ok(wiz.includes('return prices.some(function (p) { return p && subjects.indexOf(p.topic) !== -1; }) ? o.helpLabel : o.label;'));
   assert.equal(wiz.split('pathsHtml()').length - 1, 2, 'the block is rendered in one place only, besides its definition');
   assert.ok(!wiz.includes('c-mkt') && !/consentMarketing/.test(wiz), 'no marketing consent box and nothing sent for marketing');
 });

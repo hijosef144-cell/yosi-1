@@ -10,11 +10,11 @@ test.beforeAll(async () => { demo = await startReferralDemo(PORT, { multi: true 
 test.afterAll(async () => { await demo.close(); });
 test.beforeEach(async ({ request }) => { await request.get(BASE + '/__demo/switch?open=1'); await request.get(BASE + '/__demo/multi?on=1'); });
 
-const TAX = ['עבדתי חלק מהשנה', 'כן', 'לא', 'לא', 'לא'];
+const TAX = ['שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)', 'יותר ממעסיק אחד באותה שנה', 'לא הוגש ולא קיבלנו', 'לא היה שינוי', 'לא'];
 const sink = async (request) => (await (await request.get(BASE + '/__demo/sink.json')).json());
 async function toResult(page) {
   await page.goto(BASE + '/kaspchem/check/tax-refunds');
-  for (const a of TAX) { await page.locator('button', { hasText: new RegExp('^\\s*' + a + '\\s*$') }).first().click(); await page.waitForTimeout(150); }
+  for (const a of TAX) { await page.getByRole('radio', { name: a, exact: true }).first().click(); await page.waitForTimeout(150); }
   await page.waitForSelector('#result h1');
 }
 const row = (page, name) => page.locator('label.svc', { hasText: name });

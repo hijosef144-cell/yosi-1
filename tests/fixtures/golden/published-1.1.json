@@ -1,0 +1,178 @@
+{
+ "content": "topics.json",
+ "contentSha256": "8936b0de1e92ec0011863cc7fae242f0e690df8a12fdb376b48c4af86ea24191",
+ "cap": 300000,
+ "topics": {
+  "lost-funds": {
+   "mode": "exhaustive",
+   "paths": 243,
+   "invalid": 0,
+   "digest": "3485b91b537a6c5f502536f5ca144b5784a8156975494eeeb9ee694ee2387efd",
+   "outcomes": {
+    "found": 203,
+    "none": 4,
+    "insufficient": 36
+   },
+   "fires": {
+    "lf-acc": 81,
+    "lf-forgot": 81,
+    "lf-inherit": 81,
+    "lf-jobs": 108
+   }
+  },
+  "tax-refunds": {
+   "mode": "exhaustive",
+   "paths": 315,
+   "invalid": 0,
+   "digest": "29847043f9b85270b15c8085aaeaae5bfe1a82f953082b8c94daae776a2d1118",
+   "outcomes": {
+    "found": 259,
+    "none": 5,
+    "insufficient": 51
+   },
+   "fires": {
+    "tx-dep": 105,
+    "tx-family": 105,
+    "tx-multi": 135,
+    "tx-nofile": 99
+   }
+  },
+  "housing": {
+   "mode": "exhaustive",
+   "paths": 182,
+   "invalid": 0,
+   "digest": "1be6ccb5be69ee189c88f1e517b6ad8bff5485596ec27910b507e7a5155505f3",
+   "outcomes": {
+    "found": 156,
+    "none": 5,
+    "insufficient": 21
+   },
+   "fires": {
+    "hs-disc": 15,
+    "hs-disc-renew": 45,
+    "hs-empty": 60,
+    "hs-never": 30,
+    "hs-rent": 72,
+    "hs-rent-renew": 36
+   }
+  },
+  "mortgage": {
+   "mode": "exhaustive",
+   "paths": 41,
+   "invalid": 0,
+   "digest": "acef2406d295465560cd1b6462fffb7f71d11501952034cb07f71892ca0f4944",
+   "outcomes": {
+    "none": 6,
+    "found": 18,
+    "insufficient": 17
+   },
+   "fires": {
+    "mg-know": 12,
+    "mg-offers": 2,
+    "mg-refi": 6
+   }
+  },
+  "insurance-pension": {
+   "mode": "exhaustive",
+   "paths": 120,
+   "invalid": 0,
+   "digest": "a84360c687bcde211a70d259bedf49ed4d6751f898f1ea62eb57692453d142f6",
+   "outcomes": {
+    "found": 102,
+    "none": 4,
+    "insufficient": 14
+   },
+   "fires": {
+    "ip-fees": 48,
+    "ip-none": 15,
+    "ip-overlap": 60,
+    "ip-review": 40
+   }
+  },
+  "payslip-rights": {
+   "mode": "exhaustive",
+   "paths": 173,
+   "invalid": 0,
+   "digest": "089e205fecbf1566532a4e18ec8ebe9da5604d342ea93f882a3ebb1a3c8e4c9f",
+   "outcomes": {
+    "found": 149,
+    "none": 6,
+    "insufficient": 18
+   },
+   "fires": {
+    "ps-ended": 57,
+    "ps-monthly": 54,
+    "ps-over": 54,
+    "ps-sections": 108
+   }
+  },
+  "national-insurance": {
+   "mode": "exhaustive",
+   "paths": 405,
+   "invalid": 0,
+   "digest": "efbbe7ae58615803ef9c2a2f4cda2e89d21414ff40d5348f8ddc53d812811982",
+   "outcomes": {
+    "found": 293,
+    "none": 21,
+    "insufficient": 91
+   },
+   "fires": {
+    "ni-birth": 81,
+    "ni-ill": 81,
+    "ni-kids": 90,
+    "ni-layoff": 81,
+    "ni-ret": 45
+   }
+  },
+  "banking-loans": {
+   "mode": "exhaustive",
+   "paths": 15,
+   "invalid": 0,
+   "digest": "d446a7b221b4c56988bbea0811a8422f40c44d08c12a7541265e81c01239f83c",
+   "outcomes": {
+    "found": 9,
+    "none": 2,
+    "insufficient": 4
+   },
+   "fires": {
+    "bk-idle": 5,
+    "bk-loans": 6
+   }
+  },
+  "household": {
+   "mode": "exhaustive",
+   "paths": 108,
+   "invalid": 0,
+   "digest": "c108a25c9079770d6be611eb62ef363e5a56cb1dc0f55d4a282dec406b355d8b",
+   "outcomes": {
+    "found": 100,
+    "none": 1,
+    "insufficient": 7
+   },
+   "fires": {
+    "hh-bills": 54,
+    "hh-ins": 72,
+    "hh-mobile": 36,
+    "hh-subs": 36
+   }
+  },
+  "education-work": {
+   "mode": "exhaustive",
+   "paths": 48,
+   "invalid": 0,
+   "digest": "34ad81fdb0d4aee8d5daba1a69278b0e25935d5ed6d8b64ab15fdb713bdc9313",
+   "outcomes": {
+    "found": 30,
+    "none": 5,
+    "insufficient": 13
+   },
+   "fires": {
+    "ed-income": 16,
+    "ed-soldier": 6,
+    "ed-study": 6,
+    "ed-train": 9
+   }
+  }
+ },
+ "scenarios": {}
+}

@@ -11,10 +11,10 @@ test.afterAll(async () => { await demo.close(); });
 test.beforeEach(async ({ request }) => { await request.get(BASE + '/__demo/switch?open=1'); });
 
 const FAMILY = { name: 'דנה לוי', phone: '0501234567', email: 'dana.levi@example.test' };
-const TAX = ['עבדתי חלק מהשנה', 'כן', 'לא', 'לא', 'לא'];
+const TAX = ['שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)', 'יותר ממעסיק אחד באותה שנה', 'לא הוגש ולא קיבלנו', 'לא היה שינוי', 'לא'];
 async function toResult(page, answers, opts) {
   await page.goto(BASE + '/kaspchem/check/tax-refunds');
-  for (const a of answers) { await page.locator('button', { hasText: new RegExp('^\\s*' + a + '\\s*$') }).first().click(); await page.waitForTimeout(150); }
+  for (const a of answers) { await page.getByRole('radio', { name: a, exact: true }).first().click(); await page.waitForTimeout(150); }
   await page.waitForSelector('.paths');
   if (!(opts && opts.closed)) { const wb = page.locator('#wb-pro'); if (await wb.count()) await wb.click(); }   // the way "I want help from a professional" opens the services
 }
@@ -126,9 +126,9 @@ test('a general finding is not a service: the choice is the family\'s own, nothi
 test('the progress bar: a check inside each finished step and a visible percentage, on a phone too, nothing clipped', async ({ page }) => {
   await page.goto(BASE + '/kaspchem/check/tax-refunds');
   await expect(page.locator('.pmeta .pct b')).toHaveText('0%'); await expect(page.locator('.progress.segs span .ck')).toHaveCount(0);
-  await page.locator('button', { hasText: /^\s*עבדתי חלק מהשנה\s*$/ }).first().click(); await expect(page.locator('.progress.segs span.done .ck')).toHaveCount(1);
+  await page.getByRole('radio', { name: 'שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)', exact: true }).first().click(); await expect(page.locator('.progress.segs span.done .ck')).toHaveCount(1);
   const pct = page.locator('.pmeta .pct b'); await expect(pct).toHaveText(/^[1-9]\d?%$/);
-  await page.locator('button', { hasText: /^\s*כן\s*$/ }).first().click(); await expect(page.locator('.progress.segs span.done .ck')).toHaveCount(2);
+  await page.getByRole('radio', { name: 'יותר ממעסיק אחד באותה שנה', exact: true }).first().click(); await expect(page.locator('.progress.segs span.done .ck')).toHaveCount(2);
   // the percentage is inside the screen and not cut; the step line ("question X of Y") is for screen readers only, so it does not repeat the bar
   const vw = page.viewportSize().width; const box = await pct.boundingBox(); expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(vw);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vw + 1);

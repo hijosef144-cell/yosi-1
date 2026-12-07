@@ -54,15 +54,16 @@
   }
   function optHtml(q, o, answers, n) {
     var on = q.multi ? [].concat(answers[q.id] || []).indexOf(o.id) !== -1 : answers[q.id] === o.id, hid = 'dh-' + n;
-    var pic = q.display === 'cards' && window.KaspArt && !o.pna ? window.KaspArt.icon(o.icon) : ''; // a picture is decoration only: the label is the answer
-    return '<button type="button" class="opt' + (q.multi ? ' chk' : '') + (o.pna ? ' dp-pna' : '') + (pic ? ' dp-picopt' : '') + '" role="' + (q.multi ? 'checkbox' : 'radio') + '" aria-checked="' + on + '" data-q="' + esc(q.id) + '" data-o="' + esc(o.id) + '"' + (o.exclusive ? ' data-x="1"' : '') + (o.hint ? ' aria-describedby="' + hid + '"' : '') + '><span class="dot"></span>' + pic + '<span class="dp-lbl">' + esc(o.label) + (o.hint ? '<small class="dp-hint" id="' + hid + '" aria-hidden="true">' + esc(o.hint) + '</small>' : '') + '</span></button>';
+    var pic = C.cards.picture(o); // a picture is decoration only: the label is the answer
+    return '<button type="button" class="opt' + (q.multi ? ' chk' : '') + (pic ? ' dp-picopt' : '') + '" role="' + (q.multi ? 'checkbox' : 'radio') + '" aria-checked="' + on + '" data-q="' + esc(q.id) + '" data-o="' + esc(o.id) + '"' + (o.exclusive ? ' data-x="1"' : '') + (C.cards.hidden(o) ? ' hidden' : '') + (o.hint ? ' aria-describedby="' + hid + '"' : '') + '>' + pic + '<span class="dp-lbl">' + esc(C.cards.label(q, o)) + (o.hint ? '<small class="dp-hint" id="' + hid + '" aria-hidden="true">' + esc(o.hint) + '</small>' : '') + '</span></button>';
   }
   function optionsHtml(q, answers) {
-    var g = groupsOf(q), n = 0, h = '';
+    var g = groupsOf({ options: q.options.filter(function (o) { return !o.more; }) }), n = 0, h = '';
     g.order.forEach(function (name, gi) {
       h += '<div class="dp-group" role="group" aria-labelledby="dg-' + gi + '"><p class="dp-gl" id="dg-' + gi + '">' + esc(name) + '</p>' + g.map[name].map(function (o) { return optHtml(q, o, answers, n++); }).join('') + '</div>';
     });
-    return h + g.rest.map(function (o) { return optHtml(q, o, answers, n++); }).join('');
+    h += g.rest.map(function (o) { return optHtml(q, o, answers, n++); }).join('');
+    return C.cards.wrap(q, q.options, function (o) { return optHtml(q, o, answers, n++); }, h);
   }
   /* A scale: an ordered single choice shown as a slider. Under it the ordinary option buttons stay (hidden, not focusable): the slider only presses the one it stands on,
      so the answer, the engine and "skip" are exactly what they are for every other question. Nothing is answered until the visitor moves it and presses "continue". */
@@ -82,12 +83,6 @@
     go.addEventListener('click', function () { var o = opts[+rg.value], btn = o && C.app.querySelector('.dp-scale-opts .opt[data-o="' + o.id + '"]'); if (btn) btn.click(); });
     [].forEach.call(C.app.querySelectorAll('.dp-scale-opts .opt'), function (b) { b.setAttribute('tabindex', '-1'); });
   }
-  // The option a visitor means by "skip": "prefer not to answer" when the question has it, otherwise its "don't know" option.
-  function skipOption(q) {
-    var pna = q.options.filter(function (o) { return o.pna; })[0];
-    return pna || q.options.filter(function (o) { return o.unknown; })[0] || null;
-  }
-
   function step() {
     var cfg = C.cfg(), answers = C.answers(), order = C.order(), app = C.app;
     var q = E.deepNext(cfg, answers);
@@ -97,31 +92,25 @@
     else { shown.profile = Math.max(shown.profile, frac(p.phases.profile)); shown.topics = Math.max(shown.topics, frac(p.phases.topics)); }
     var run = runningLine(answers), bump = lastCount !== null && run.n !== lastCount && !reduce;
     lastCount = run.n;
-    var skip = skipOption(q), first = p.done === 0;
+    var first = p.done === 0;
     var where = q.phase === 'profile' ? 'שאלות על המצב שלכם' : 'תחום: ' + topicName(q.topicId);
-    var top = C.topic(), scale = q.display === 'scale' && !q.multi && scaleOpts(q).length >= 3, pics = q.display === 'cards' && !!window.KaspArt;
+    var top = C.topic(), scale = q.display === 'scale' && !q.multi && scaleOpts(q).length >= 3;
     app.innerHTML =
       C.crumb() + phaseStrip(q.phase) + bar(p, false) +
       '<div class="pmeta"><span class="dp-where">' + esc(where) + '</span><span class="dp-qn">שאלה ' + (p.done + 1) + '</span></div>' +
       '<p class="dp-count' + (bump ? ' dp-bump' : '') + '" id="dp-count" role="status" aria-live="polite" data-n="' + run.n + '">' + esc(run.text) + '</p>' +
       '<section class="q dp-q ' + (reduce ? '' : 'slide-in') + '" aria-labelledby="qt">' + (first ? '<p class="help" style="margin-bottom:1rem">' + esc(top.intro) + '</p>' : '') +
       (q.subject && q.subject !== 'me' ? '<p class="dp-subj dp-subj-q"><span class="dp-chip">' + esc(M('subjectLine', 'עבור: {s}').replace('{s}', (((cfg.subjects || {})[q.subject] || {}).label) || q.subject)) + '</span></p>' : '') + '<h1 id="qt">' + esc(q.text) + '</h1>' + (q.help ? '<p class="help">' + esc(q.help) + '</p>' : '') +
-      (q.sensitive ? '<p class="dp-why" id="dp-why"><b>למה שואלים?</b> ' + esc(q.sensitiveWhy || '') + ' ' + esc(M('sensitiveNote', 'אפשר לבחור ״מעדיפ/ה לא לענות״ ונמשיך. אז נציין בתוצאה שחסר מידע.')) + '</p>' : '') +
+      (q.sensitive ? '<p class="dp-why" id="dp-why"><b>למה שואלים?</b> ' + esc(q.sensitiveWhy || '') + ' ' + esc(M('sensitiveNote', 'אפשר לדלג על השאלה ונמשיך. אז נציין בתוצאה שחסר מידע.')) + '</p>' : '') +
       (q.multi ? '<p class="multihint">אפשר לבחור יותר מתשובה אחת</p>' : '') +
-      (scale ? scaleHtml(q, answers) : '') + '<div class="opts dp-opts' + (scale ? ' dp-scale-opts' : (pics ? ' dp-opts-cards' : '')) + '" role="' + (q.multi ? 'group' : 'radiogroup') + '" aria-labelledby="qt"' + (scale ? ' aria-hidden="true"' : '') + (q.sensitive ? ' aria-describedby="dp-why"' : '') + '>' + optionsHtml(q, answers) + '</div>' +
+      (scale ? scaleHtml(q, answers) : '') + '<div class="opts dp-opts' + (scale ? ' dp-scale-opts' : C.cards.cls(q, q.options)) + '" role="' + (q.multi ? 'group' : 'radiogroup') + '" aria-labelledby="qt"' + (scale ? ' aria-hidden="true"' : '') + (q.sensitive ? ' aria-describedby="dp-why"' : '') + '>' + optionsHtml(q, answers) + '</div>' +
       (q.multi ? '<div class="multi-go"><button type="button" class="btn" id="mgo"' + ([].concat(answers[q.id] || []).length ? '' : ' disabled') + '>המשך</button></div>' : '') +
-      '<div class="nav-row dp-nav">' + (order.length ? '<button type="button" class="btn link" id="back">חזרה לשאלה הקודמת</button>' : '<span></span>') +
-      (skip ? '<button type="button" class="btn link dp-skip" id="dp-skip" data-o="' + esc(skip.id) + '">דילוג על השאלה</button>' : '') + '</div></section>';
+      C.cards.nav(q) + '</section>';
     app.querySelector('.opts').addEventListener('click', q.multi ? C.onToggle : C.onPick);
     if (scale) wireScale(q);
     var go = document.getElementById('mgo'); if (go) go.addEventListener('click', function () { C.commitMulti(q); });
     var b = document.getElementById('back'); if (b) b.addEventListener('click', function () { C.back(); });
-    var sk = document.getElementById('dp-skip');
-    if (sk) sk.addEventListener('click', function () { // skipping IS answering with the "not known / prefer not to answer" option
-      var btn = app.querySelector('.opt[data-o="' + sk.dataset.o + '"]'); if (!btn) return;
-      btn.click();
-      if (q.multi) { var g2 = document.getElementById('mgo'); if (g2 && !g2.disabled) g2.click(); }
-    });
+    C.cards.wireSkip(q);
     var ps = { profile: shown.profile, topics: shown.topics };
     window.KaspProgress.set(overallOf(p, false), { back: back });
     C.focusMain();

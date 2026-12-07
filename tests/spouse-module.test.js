@@ -50,8 +50,9 @@ const spAsked = (r) => r.asked.filter((x) => /_sp$|spouseworks/.test(x));
 // =====================================================================================================================================================================
 test('route: the one profile question, the derived fact, classification, sensitivity marks, the unverified list, the claim lane; the check stays OFF and the longest path limit stays 90', () => {
   const pq = ROUTE.profile.questions.find((q) => q.id === 'spouseworks');
-  assert.ok(pq && pq.options.length === 3);
-  assert.deepEqual(pq.options.map((o) => o.id), ['now', 'past', 'other']);
+  // 1.1: an avrech with no salary in those years is an answer of its own, and there is the skip link
+  assert.deepEqual(pq.options.map((o) => o.id), ['kollel', 'now', 'past', 'other', 'skip']);
+  assert.ok(pq.options[4].skip && pq.options[4].unknown);
   assert.equal(ROUTE.profile.questions.findIndex((q) => q.id === 'spouseworks'), ROUTE.profile.questions.findIndex((q) => q.id === 'workhist') + 1, 'asked right after the respondent\'s own work history');
   // the self-employed spouse is out of this module, and the user is told so, plainly, before answering; so is what is and is not checked for the spouse
   assert.match(pq.help, /בן\/בת זוג עצמאי\/ת אינו נבדק בשלב זה/);
@@ -60,7 +61,8 @@ test('route: the one profile question, the derived fact, classification, sensiti
   assert.match(pq.options.find((o) => o.id === 'other').label, /עצמאי\/ת/);
   const f = ROUTE.facts.find((x) => x.id === 'f-spouse-work');
   assert.equal(f.from, 'profile.spouseworks');
-  assert.deepEqual(Object.keys(f.map), ['now', 'past', 'other']);
+  assert.deepEqual(Object.keys(f.map).sort(), ['kollel', 'now', 'other', 'past', 'skip']);
+  assert.deepEqual(f.map.kollel, f.map.other); assert.deepEqual(f.map.skip, f.map.other);
   assert.deepEqual(f.map.now, { 'tax-refunds.kind_sp': ['emp'], 'payslip-rights.emp_sp': 'now' });
   assert.deepEqual(f.map.other, { 'tax-refunds.kind_sp': ['none'], 'payslip-rights.emp_sp': 'other' });
   ['tax-refunds.tx-jobs-sp', 'payslip-rights.ps-pen-sp'].forEach((id) => assert.equal(ROUTE.persons.classes[id].class, 'other-person', id));

@@ -1,6 +1,6 @@
 {
  "content": "PUBLISHABLE-v6.draft.json",
- "contentSha256": "d1d5593b5fc50e537046a5fac5af50c6b91f6abbc382b3c6a4befdd0d6f8f9e5",
+ "contentSha256": "73841a82efea517f24b9e834e09107a87d2d06edf3d614a3d775966fa9293302",
  "cap": 300000,
  "topics": {
   "lost-funds": {
@@ -25,47 +25,49 @@
    "mode": "sampled:30000:seed20261102",
    "paths": 30000,
    "invalid": 0,
-   "digest": "dac04e03c47814b05bfa8bf95fe6c758049d063e08d6942005048c0e4249dee7",
+   "digest": "8c66875ab9ff0aabcbfaf5b432ea1c5979d4078477d560eca892b0ea85e10bcd",
    "outcomes": {
-    "none": 9634,
-    "found": 18482,
-    "insufficient": 1884
+    "none": 7373,
+    "found": 14384,
+    "insufficient": 8243
    },
    "fires": {
-    "tx-family": 1841,
-    "tx-grant-2024": 5549,
-    "tx-grant-2025": 5430,
-    "tx-jobs": 7545,
-    "tx-multi": 7523,
-    "tx-self": 6085
+    "tx-family": 1540,
+    "tx-grant-2024": 3441,
+    "tx-grant-2025": 3466,
+    "tx-jobs": 5990,
+    "tx-multi": 6064,
+    "tx-self": 4873
    }
   },
   "housing": {
    "mode": "sampled:30000:seed20261102",
    "paths": 30000,
    "invalid": 0,
-   "digest": "97602df4f43aac60b1b20eed20cc9f8557889563ebc40b3d0e92235997c2fd5e",
+   "digest": "a8572126a28de35e94e86d56ff4c02f332367a20d34e29eb06a3fd78c47393d6",
    "outcomes": {
-    "found": 17356,
-    "none": 12174,
-    "insufficient": 470
+    "insufficient": 6883,
+    "found": 17317,
+    "none": 5800
    },
    "fires": {
-    "hs-damaged": 5976,
-    "hs-disc": 12000,
-    "hs-empty": 5948,
-    "hs-rentaid": 2788
+    "hs-damaged": 4726,
+    "hs-disc": 9940,
+    "hs-disc-renew": 5029,
+    "hs-empty": 4790,
+    "hs-rent-renew": 1162,
+    "hs-rentaid": 2304
    }
   },
   "mortgage": {
    "mode": "exhaustive",
-   "paths": 10,
+   "paths": 13,
    "invalid": 0,
-   "digest": "c213dff31186516917c64b2d630da01ba55f731bd2d5c5b37ff79471c92f4e2b",
+   "digest": "cbf21dfd45a590ee1bb21dd5ed31c94a9ca4d576a201110ef7e37c4cf168ce89",
    "outcomes": {
     "found": 5,
     "none": 4,
-    "insufficient": 1
+    "insufficient": 4
    },
    "fires": {
     "mg-offers": 2,
@@ -93,68 +95,68 @@
   },
   "payslip-rights": {
    "mode": "exhaustive",
-   "paths": 2367,
+   "paths": 4695,
    "invalid": 0,
-   "digest": "bfe25c1a47dddfcb010144b78135fe634bfea7644e77a3032c80fd923efb5de4",
+   "digest": "74c8529f3db044d42f7193b48c7879c0bac7448bf31fad79bce555b74faeee93",
    "outcomes": {
-    "found": 2157,
-    "insufficient": 64,
-    "none": 146
+    "none": 147,
+    "found": 4078,
+    "insufficient": 470
    },
    "fires": {
-    "ps-bal": 1024,
-    "ps-ended": 1210,
-    "ps-hrs": 192,
-    "ps-lastslip": 18,
-    "ps-noslip": 1196,
-    "ps-pen": 768,
-    "ps-vac": 18
+    "ps-bal": 2040,
+    "ps-ended": 1612,
+    "ps-hrs": 360,
+    "ps-lastslip": 24,
+    "ps-noslip": 2346,
+    "ps-pen": 1224,
+    "ps-vac": 24
    }
   },
   "national-insurance": {
    "mode": "sampled:30000:seed20261102",
    "paths": 30000,
    "invalid": 0,
-   "digest": "380a757e9edcc14f0373b331a4e4e476fc95036cba7759751e06f42c153d40e5",
+   "digest": "faf525989f66b8d4660119ae8bb70086db02c4edc1c6bc23b6d0b1d932d00a62",
    "outcomes": {
-    "found": 28545,
-    "none": 565,
-    "insufficient": 890
+    "found": 28533,
+    "insufficient": 1016,
+    "none": 451
    },
    "fires": {
-    "ni-birth": 6026,
-    "ni-birth-claim": 6055,
-    "ni-birth-save": 5993,
-    "ni-child-disabled": 6608,
-    "ni-disability": 11303,
-    "ni-kids": 5089,
-    "ni-ltc": 6641,
-    "ni-oldage": 5980,
-    "ni-reserve-emp": 6601,
-    "ni-reserve-other": 6601,
-    "ni-reserve-self": 6589,
-    "ni-selfclosed": 5986,
-    "ni-supplement": 5926,
-    "ni-survivors": 3756,
-    "ni-unemp": 5955,
-    "ni-workinjury": 5981
+    "ni-birth": 5996,
+    "ni-birth-claim": 5956,
+    "ni-birth-save": 5975,
+    "ni-child-disabled": 6616,
+    "ni-disability": 11184,
+    "ni-kids": 5060,
+    "ni-ltc": 6657,
+    "ni-oldage": 5959,
+    "ni-reserve-emp": 6616,
+    "ni-reserve-other": 6565,
+    "ni-reserve-self": 6581,
+    "ni-selfclosed": 5874,
+    "ni-supplement": 5885,
+    "ni-survivors": 3779,
+    "ni-unemp": 5911,
+    "ni-workinjury": 5841
    }
   },
   "banking-loans": {
    "mode": "exhaustive",
-   "paths": 64,
+   "paths": 81,
    "invalid": 0,
-   "digest": "839fbd96457e39365a6e7c8af1fcc685247c34cb948558c254bec0609d2c9623",
+   "digest": "af6b624e5358fc4f2364c6f26abec9315be855fe1bef1da9e03bd6adf65c47b0",
    "outcomes": {
-    "found": 60,
+    "found": 71,
     "none": 3,
-    "insufficient": 1
+    "insufficient": 7
    },
    "fires": {
     "bk-credit-overview": 21,
-    "bk-loans": 48,
-    "bk-nonbank": 32,
-    "bk-overdraft": 32
+    "bk-loans": 54,
+    "bk-nonbank": 36,
+    "bk-overdraft": 36
    }
   },
   "household": {
@@ -178,25 +180,25 @@
   },
   "education-work": {
    "mode": "exhaustive",
-   "paths": 4032,
+   "paths": 5761,
    "invalid": 0,
-   "digest": "954fcbaaf117010e441e9ed9829ca68087f19aad72bf10c6135e46e003326d55",
+   "digest": "c746139600d624db21a848744616434ccd5e59a96d8d939e75d743a0487ed4b7",
    "outcomes": {
     "none": 56,
-    "found": 3903,
-    "insufficient": 73
+    "insufficient": 245,
+    "found": 5460
    },
    "fires": {
-    "ed-aid": 1440,
-    "ed-deposit": 896,
-    "ed-es": 1440,
-    "ed-grad": 1008,
-    "ed-haredi-academic": 1080,
-    "ed-haredi-vet": 1792,
-    "ed-income": 2016,
+    "ed-aid": 1728,
+    "ed-deposit": 1280,
+    "ed-es": 1728,
+    "ed-grad": 1440,
+    "ed-haredi-academic": 1296,
+    "ed-haredi-vet": 2560,
+    "ed-income": 2880,
     "ed-ui-training": 288,
-    "ed-vet-degree": 1280,
-    "ed-vet-prep": 640,
+    "ed-vet-degree": 1536,
+    "ed-vet-prep": 768,
     "ed-voucher": 864
    }
   }
@@ -264,27 +266,27 @@
   "R2-tax-payslip.json#ps-14@payslip-rights": "invalid-path",
   "R2-tax-payslip.json#ps-15@payslip-rights": "invalid-path",
   "R2-tax-payslip.json#ps-16@payslip-rights": "invalid-path",
-  "R3-housing-mortgage.json#hs-s01@housing": "found|hs-disc|hs-disc|",
-  "R3-housing-mortgage.json#hs-s02@housing": "found|hs-disc,hs-rentaid|hs-disc,hs-rentaid|",
-  "R3-housing-mortgage.json#hs-s03@housing": "found|hs-disc|hs-disc|",
+  "R3-housing-mortgage.json#hs-s01@housing": "invalid-path",
+  "R3-housing-mortgage.json#hs-s02@housing": "invalid-path",
+  "R3-housing-mortgage.json#hs-s03@housing": "invalid-path",
   "R3-housing-mortgage.json#hs-s04@housing": "found|hs-damaged|hs-damaged|",
   "R3-housing-mortgage.json#hs-s05@housing": "found|hs-empty|hs-empty|",
-  "R3-housing-mortgage.json#hs-s06@housing": "found|hs-disc,hs-rentaid|hs-disc,hs-rentaid|",
+  "R3-housing-mortgage.json#hs-s06@housing": "invalid-path",
   "R3-housing-mortgage.json#hs-s07@housing": "none|||",
   "R3-housing-mortgage.json#hs-s08@housing": "none|||",
   "R3-housing-mortgage.json#hs-s09@housing": "none|||",
-  "R3-housing-mortgage.json#hs-s10@housing": "none|||",
+  "R3-housing-mortgage.json#hs-s10@housing": "invalid-path",
   "R3-housing-mortgage.json#hs-s11@housing": "none|||",
   "R3-housing-mortgage.json#hs-s12@housing": "insufficient|||bti",
   "R3-housing-mortgage.json#hs-s13@housing": "insufficient|||household",
-  "R3-housing-mortgage.json#hs-s14@housing": "found|hs-disc|hs-disc|",
-  "R3-housing-mortgage.json#hs-s15@housing": "found|hs-disc,hs-rentaid|hs-disc,hs-rentaid|",
-  "R3-housing-mortgage.json#hs-s16@housing": "found|hs-disc,hs-rentaid|hs-disc,hs-rentaid|",
-  "R3-housing-mortgage.json#hs-s17@housing": "found|hs-disc|hs-disc|",
-  "R3-housing-mortgage.json#hs-s18@housing": "found|hs-disc|hs-disc|",
+  "R3-housing-mortgage.json#hs-s14@housing": "invalid-path",
+  "R3-housing-mortgage.json#hs-s15@housing": "invalid-path",
+  "R3-housing-mortgage.json#hs-s16@housing": "invalid-path",
+  "R3-housing-mortgage.json#hs-s17@housing": "invalid-path",
+  "R3-housing-mortgage.json#hs-s18@housing": "invalid-path",
   "R3-housing-mortgage.json#hs-s19@housing": "found|hs-damaged,hs-empty|hs-damaged,hs-empty|",
-  "R3-housing-mortgage.json#hs-s20@housing": "found|hs-disc|hs-disc|bti",
-  "R3-housing-mortgage.json#hs-s21@housing": "found|hs-disc|hs-disc|",
+  "R3-housing-mortgage.json#hs-s20@housing": "invalid-path",
+  "R3-housing-mortgage.json#hs-s21@housing": "invalid-path",
   "R3-housing-mortgage.json#mg-s01@mortgage": "invalid-path",
   "R3-housing-mortgage.json#mg-s02@mortgage": "invalid-path",
   "R3-housing-mortgage.json#mg-s03@mortgage": "found|mg-refi|mg-refi|",
@@ -370,14 +372,14 @@
   "R5-banking-household.json#R5-B15@banking-loans": "invalid-path",
   "R5-banking-household.json#R5-H15@household": "found|hh-ins|hh-ins|",
   "regression-v6.json#rg1-s1@housing": "none|||",
-  "regression-v6.json#rg1-s2@housing": "found|hs-disc|hs-disc|",
-  "regression-v6.json#rg1-m1@housing": "found|hs-disc,hs-rentaid|hs-disc,hs-rentaid|",
+  "regression-v6.json#rg1-s2@housing": "invalid-path",
+  "regression-v6.json#rg1-m1@housing": "invalid-path",
   "regression-v6.json#rg1-m2@housing": "none|||",
-  "regression-v6.json#rg1-m3@housing": "found|hs-disc|hs-disc|",
+  "regression-v6.json#rg1-m3@housing": "invalid-path",
   "regression-v6.json#rg1-f1@housing": "none|||",
   "regression-v6.json#rg1-f2@housing": "none|||",
   "regression-v6.json#rg1-f3@housing": "none|||",
-  "regression-v6.json#rg1-f4@housing": "found|hs-disc|hs-disc|",
+  "regression-v6.json#rg1-f4@housing": "invalid-path",
   "regression-v6.json#rg2-s1@tax-refunds": "found|tx-grant-2024,tx-grant-2025|g:work-grant[tx-grant-2024,tx-grant-2025]|",
   "regression-v6.json#rg2-s2@tax-refunds": "found|tx-grant-2024,tx-grant-2025|g:work-grant[tx-grant-2024,tx-grant-2025]|",
   "regression-v6.json#rg2-s3@tax-refunds": "found|tx-grant-2024,tx-grant-2025|g:work-grant[tx-grant-2024,tx-grant-2025]|",
