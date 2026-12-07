@@ -124,19 +124,17 @@
   },
   "banking-loans": {
    "mode": "exhaustive",
-   "paths": 108,
+   "paths": 12,
    "invalid": 0,
-   "digest": "93b0a4ed16b0b2a9e172a787c5713c975b2b562b7eb97d02e753059e537d47a3",
+   "digest": "6e9633361e952455de7bf298afbbf51248450daee0dfd0dfb0b4ab4955bbd4bc",
    "outcomes": {
-    "found": 100,
+    "found": 8,
     "none": 2,
-    "insufficient": 6
+    "insufficient": 2
    },
    "fires": {
-    "bk-cards": 36,
-    "bk-fees": 72,
-    "bk-idle": 36,
-    "bk-loans": 54
+    "bk-idle": 4,
+    "bk-loans": 6
    }
   },
   "household": {

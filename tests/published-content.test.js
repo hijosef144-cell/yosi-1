@@ -51,6 +51,7 @@ const REV_ADDED_OTHER = {"topics.tax-refunds.questions.work.options.both":{"id":
 const REV_TWO_TOPICS = ['tax-refunds', 'national-insurance'];
 const REV_UNKNOWN = ['לא בטוח/ה', 'לא יודע/ת'];   // applied after the earlier wording fix, to the not-enough-information message of the two revised topics
 
+require('./fixtures/removed-1.1.js').withoutRemoved(ORIGINAL);   // what 1.1 removed on purpose; anything else that disappears still fails
 
 test('the ten published topics keep their order, questions, conditions and rules; same ids everywhere', () => {
   assert.deepEqual(CURRENT.topics.map((t) => t.id), ORIGINAL.topics.map((t) => t.id));
@@ -82,7 +83,7 @@ test('the ten published topics differ from what was published only by added step
   assert.deepEqual(out.changed.map((c) => clean(c.path)).sort(), expectedPaths, 'the changed texts are exactly the listed wording fixes and the revision of 3.12.2026');
   out.changed.forEach((c) => {
     const p = clean(c.path);
-    if (p === 'version') { assert.deepEqual([c.old, c.now], [1, 2]); return; }
+    if (p === 'version') { assert.deepEqual([c.old, c.now], [1, 3]); return; }
     if (REV_CHANGED[p]) { assert.deepEqual([c.old, c.now], REV_CHANGED[p], p); return; }
     const w = WORDING[p];
     let expected = c.old.replace(w[0], w[1]);

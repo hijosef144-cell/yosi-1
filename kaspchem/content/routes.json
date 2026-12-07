@@ -172,24 +172,6 @@
           ]
         },
         {
-          "id": "bank",
-          "text": "מתי בדקתם לאחרונה עמלות ותנאים בחשבון הבנק?",
-          "options": [
-            {
-              "id": "recent",
-              "label": "בשנה האחרונה"
-            },
-            {
-              "id": "old",
-              "label": "לפני יותר משנה"
-            },
-            {
-              "id": "never",
-              "label": "מעולם לא בדקתי"
-            }
-          ]
-        },
-        {
           "id": "bills",
           "text": "מתי בדקתם לאחרונה את חשבונות החשמל, האינטרנט והסלולר, וביטוח הדירה?",
           "options": [
@@ -539,25 +521,6 @@
             "title": "בדיקה תקופתית",
             "why": "לא זוכר/ת מתי נבדקו הביטוחים והפנסיה. כדאי להמשיך לבדיקה כדי לברר.",
             "needsInfo": true
-          }
-        },
-        {
-          "id": "q-bk-fees",
-          "when": {
-            "q": "bank",
-            "in": [
-              "old",
-              "never"
-            ]
-          },
-          "finding": {
-            "topic": "banking-loans",
-            "group": "banking-loans",
-            "groupTitle": "בנקאות והלוואות",
-            "groupIntro": "בחשבון הבנק יש פרטים קטנים שמצטברים.",
-            "section": "עמלות ותנאי חשבון",
-            "title": "עמלות ותנאי חשבון",
-            "why": "לא בדקתם עמלות ותנאים בחשבון הבנק בשנה האחרונה, וכדאי להסתכל."
           }
         },
         {
@@ -1940,9 +1903,6 @@
           },
           "national-insurance.ni-child-disabled": {
             "class": "other-person"
-          },
-          "banking-loans.bk-fees": {
-            "class": "respondent"
           },
           "banking-loans.bk-overdraft": {
             "class": "respondent"

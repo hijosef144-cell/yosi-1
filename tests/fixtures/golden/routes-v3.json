@@ -1,0 +1,45 @@
+{
+ "content": "routes.json",
+ "contentSha256": "7de624f441e60d476329afd792072a7e0f3d62650e001358d732ab4d61a5188b",
+ "cap": 300000,
+ "topics": {
+  "quick": {
+   "mode": "sampled:30000:seed20261102",
+   "paths": 30000,
+   "invalid": 0,
+   "digest": "4cf2c76d1272caa544461119359bb6d8222bf20d640c29be11a0c454f26e8375",
+   "outcomes": {
+    "found": 29994,
+    "insufficient": 5,
+    "none": 1
+   },
+   "fires": {
+    "q-ed-income": 14868,
+    "q-ed-study": 5938,
+    "q-hh-bills": 20077,
+    "q-hs-own": 6015,
+    "q-hs-own-unk": 5945,
+    "q-hs-rent": 2019,
+    "q-hs-rent-unk": 1988,
+    "q-ip-review": 10211,
+    "q-ip-unk": 9925,
+    "q-lf-acc": 14904,
+    "q-lf-forgot": 15137,
+    "q-lf-inherit": 14902,
+    "q-lf-jobs": 14957,
+    "q-mg-refi": 5937,
+    "q-ni-birth": 15032,
+    "q-ni-health": 14850,
+    "q-ni-job": 14943,
+    "q-ni-ret": 6127,
+    "q-ps-ended": 11975,
+    "q-ps-monthly": 1974,
+    "q-ps-unk": 1961,
+    "q-tx-family": 22427,
+    "q-tx-nofile": 5991,
+    "q-tx-unk": 5958
+   }
+  }
+ },
+ "scenarios": {}
+}

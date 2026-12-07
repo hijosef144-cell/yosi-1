@@ -44,18 +44,18 @@ async function multi(page, labels) {
   for (const l of labels) await page.getByRole('checkbox', { name: l, exact: true }).click();
   await page.locator('#mgo').click(); await changed(page, prev);
 }
-// A whole path. `a` = { work, home, hb?, events, lost, cover, bank, bills, tax?, pay? } (labels)
+// A whole path. `a` = { work, home, hb?, events, lost, cover, bills, tax?, pay? } (labels)
 async function answer(page, a) {
   await pick(page, a.work); await pick(page, a.home);
   if (a.hb) await pick(page, a.hb);
   await multi(page, a.events); await multi(page, a.lost);
-  await pick(page, a.cover); await pick(page, a.bank); await pick(page, a.bills);
+  await pick(page, a.cover); await pick(page, a.bills);
   if (a.tax) await pick(page, a.tax);
   if (a.pay) await pick(page, a.pay);
 }
 const result = (page) => page.locator('#result h1').waitFor({ timeout: 8000 });
-const NONE_PATH = { work: L.employee, home: L.owned, hb: L.hbYes, events: [L.none], lost: [L.none], cover: L.coverRecent, bank: L.recent, bills: L.recent, tax: L.yes, pay: L.yes };
-const BIG_PATH = { work: L.employee, home: L.mortgageOld, hb: L.hbNo, events: [L.birth, L.job], lost: [L.jobs, L.oldacc], cover: L.coverOld, bank: L.old, bills: L.never, tax: L.no, pay: L.no };
+const NONE_PATH = { work: L.employee, home: L.owned, hb: L.hbYes, events: [L.none], lost: [L.none], cover: L.coverRecent, bills: L.recent, tax: L.yes, pay: L.yes };
+const BIG_PATH = { work: L.employee, home: L.mortgageOld, hb: L.hbNo, events: [L.birth, L.job], lost: [L.jobs, L.oldacc], cover: L.coverOld, bills: L.never, tax: L.no, pay: L.no };
 
 test('home page: the featured quick tile is above the topic tiles and is not one of them', async ({ page }) => {
   await page.goto('/kaspchem');
@@ -238,7 +238,7 @@ test('result: personal heading and one sentence, a card per topic with a real li
   await expect(tog).toHaveAttribute('aria-expanded', 'true'); await expect(tog).toHaveText('הצגת פחות');
   await expect(page.locator('#result .find:visible')).toHaveCount(9);
   const hrefs = await page.locator('a.qk-go').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
-  expect(hrefs).toEqual(['lost-funds', 'tax-refunds', 'national-insurance', 'mortgage', 'insurance-pension', 'banking-loans', 'household', 'housing', 'payslip-rights'].map((t) => '/kaspchem/check/' + t));
+  expect(hrefs).toEqual(['lost-funds', 'tax-refunds', 'national-insurance', 'mortgage', 'insurance-pension', 'household', 'housing', 'payslip-rights'].map((t) => '/kaspchem/check/' + t));
   // every card: the topic name as title, one line per reason, a button that names the topic; nothing from the ordinary cards
   const titles = await page.locator('#result .find > div > b').allTextContents();
   const btns = await page.locator('a.qk-go').allTextContents();
@@ -351,7 +351,7 @@ test('session: a reload resumes the quick check where it was; a stale or malform
   await pick(page, L.hbNo);
   await expect(page.locator('.q h1')).toContainText('קרה אצלכם בשנה האחרונה');            // events (wrong shape) was dropped too, so it is asked
   // finished answers resume straight at the result
-  await page.evaluate(() => sessionStorage.setItem('kaspchem:quick', JSON.stringify({ a: { work: 'retired', home: 'other', events: ['none'], lost: ['none'], cover: 'recent', bank: 'recent', bills: 'recent' }, o: ['work', 'home', 'events', 'lost', 'cover', 'bank', 'bills'] })));
+  await page.evaluate(() => sessionStorage.setItem('kaspchem:quick', JSON.stringify({ a: { work: 'retired', home: 'other', events: ['none'], lost: ['none'], cover: 'recent', bills: 'recent' }, o: ['work', 'home', 'events', 'lost', 'cover', 'bills'] })));
   await page.reload(); await result(page);
   await expect(page.locator('#result h1')).toContainText('חסר לנו מידע');               // a retiree with nothing else: the needs-info result
 });
@@ -373,7 +373,7 @@ test('reduced motion: the whole flow works without waiting for animations and no
 });
 
 // ---- stage 4b: second tier and the expander ----
-const MIXED = { work: L.employee, home: L.owned, hb: L.hbUnk, events: [L.birth], lost: [L.none], cover: L.coverNever, bank: L.recent, bills: L.recent, tax: L.yes, pay: L.yes };
+const MIXED = { work: L.employee, home: L.owned, hb: L.hbUnk, events: [L.birth], lost: [L.none], cover: L.coverNever, bills: L.recent, tax: L.yes, pay: L.yes };
 
 test('result: firm cards first, then a separate "needs information" section with its own links; N and the sentence count firm topics only', async ({ page }) => {
   await open(page);

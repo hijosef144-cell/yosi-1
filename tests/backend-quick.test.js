@@ -13,7 +13,7 @@ const call = async (method, url, body, headers) => {
   return { status: r.status, body: await r.json() };
 };
 // an employee who rents, lost the job and never filed a tax report: tax, national insurance, housing, payslip rights
-const ANSWERS = { work: 'employee', home: 'rent', housebenefit: 'no', events: ['job'], lost: ['none'], cover: 'recent', bank: 'recent', bills: 'recent', taxfile: 'no', payslip: 'yes' };
+const ANSWERS = { work: 'employee', home: 'rent', housebenefit: 'no', events: ['job'], lost: ['none'], cover: 'recent', bills: 'recent', taxfile: 'no', payslip: 'yes' };
 const lead = (over) => Object.assign({ topic: 'quick', answers: ANSWERS, name: 'דנה סודית', phone: '0503330001', email: 'dana@example.test', consentContact: true, consentMarketing: false }, over || {});
 
 test.before(async () => { srv = await start(0); base = 'http://localhost:' + srv.server.address().port; ops.setSender(async (m) => { sent.push(m); }); });
@@ -33,7 +33,7 @@ test('a quick-check lead is stored in the existing table with topic quick, the o
 });
 
 test('the outcome comes from the server: whatever the browser claims is ignored, and answers that are not valid for the quick check are refused', async () => {
-  const none = { work: 'employee', home: 'owned', housebenefit: 'yes', events: ['none'], lost: ['none'], cover: 'recent', bank: 'recent', bills: 'recent', taxfile: 'yes', payslip: 'yes' };
+  const none = { work: 'employee', home: 'owned', housebenefit: 'yes', events: ['none'], lost: ['none'], cover: 'recent', bills: 'recent', taxfile: 'yes', payslip: 'yes' };
   const r = await call('POST', '/api/kaspchem/lead', lead({ phone: '0503330002', answers: none, outcome: 'found', findings: ['q-lf-jobs'] }));
   assert.equal(r.status, 200);
   const [row] = (await srv.pg.query('SELECT outcome, findings FROM treatment_requests WHERE id = $1', [r.body.ref])).rows;
@@ -43,7 +43,7 @@ test('the outcome comes from the server: whatever the browser claims is ignored,
   await bad(Object.assign({}, ANSWERS, { events: ['job', 'none'] }));            // exclusive option combined with another
   await bad(Object.assign({}, ANSWERS, { events: 'job' }));                      // string for a multi-select
   await bad(Object.assign({}, ANSWERS, { work: 'retired' }));                    // taxfile/payslip are not asked of a retiree
-  const missing = Object.assign({}, ANSWERS); delete missing.bank; await bad(missing);
+  const missing = Object.assign({}, ANSWERS); delete missing.bills; await bad(missing);
 });
 
 test('the admin list names the topic "בדיקה מהירה", can filter on it, and the request shows which topics were recommended', async () => {
@@ -80,12 +80,12 @@ test('the lead gate still applies to the quick check (closed gate: not_open, not
 
 test('public config: the quick check is served with its rules (the browser evaluates them with the shared engine), questions are those of the draft', async () => {
   const q = (await call('GET', '/api/kaspchem/config')).body.topics.find((t) => t.id === 'quick');
-  assert.equal(q.kind, 'router'); assert.equal(q.questions.length, 10); assert.equal(q.rules.length, 25);
+  assert.equal(q.kind, 'router'); assert.equal(q.questions.length, 9); assert.equal(q.rules.length, 24);
   assert.ok(q.rules.every((r) => r.finding.topic));
 });
 
 test('a lead with only needs-info items is stored with outcome "insufficient" and the needs-info rule ids; the dashboard marks them "(חסר מידע)"', async () => {
-  const retiree = { work: 'retired', home: 'other', events: ['none'], lost: ['none'], cover: 'recent', bank: 'recent', bills: 'recent' };
+  const retiree = { work: 'retired', home: 'other', events: ['none'], lost: ['none'], cover: 'recent', bills: 'recent' };
   const r = await call('POST', '/api/kaspchem/lead', lead({ phone: '0503330006', name: 'פורש בדיקה', answers: retiree }));
   assert.equal(r.status, 200);
   const [row] = (await srv.pg.query('SELECT outcome, findings FROM treatment_requests WHERE id = $1', [r.body.ref])).rows;

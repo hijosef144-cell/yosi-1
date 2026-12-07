@@ -12,7 +12,7 @@ const L = require('../kaspchem/assets/engine-deep-lint.js');
 const GM = require('../scripts/golden-master.js');
 
 const root = path.join(__dirname, '..');
-const OLD = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'golden', 'published-pre-2026-12.content.json'), 'utf8'));
+const OLD = require('./fixtures/removed-1.1.js').withoutRemoved(JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'golden', 'published-pre-2026-12.content.json'), 'utf8')));
 const NEW = JSON.parse(fs.readFileSync(path.join(root, 'kaspchem', 'content', 'topics.json'), 'utf8'));
 const REVISED = ['tax-refunds', 'national-insurance'];
 const byId = (c, id) => c.topics.find((t) => t.id === id);
@@ -58,7 +58,7 @@ test('ids are stable: no question, answer or rule id was renamed or removed; the
       q.options.forEach((oo) => { const no = nq.options.find((x) => x.id === oo.id); assert.ok(no, id + '.' + q.id + '.' + oo.id); assert.equal(!!no.unknown, !!oo.unknown, 'the unknown flag stays'); assert.equal(!!no.exclusive, !!oo.exclusive); });
     });
   });
-  assert.equal(OLD.version, 1); assert.equal(NEW.version, 2, 'requests record seed:<version>: version 2 marks what a family saw after the revision');
+  assert.equal(OLD.version, 1); assert.equal(NEW.version, 3, 'requests record seed:<version>: version 2 marked the revision of 3.12, version 3 marks 1.1');
 });
 
 test('the unknown answer reads "לא יודע/ת" everywhere in the two topics (messages included); the other topics keep their wording', () => {

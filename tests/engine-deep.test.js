@@ -635,16 +635,16 @@ test('household and other-person rules are NOT held back by the follow-up (a chi
   assert.ok(A(['care'], { 'national-insurance.carefacts': ['elder_noallow'] }).high.filter((f) => f.base === 'national-insurance.ni-ltc').every((f) => !f.subject));
 });
 
-test('rule classification (every topic): each of the 63 active rules (60, one split in two, plus the two of the spouse module) is classified, event-person rules are exactly the ones with per-person copies; lint catches gaps', { skip: SKIP_V6 }, () => {
+test('rule classification (every topic): each of the 60 active rules (including the two of the spouse module) is classified, event-person rules are exactly the ones with per-person copies; lint catches gaps', { skip: SKIP_V6 }, () => {
   const cfg = E.buildDeep(ROUTE, V6), cls = ROUTE.persons.classes;
   const base = cfg.rules.filter((r) => !r.weak && r.status !== 'inactive' && r.id.indexOf('@') === -1);
-  assert.equal(base.length, 63); assert.equal(Object.keys(cls).length, 63);
+  assert.equal(base.length, 60); assert.equal(Object.keys(cls).length, 62);   // the two rules switched off keep their class
   const whys = require('../netlify/functions/_kaspchem/route-notes.json').classes;
   base.forEach((r) => { assert.ok(cls[r.id], r.id + ' is classified'); assert.ok(whys[r.id].length > 10, r.id); });
   const inGroup = {}; ROUTE.persons.groups.forEach((g) => g.rules.forEach((id) => { inGroup[id] = true; }));
   Object.keys(cls).forEach((id) => assert.equal(cls[id].class === 'event-person', !!inGroup[id], id));
   const counts = {}; Object.keys(cls).forEach((id) => { counts[cls[id].class] = (counts[cls[id].class] || 0) + 1; });
-  assert.deepEqual(counts, { respondent: 17, household: 29, 'event-person': 12, 'other-person': 5 });
+  assert.deepEqual(counts, { respondent: 16, household: 29, 'event-person': 12, 'other-person': 5 });
   assert.deepEqual(L.lintDeep(ROUTE, V6, { noStats: true }).errors, []);
   const bad = JSON.parse(JSON.stringify(ROUTE)); delete bad.persons.classes['national-insurance.ni-unemp'];
   assert.ok(L.lintDeep(bad, V6, { noStats: true }).errors.some((e) => /ni-unemp.*אינו מסווג/.test(e)));
@@ -783,7 +783,7 @@ test('wording: every deep string (route, screens, tile, load/unavailable/coming-
 test('wording, V6 finding texts (not ours): the fields that use the word eligibility or "approved" are listed so a new one is noticed; they say "worth checking", none claims a granted entitlement', { skip: SKIP_V6 }, () => {
   const BAD = /מגיע(ים|ות)? לכם|(?<![א-ת])(זכאים|זכאית|זכאי|זכאות)(?![א-ת])|(?<![א-ת])(מאושר|אושר)(?![א-ת])|זכיתם|הוענק|בוודאות|בטוח שיש|מובטח|תקבלו/, out = [];
   V6.forEach((t) => t.rules.filter((r) => r.status !== 'inactive').forEach((r) => ['title', 'why', 'step', 'refer', 'section'].forEach((k) => { if (BAD.test((r.finding || {})[k] || '')) out.push(t.id + '.' + r.id + '.' + k); })));
-  assert.deepEqual(out.sort(), ["banking-loans.bk-credit-overview.why","housing.hs-daycare.why","housing.hs-disc.title","housing.hs-rentaid.title","housing.hs-rentaid.why","national-insurance.ni-child-disabled.title","national-insurance.ni-child-disabled.why","national-insurance.ni-disability.title","national-insurance.ni-disability.why","national-insurance.ni-ltc.title","national-insurance.ni-ltc.why","national-insurance.ni-selfclosed.title","national-insurance.ni-selfclosed.why","national-insurance.ni-survivors.title","national-insurance.ni-unemp.why","payslip-rights.ps-pen-sp.why","payslip-rights.ps-pen.why","tax-refunds.tx-grant-2024.step","tax-refunds.tx-grant-2024.title","tax-refunds.tx-grant-2025.step","tax-refunds.tx-grant-2025.title"]);
+  assert.deepEqual(out.sort(), ["banking-loans.bk-credit-overview.why","housing.hs-disc.title","housing.hs-rentaid.title","housing.hs-rentaid.why","lost-funds.lf-inherit-open.why","lost-funds.lf-inherit-search.step","national-insurance.ni-child-disabled.title","national-insurance.ni-child-disabled.why","national-insurance.ni-disability.title","national-insurance.ni-disability.why","national-insurance.ni-ltc.title","national-insurance.ni-ltc.why","national-insurance.ni-selfclosed.title","national-insurance.ni-selfclosed.why","national-insurance.ni-survivors.title","national-insurance.ni-unemp.why","payslip-rights.ps-pen-sp.why","payslip-rights.ps-pen.why","tax-refunds.tx-grant-2024.step","tax-refunds.tx-grant-2024.title","tax-refunds.tx-grant-2025.step","tax-refunds.tx-grant-2025.title"]);
   // the 5 neutral "מאושר" uses of the previous round are among them or have been rephrased by the strict word-boundary check: no entitlement is ever granted in these texts, they all start from "כדאי לבדוק"
   V6.forEach((t) => t.rules.filter((r) => r.status !== 'inactive').forEach((r) => assert.match(r.finding.title, /^(כדאי|גם אחרי|הצעה)/)));
 });

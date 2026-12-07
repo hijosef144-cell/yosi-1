@@ -43,9 +43,9 @@ function equivalence(topics, perTopic) {
   });
 }
 
-test('published: the colliding local ids are exactly work and fees, and they are different questions', () => {
+test('published: the colliding local id is exactly work, and the two are different questions', () => {
   const c = E.idCollisions(load(PUBLISHED));
-  assert.deepEqual(c.map((x) => x.id).sort(), ['fees', 'work']);
+  assert.deepEqual(c.map((x) => x.id).sort(), ['work']);
   c.forEach((x) => assert.equal(x.same, false, x.id + ' is a different question in each topic and must never be merged'));
 });
 
@@ -72,7 +72,7 @@ test('qualifyTopic does not modify its input, and refuses a topic id that would 
   assert.throws(() => E.composeTopics([t, t]));
 });
 
-test('answers of all published topics in one map: work and fees keep their own meaning, every topic result is unchanged', () => {
+test('answers of all published topics in one map: work keeps its own meaning in each, every topic result is unchanged', () => {
   const topics = load(PUBLISHED), composed = E.composeTopics(topics);
   [0, 'last', 'mid'].forEach((pick) => {
     let merged = {}; const expected = {};

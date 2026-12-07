@@ -24,8 +24,8 @@ const strings = (x, out, p) => {
   return out;
 };
 
-test('all 40 rules: a next step in plain Hebrew and an official https link on a government or Bank of Israel domain, with the date it was checked', () => {
-  assert.equal(rules.length, 40);
+test('all 38 rules: a next step in plain Hebrew and an official https link on a government or Bank of Israel domain, with the date it was checked', () => {
+  assert.equal(rules.length, 38);
   const checkLink = (id, o) => {
     assert.ok(o && typeof o === 'object', id + ' official');
     const u = new URL(o.url);

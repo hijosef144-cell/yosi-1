@@ -73,10 +73,6 @@ const TR = {
     tick: ['ip-review'],
     variants: (qa) => [fill(TOPIC['insurance-pension'], { age: { recent: 'no', old: 'yes', never: 'unk' }[qa.cover] }, { policies: 'unk', funds: 'unk' })]
   },
-  'banking-loans': {
-    tick: ['bk-fees'],
-    variants: (qa) => [fill(TOPIC['banking-loans'], { fees: qa.bank }, { loans: 'no', idle: 'unk', cards: 'unk' })]
-  },
   household: {
     tick: ['hh-bills', 'hh-ins'],
     // the quick question names the home insurance too: "recently" = both checked, otherwise the home insurance counts as not checked
@@ -163,7 +159,7 @@ test('every translation yields valid, complete answers for its topic on every sk
     if (!q) { n++; Object.keys(TR).forEach((t) => TR[t].variants(ans).forEach((v) => assert.ok(E.validateAnswers(TOPIC[t], v)))); return; }
     GM.choices(q).filter((c) => !q.multi || c.length === 1).forEach((c) => go(Object.assign({}, ans, { [q.id]: c })));
   })({});
-  assert.ok(n > 100000, 'skeleton paths: ' + n);
+  assert.ok(n > 50000, 'skeleton paths: ' + n);
 });
 
 test('the marked rules named in the translations exist in the topics', () => {
@@ -199,7 +195,7 @@ test('the wording of each card reason is about the same signal as the topic rule
     'q-lf-jobs': ['lost-funds', 'lf-jobs'], 'q-lf-forgot': ['lost-funds', 'lf-forgot'], 'q-lf-inherit': ['lost-funds', 'lf-inherit'], 'q-lf-acc': ['lost-funds', 'lf-acc'],
     'q-tx-nofile': ['tax-refunds', 'tx-nofile'], 'q-tx-family': ['tax-refunds', 'tx-family'],
     'q-ni-birth': ['national-insurance', 'ni-birth'], 'q-ni-job': ['national-insurance', 'ni-layoff'], 'q-ni-health': ['national-insurance', 'ni-ill'], 'q-ni-ret': ['national-insurance', 'ni-ret'],
-    'q-mg-refi': ['mortgage', 'mg-refi'], 'q-ip-review': ['insurance-pension', 'ip-review'], 'q-bk-fees': ['banking-loans', 'bk-fees'], 'q-hh-bills': ['household', 'hh-bills'],
+    'q-mg-refi': ['mortgage', 'mg-refi'], 'q-ip-review': ['insurance-pension', 'ip-review'], 'q-hh-bills': ['household', 'hh-bills'],
     'q-hs-rent': ['housing', 'hs-rent'], 'q-hs-own': ['housing', 'hs-never'], 'q-ps-monthly': ['payslip-rights', 'ps-monthly'], 'q-ps-ended': ['payslip-rights', 'ps-ended'],
     'q-ed-study': ['education-work', 'ed-study'], 'q-ed-income': ['education-work', 'ed-income'],
     'q-tx-unk': ['tax-refunds', 'tx-nofile'], 'q-ip-unk': ['insurance-pension', 'ip-review'], 'q-hs-rent-unk': ['housing', 'hs-rent'], 'q-hs-own-unk': ['housing', 'hs-never'], 'q-ps-unk': ['payslip-rights', 'ps-monthly']
