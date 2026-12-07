@@ -16,7 +16,7 @@ const origSeed = content.seed;
 // The real route requires V6 shapes. The published ten run it only in the TEST-ONLY reduced mode (the dev server serves the route without `requires`); `realMode(true)` switches back.
 const ROUTE_DEEP = content.routes.topics.find((t) => t.kind === 'deep'), REAL_REQUIRES = JSON.parse(JSON.stringify(ROUTE_DEEP.requires));
 const realMode = (on) => { ROUTE_DEEP.requires = on ? REAL_REQUIRES : []; };
-// The real route is NOT ready (13 unverified rules, wording not approved). The tests switch it on with a fixture; `setReady(false)` restores the real state.
+// The real route is NOT ready (14 unverified rules: the 13 older ones and the spouse module's tax rule tx-jobs-sp, wording not approved). The tests switch it on with a fixture; `setReady(false)` restores the real state.
 const READY0 = { unverified: ROUTE_DEEP.unverified, approved: ROUTE_DEEP.approved };
 const setReady = (on) => { ROUTE_DEEP.unverified = on ? [] : READY0.unverified; ROUTE_DEEP.approved = on ? true : READY0.approved; };
 let srv, base; const sent = [];
@@ -83,7 +83,7 @@ test('readiness gate: not ready (unverified rules, wording not approved) → the
     const rd = (await call('GET', A + '/deep/readiness', null, ADMIN)).body;
     assert.equal(rd.ready, false); assert.equal(rd.on, false);
     assert.deepEqual(rd.items.map((i) => [i.id, i.ok]), [['content', true], ['verified', false], ['approved', false]]); // degraded test content satisfies the content item; the other two are real
-    assert.equal(rd.items[1].detail.length, 13); assert.ok(rd.items[1].label === 'כל כללי V6 הרלוונטיים אומתו מקצועית');
+    assert.equal(rd.items[1].detail.length, 14); assert.ok(rd.items[1].label === 'כל כללי V6 הרלוונטיים אומתו מקצועית');
     const flagRow = async () => (await srv.pg.query("SELECT value FROM settings WHERE key = 'public.deep_enabled'")).rows.map((x) => JSON.stringify(x.value));
     const stored0 = await flagRow();
     const r = await setFlag(true);
