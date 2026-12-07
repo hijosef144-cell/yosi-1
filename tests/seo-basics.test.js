@@ -141,9 +141,9 @@ test('administration screens are never indexed: the Kaspchem ones as before, and
   assert.ok(!/X-Robots-Tag/.test(read('kaspchem/robots.txt')));
 });
 
-test('the sitemap still names only the home page and its date is a real date that is not older than the last change of the home page', () => {
+test('the sitemap names the home page and the five guides, and the date of the home page is a real date that is not older than the last change of the home page', () => {
   const xml = read('kaspchem/sitemap.xml');
-  assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]), ['https://kaspchem.com/']);
+  assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]).filter((u) => !/\/kaspchem\/guides\/[a-z-]+$/.test(u)), ['https://kaspchem.com/']);   // 1.1 item 6: and the guides (tests/guides.test.js)
   const d = /<lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/.exec(xml);
   assert.ok(d && !Number.isNaN(Date.parse(d[1])));
   assert.ok(d[1] >= '2026-12-06', 'the head of the home page changed on 6.12');

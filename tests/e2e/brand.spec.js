@@ -27,10 +27,10 @@ async function headerLogo(page, { link }) {
   await expect(img).toBeVisible();
   const m = await img.evaluate((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, nw: e.naturalWidth, nh: e.naturalHeight, src: e.getAttribute('src'), complete: e.complete }; });
   expect(m.complete && m.nw > 0, 'the logo file loaded').toBe(true);
-  expect([m.nw, m.nh]).toEqual([879, 190]);                                               // the approved file, at its own size
+  expect([m.nw, m.nh]).toEqual([352, 76]);                                                // 1.1 item 6: the small copy of the approved file (twice the largest size on screen)
   expect(Math.abs(m.w / m.h - 879 / 190), 'never stretched').toBeLessThan(0.06);
   expect(m.h).toBeGreaterThan(28); expect(m.h).toBeLessThan(48);
-  expect(m.src).toBe('/kaspchem/assets/brand/04-no-tagline-transparent.png');
+  expect(m.src).toBe('/kaspchem/assets/logo-header.webp');
   const bg = await page.locator('header').first().evaluate((e) => getComputedStyle(e).backgroundColor);
   expect(ratio([255, 255, 255], rgb(bg)), 'the white wordmark stands on a dark surface').toBeGreaterThan(7);
   if (link) await expect(page.getByRole('link', { name: 'כספכם – דף הבית' }).first()).toBeVisible();
@@ -72,9 +72,9 @@ test.describe('the brand on the public pages', () => {
     expect(await page.evaluate(() => window.__cls), 'shifts: ' + JSON.stringify(await page.evaluate(() => window.__big))).toBeLessThan(0.02);
     await noHScroll(page);
     expect(errors, 'console errors').toEqual([]); expect(failed, 'failed requests').toEqual([]);
-    expect(await page.title()).toBe('כספכם – מאתרים את הכסף האבוד שלכם');                 // search wording, unchanged
+    expect(await page.title()).toBe('כספכם – בדיקת זכויות, החזרים וחיסכון למשפחה');        // search wording of the approved 1.1 plan (item 6)
     // the brand files' weight on the wire: header logo plus (when seen) the footer logo
-    const sizes = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /\/assets\/brand\//.test(e.name)).map((e) => [e.name.split('/').pop(), e.transferSize || e.encodedBodySize]));
+    const sizes = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /\/assets\/(brand\/|logo-header)/.test(e.name)).map((e) => [e.name.split('/').pop(), e.transferSize || e.encodedBodySize]));
     expect(sizes.length).toBeGreaterThanOrEqual(1);
     expect(sizes.reduce((a, [, n]) => a + n, 0), JSON.stringify(sizes)).toBeLessThan(260 * 1024);
   });

@@ -123,3 +123,5 @@ html.kst .opt { min-height: 4rem; }
 @media (prefers-reduced-motion: reduce) { .kst-ov { -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media (forced-colors: active) { .kst-bar, .kst-dlg, .kst-tools { border: 2px solid CanvasText; } .kst-b { forced-color-adjust: auto; border: 2px solid ButtonText; } }
 @media (max-width: 30em) { .kst-b { flex: 1 1 8rem; } }
+/* 1.1 item 6: the stand offers no way out of the check */
+.kst .rs-guide { display: none; }

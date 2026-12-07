@@ -32,7 +32,7 @@ test('robots.txt and sitemap.xml of kaspchem.com list only kaspchem.com, and kee
   assert.match(robots, /^Disallow: \/admin$/m); assert.match(robots, /^Disallow: \/api\/$/m);
   assert.ok(!/matzpenkalkali/.test(robots));
   const locs = [...read('kaspchem/sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.deepEqual(locs, ['https://kaspchem.com/'], 'only the home page: the check screens and the legal pages are not indexed');
+  assert.deepEqual(locs.filter((u) => !/^https:\/\/kaspchem\.com\/kaspchem\/guides\/[a-z-]+$/.test(u)), ['https://kaspchem.com/'], 'besides the guides (1.1 item 6) only the home page: the check screens and the legal pages are not indexed');
 });
 
 test('the robots.txt and sitemap.xml rules match ONLY the kaspchem.com host and their targets exist', () => {

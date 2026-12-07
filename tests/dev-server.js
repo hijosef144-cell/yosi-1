@@ -9,7 +9,7 @@ const db = require('../netlify/functions/_kaspchem/db');
 const fakeDns = require('./fake-dns');   // no test asks the real DNS about an address
 
 const ROOT = path.join(__dirname, '..');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const FUNCS = { config: 'kaspchem-config', lead: 'kaspchem-lead', impact: 'kaspchem-impact' };
 
 // TEST-ONLY: opts.degradeDeep serves the deep route WITHOUT its `requires`, so the check runs (reduced) against the ten published topics. Production code never does this.
@@ -74,6 +74,7 @@ async function start(port, opts) {
       if (/^\/kaspchem\/check\/[a-z-]+\/?$/.test(p)) p = '/kaspchem/check.html';
       else if (p === '/kaspchem' || p === '/kaspchem/') p = '/kaspchem/index.html';
       else if (p === '/kaspchem/station') p = '/kaspchem/station.html'; // the stand's start screen (Netlify serves it without .html)
+      else if (/^\/kaspchem\/guides\/[a-z-]+$/.test(p)) p += '.html'; // the guides (Netlify serves them without .html)
       else if (p === '/admin/kaspchem' || p === '/admin/kaspchem/') p = '/admin/kaspchem/index.html';
       else if (p === '/admin/' ) p = '/admin/index.html';   // the content administration (Netlify Identity links land here)
       const file = path.normalize(path.join(ROOT, p));

@@ -985,3 +985,17 @@ html.kst #rs-print { display: none; }   /* the stand has its own printed sheet *
 #rs-body:empty { display: none; }
 @media (max-width: 420px) { .auth { gap: .6rem; padding: .6rem; } .auth-logo { width: 3.75rem; height: 3.75rem; } .auth .auth-h { font-size: .96rem; } .auth .auth-s { font-size: .85rem; } .auth .auth-n { font-size: .8rem; } }
 @media (forced-colors: active) { .auth { border: 1px solid CanvasText; } }
+
+/* 1.1 item 6: the guides (the row on the home page, the guide pages, and the link under a finding) */
+.gd-home .wrap { text-align: center; }
+.gd-cards { list-style: none; padding: 0; margin: 1rem 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.gd-cards li { flex: 1 1 10rem; max-width: 15rem; }
+.gd-cards a { display: flex; align-items: center; justify-content: center; min-height: 3.5rem; height: 100%; background: #fff; border: 1px solid var(--line); border-radius: var(--r-lg); font-weight: 700; color: var(--ink); text-decoration: none; padding: .6rem 1rem; }
+.gd-cards a:hover { border-color: var(--gold); box-shadow: 0 3px 12px rgba(8,38,43,.08); }
+.guide ol { padding-inline-start: 1.25rem; }
+.guide h3 { margin-top: 1.4rem; }
+.gd-crumb { font-size: .92rem; color: var(--muted); }
+.gd-link a { font-weight: 700; }
+.gd-check { background: #f1f8f7; border-radius: var(--r-lg); padding: 1rem 1.25rem; margin: 1.8rem 0 0; }
+.gd-check p:last-child { margin-bottom: 0; }
+.rs-guide { margin-top: .6rem; font-weight: 700; }

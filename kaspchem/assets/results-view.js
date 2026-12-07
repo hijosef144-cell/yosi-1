@@ -113,6 +113,14 @@
     if (!list.length) return '';
     return '<p class="rs-until"><b>מועד אחרון:</b> ' + list.map(function (f) { return esc(heDate(f.until) + (folded && f.section ? ' (' + f.section + ')' : '')); }).join(' · ') + '</p>';
   }
+  // 1.1 item 6: the findings that have a guide (the same lists as scripts/render-guides.js, held together by tests/guides.test.js). The stand does not offer it (station.css): no way out of the check there.
+  var GUIDE_OF = { 'lost-money': ['lf-jobs', 'lf-forgot', 'lf-inherit', 'lf-acc'], 'tax-refund': ['tx-multi', 'tx-nofile', 'tx-family', 'tx-dep'], 'national-insurance': ['ni-birth', 'ni-layoff', 'ni-ill', 'ni-ret', 'ni-kids'],
+    'arnona-discount': ['hs-disc', 'hs-never', 'hs-empty', 'hs-disc-renew'], 'insurance-pension': ['ip-overlap', 'ip-fees', 'ip-review', 'ip-none'] };
+  function guideOf(cards) {
+    var ids = cards.map(function (c) { return c && c.id; });
+    return Object.keys(GUIDE_OF).filter(function (slug) { return GUIDE_OF[slug].some(function (id) { return ids.indexOf(id) !== -1; }); })[0] || '';
+  }
+  function guideHtml(cards) { var slug = guideOf(cards); return slug ? '<p class="rs-guide"><a href="/kaspchem/guides/' + slug + '" target="_blank" rel="noopener">מדריך מלא<span class="sr"> (נפתח בלשונית חדשה)</span></a></p>' : ''; }
   var LONG = 220; // characters of explanation that may stand open on a card
   // The open part of a card: the last day, why it came up (given by the caller) or a short explanation, what to do, ONE button to the official page, and the folded details.
   function bodyHtml(card, o) {
@@ -130,7 +138,7 @@
     if (steps) h += '<div class="rs-do"><h3 class="sr">' + esc(o.doTitle || 'מה עושים') + '</h3>' + steps + '</div>';
     var links = linksOf([card].concat(folded ? parts : []));
     var refer = card.refer || (parts[0] && parts[0].refer) || '';
-    return h + goHtml(links.slice(0, 1)) + moreHtml(links, refer, fold ? why : '') + (o.after || '');
+    return h + goHtml(links.slice(0, 1)) + moreHtml(links, refer, fold ? why : '') + guideHtml([card].concat(folded ? parts : [])) + (o.after || '');
   }
   // One card. Closed unless `open`. The box after the list marker is the whole card (the stand covers and uncovers exactly that box).
   function cardHtml(o) {
@@ -153,5 +161,5 @@
       '<div class="auth-t"><p class="auth-h">עוזרים לך לבדוק זכויות מול ' + esc(b.name) + '</p><p class="auth-s">את הפעולה מול הגוף עושים בעצמך, באתר הרשמי.</p><p class="auth-n">כספכם אינו חלק ' + esc(b.from) + ' ואינו פועל ' + esc(b.their) + '.</p></div></aside>';
   }
 
-  return { badge: badge, logoOf: logoOf, esc: esc, today: today, past: past, current: current, nearest: nearest, withDate: withDate, order: order, stepsHtml: stepsHtml, authorityOf: authorityOf, linksOf: linksOf, goHtml: goHtml, moreHtml: moreHtml, bodyHtml: bodyHtml, cardHtml: cardHtml, moreLabel: moreLabel, missingCount: missingCount, heDate: heDate };
+  return { badge: badge, GUIDE_OF: GUIDE_OF, guideOf: guideOf, logoOf: logoOf, esc: esc, today: today, past: past, current: current, nearest: nearest, withDate: withDate, order: order, stepsHtml: stepsHtml, authorityOf: authorityOf, linksOf: linksOf, goHtml: goHtml, moreHtml: moreHtml, bodyHtml: bodyHtml, cardHtml: cardHtml, moreLabel: moreLabel, missingCount: missingCount, heDate: heDate };
 });
