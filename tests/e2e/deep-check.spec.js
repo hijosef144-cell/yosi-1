@@ -473,6 +473,9 @@ test.describe('deep check on the V6 draft', () => {
     await page.locator('.opt').first().focus(); await page.keyboard.press('Space');
     await expect(page.locator('.opt').first()).toHaveAttribute('aria-checked', 'true');
     await page.locator('#mgo').focus(); await page.keyboard.press('Enter');
+    // the spouse's employment question comes next (spouse module); its last option asks nothing more about a spouse
+    await expect(page.locator('.q h1')).toHaveText(cfg.questions.find((x) => x.id === 'profile.spouseworks').text);
+    await page.locator('.opt').last().focus(); await page.keyboard.press('Enter');
     await expect(page.locator('.q h1')).toHaveText(cfg.questions.find((x) => x.id === 'profile.family').text);
   });
 
