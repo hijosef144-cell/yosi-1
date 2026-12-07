@@ -323,17 +323,13 @@
   }
   /* CONSENT-MULTI-BEGIN (the wording is pinned by tests/referral-consent-pin.test.js: a change here needs a new version in referral.js and the lawyer's approval) */
   // Several services: ONE box, the lawyer's own of 04.12.2026, word for word, and it covers every service and provider the family chose (owner, 7.12: no box per provider; the wording is legally approved).
-  // Above it, information and not a further approval: who gives each chosen service, its price, and what is passed on.
-  var SHOWN_MULTI = 'multi-2026-12-v2';
-  var MULTI_SENT_LINE = 'לכל נותן שירות יועברו רק: שם, טלפון, דוא״ל, השירות שבחרתם אצלו וכותרות הממצאים מהבדיקה בתחום שלו.';
+  // The choice is not repeated on the form (owner, 7.12). Who gives each service and what is passed on are said on the selection screen (assets/service-picker.js).
+  var SHOWN_MULTI = 'multi-2026-12-v3';
   function multiConsentHtml() {
-    return '<div class="sel-sum multi-sum"><b>השירותים שבחרתם:</b><ul>' + several.map(function (p) {
-      return '<li><b>' + esc(p.label) + '</b><br><span>' + (p.price != null ? '<span class="nowrap">' + esc(shekel(p.price)) + ' (מחיר מוסכם)</span> · ' : '') + 'נותן השירות: ' + esc(p.provider) + '</span></li>';
-    }).join('') + '</ul><small class="sent-line">' + MULTI_SENT_LINE + '</small></div>' +
-      '<label class="check consent-one"><input type="checkbox" id="c-consent" aria-describedby="e-consent"><span id="consent-text">' + consentText() + '</span></label>';
+    return '<label class="check consent-one"><input type="checkbox" id="c-consent" aria-describedby="e-consent"><span id="consent-text">' + consentText() + '</span></label>';
   }
   /* CONSENT-MULTI-END */
-  function renderMultiConsent() {   // a changed choice: the list is redrawn and the box is given again
+  function renderMultiConsent() {   // a changed choice: the box is given again, unticked
     var el = document.getElementById('multi-consent'); if (el) { el.innerHTML = multiConsentHtml(); setErr('e-consent', '', null); }
   }
   function pathsChooseHtml() {   // the content of the second way (a professional): the services of the topic, the price statement, the next step
@@ -492,7 +488,7 @@
     if (slot.firstChild) { var i = slot.querySelector('input'); if (i) i.focus(); return; }
     slot.innerHTML =
       '<form class="lead" id="lead" novalidate aria-labelledby="lt"><h2 id="lt">' + (multi ? 'ממלאים פרטים פעם אחת' : 'נחזור אליכם בנושא הבדיקה') + '</h2>' +
-      '<p class="lead-sub">' + (multi ? 'שם, טלפון ודוא״ל. לכל שירות שבחרתם תיפתח בקשה נפרדת.' : 'השאירו שם, טלפון ודוא״ל. נשתמש בהם רק לטיפול בבקשה שלכם.') + '</p>' + (referralMode() ? '<div class="sel-sum" id="sel-sum">' + selectionSummary() + '</div>' : '') +
+      '<p class="lead-sub">' + (multi ? 'שם, טלפון ודוא״ל. לכל שירות שבחרתם תיפתח בקשה נפרדת.' : 'השאירו שם, טלפון ודוא״ל. נשתמש בהם רק לטיפול בבקשה שלכם.') + '</p>' + (referralMode() && !multi ? '<div class="sel-sum" id="sel-sum">' + selectionSummary() + '</div>' : '') +
       '<div class="field"><label for="f-name">שם מלא</label><input id="f-name" name="name" type="text" autocomplete="name" required aria-describedby="e-name"><p class="err" id="e-name"></p></div>' +
       '<div class="field"><label for="f-phone">טלפון</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" required aria-describedby="e-phone"><p class="err" id="e-phone"></p></div>' +
       '<div class="field"><label for="f-email">דוא״ל</label><input id="f-email" name="email" type="email" autocomplete="email" dir="ltr" style="text-align:right" required aria-describedby="h-email e-email">' +

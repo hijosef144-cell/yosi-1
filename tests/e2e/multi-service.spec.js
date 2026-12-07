@@ -35,9 +35,9 @@ test('two services of two providers: nothing ticked, one form, one box, two requ
   await noScroll(page);
   await page.locator('#svm-go').click(); await page.waitForSelector('#lead');
   await expect(page.locator('#lead input[type=checkbox]')).toHaveCount(1);
-  await expect(page.locator('#multi-consent li')).toHaveCount(2);
-  await expect(page.locator('#multi-consent')).toContainText('נותן שירות לדוגמה'); await expect(page.locator('#multi-consent')).toContainText('יועץ משכנתאות לדוגמה');
-  await expect(page.locator('#multi-consent .sent-line')).toContainText('לכל נותן שירות יועברו רק');
+  await expect(page.locator('#lead')).not.toContainText('השירותים שבחרתם');   // the choice is not repeated on the form
+  await expect(page.locator('#lead .sel-sum')).toHaveCount(0);
+  await expect(page.locator('#svm .reassure')).toContainText('לכל נותן שירות שבחרתם יועברו');
   await fill(page, '0501234567');
   await page.click('#send'); await expect(page.locator('#e-consent')).toContainText('יש לאשר את תיבת הסימון'); expect((await sink(request)).length).toBe(before);
   await noScroll(page);
@@ -55,12 +55,12 @@ test('two services of two providers: nothing ticked, one form, one box, two requ
   await expect(page.locator('#family')).toContainText('בקשות נוספות של המשפחה'); await expect(page.locator('#family [data-sib]')).toHaveCount(1); await expect(page.locator('#family')).toContainText('שליחה:');
 });
 
-test('changing the choice after the form opened redraws the list and asks for the confirmation again', async ({ page }) => {
+test('changing the choice after the form opened asks for the confirmation again', async ({ page }) => {
   await toResult(page);
   await row(page, 'תיאום מס').click(); await page.locator('#svm-go').click(); await page.waitForSelector('#lead');
   await page.check('#c-consent');
   await row(page, 'תנאי המשכנתה').click();
-  await expect(page.locator('#multi-consent li')).toHaveCount(2); await expect(page.locator('#c-consent')).not.toBeChecked();
+  await expect(page.locator('#c-consent')).not.toBeChecked();
 });
 
 test('with the switch off the screen is the single choice as before, and no list of several appears', async ({ page, request }) => {

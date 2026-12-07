@@ -27,7 +27,7 @@
       (allPriced ? 'המחיר ליד כל שירות הוא המחיר המוסכם, והתשלום ישירות לנותן השירות.' : 'המחיר נקבע מול נותן השירות, והתשלום ישירות אליו.') + '</p>' +
       group(o.firstTitle, first) + group(first.length ? 'שירותים בתחומים נוספים' : 'השירותים', rest) +
       '<button type="button" class="btn" id="svm-go" disabled>המשך לפרטים</button>' +
-      '<p class="reassure">בחירת השירותים והשארת הפרטים אינן מחייבות בתשלום. בשלב הבא תראו אילו פרטים יועברו ולמי, והם יישלחו רק אחרי שתאשרו.</p></section>';
+      '<p class="reassure">בחירת השירותים והשארת הפרטים אינן מחייבות בתשלום. רק אחרי שתאשרו, לכל נותן שירות שבחרתם יועברו: שם, טלפון, דוא״ל, השירות שבחרתם אצלו וכותרות הממצאים בתחום שלו.</p></section>';
 
     var boxes = [].slice.call(host.querySelectorAll('input[name=svm]')), go = host.querySelector('#svm-go');
     function offerOf(box) { return o.offers.filter(function (p) { return String(p.id) === box.value; })[0]; }
