@@ -635,16 +635,16 @@ test('household and other-person rules are NOT held back by the follow-up (a chi
   assert.ok(A(['care'], { 'national-insurance.carefacts': ['elder_noallow'] }).high.filter((f) => f.base === 'national-insurance.ni-ltc').every((f) => !f.subject));
 });
 
-test('rule classification (every topic): each of the 60 active rules (including the two of the spouse module) is classified, event-person rules are exactly the ones with per-person copies; lint catches gaps', { skip: SKIP_V6 }, () => {
+test('rule classification (every topic): each of the 70 active rules (including the two of the spouse module) is classified, event-person rules are exactly the ones with per-person copies; lint catches gaps', { skip: SKIP_V6 }, () => {
   const cfg = E.buildDeep(ROUTE, V6), cls = ROUTE.persons.classes;
   const base = cfg.rules.filter((r) => !r.weak && r.status !== 'inactive' && r.id.indexOf('@') === -1);
-  assert.equal(base.length, 60); assert.equal(Object.keys(cls).length, 62);   // the two rules switched off keep their class
+  assert.equal(base.length, 70); assert.equal(Object.keys(cls).length, 72);   // the two rules switched off keep their class
   const whys = require('../netlify/functions/_kaspchem/route-notes.json').classes;
   base.forEach((r) => { assert.ok(cls[r.id], r.id + ' is classified'); assert.ok(whys[r.id].length > 10, r.id); });
   const inGroup = {}; ROUTE.persons.groups.forEach((g) => g.rules.forEach((id) => { inGroup[id] = true; }));
   Object.keys(cls).forEach((id) => assert.equal(cls[id].class === 'event-person', !!inGroup[id], id));
   const counts = {}; Object.keys(cls).forEach((id) => { counts[cls[id].class] = (counts[cls[id].class] || 0) + 1; });
-  assert.deepEqual(counts, { respondent: 16, household: 29, 'event-person': 12, 'other-person': 5 });
+  assert.deepEqual(counts, { respondent: 22, household: 33, 'event-person': 12, 'other-person': 5 });
   assert.deepEqual(L.lintDeep(ROUTE, V6, { noStats: true }).errors, []);
   const bad = JSON.parse(JSON.stringify(ROUTE)); delete bad.persons.classes['national-insurance.ni-unemp'];
   assert.ok(L.lintDeep(bad, V6, { noStats: true }).errors.some((e) => /ni-unemp.*אינו מסווג/.test(e)));
@@ -680,19 +680,20 @@ test('per-person expansion (engine, toy content): copies are made from the origi
   assert.ok(L.lintDeep(mkRoute(['t.leaky']), topics, { noStats: true }).errors.some((e) => /נשען על תשובה של המשיב/.test(e)));
 });
 
-test('route: the 14 partially verified rules (13 plus the spouse tax rule) are recorded as unverified (with a reason), they exist, and findings from them are flagged; the route is not approved', { skip: SKIP_V6 }, () => {
-  assert.equal(ROUTE.unverified.length, 14); assert.equal(ROUTE.approved, false);
-  assert.deepEqual(ROUTE.unverified.map((u) => u.id).sort(), ['education-work.ed-haredi-employment', 'household.hh-ins-mortgage', 'housing.hs-damaged', 'housing.hs-daycare', 'housing.hs-empty', 'lost-funds.lf-inherit-open', 'lost-funds.lf-inherit-search',
-    'national-insurance.ni-disability', 'national-insurance.ni-supplement', 'payslip-rights.ps-bal', 'tax-refunds.tx-grant-2024', 'tax-refunds.tx-grant-2025', 'tax-refunds.tx-jobs', 'tax-refunds.tx-jobs-sp']);
+test('route: only the two work-grant cards are still unverified (no person has read them yet); they exist and are flagged; everything checked or switched off left the list; the route is not approved', { skip: SKIP_V6 }, () => {
+  assert.equal(ROUTE.approved, false);
+  assert.deepEqual(ROUTE.unverified.map((u) => u.id).sort(), ['tax-refunds.tx-grant-2024', 'tax-refunds.tx-grant-2025']);
+  // a rule that left the list without being read against its source is a rule that is switched off
+  ['housing.hs-daycare', 'education-work.ed-haredi-employment'].forEach((id) => { const [t, r] = id.split('.'); assert.equal(V6.find((x) => x.id === t).rules.find((x) => x.id === r).status, 'inactive', id); });
   // the reasons live in the server's own notes, not in the file the site serves
   const notes = require('../netlify/functions/_kaspchem/route-notes.json');
   ROUTE.unverified.forEach((u) => { assert.deepEqual(Object.keys(u), ['id']); assert.ok(notes.unverified[u.id] && notes.unverified[u.id].length > 10, u.id); });
   Object.keys(ROUTE.persons.classes).forEach((id) => { assert.ok(!('why' in ROUTE.persons.classes[id]), id); assert.ok(notes.classes[id] && notes.classes[id].length > 10, id); });
   const cfg = E.buildDeep(ROUTE, V6);
-  const r = E.evaluateDeep(cfg, walkV6(cfg, WHO2('retire', ['me'], { 'national-insurance.retirefacts': ['onlypension'] })));
-  assert.ok(r.high.find((f) => f.base === 'national-insurance.ni-supplement').unverified);
-  const o = E.evaluateDeep(cfg, walkV6(cfg, WHO2('retire', ['me'], { 'national-insurance.retirefacts': ['nopension'] })));
-  assert.ok(!o.high.find((f) => f.base === 'national-insurance.ni-oldage').unverified);
+  const g = E.evaluateDeep(cfg, walkV6(cfg, Object.assign({}, BASE, { 'tax-refunds.grantfam': ['kids12'], 'tax-refunds.grantyrs': ['y25'], 'tax-refunds.inc': 'i1' })));
+  assert.ok(g.high.find((f) => f.base === 'tax-refunds.tx-grant-2025').unverified);
+  const o = E.evaluateDeep(cfg, walkV6(cfg, WHO2('retire', ['me'], { 'national-insurance.retirefacts': ['onlypension'] })));
+  assert.ok(!o.high.find((f) => f.base === 'national-insurance.ni-supplement').unverified);
   assert.deepEqual(L.lintDeep(ROUTE, V6, { noStats: true }).errors, []);
 });
 

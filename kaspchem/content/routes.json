@@ -1960,6 +1960,36 @@
           },
           "education-work.ed-grad": {
             "class": "household"
+          },
+          "tax-refunds.tx-multi": {
+            "class": "respondent"
+          },
+          "tax-refunds.tx-family": {
+            "class": "respondent"
+          },
+          "mortgage.mg-review": {
+            "class": "household"
+          },
+          "insurance-pension.ip-overlap": {
+            "class": "respondent"
+          },
+          "insurance-pension.ip-fees-one": {
+            "class": "respondent"
+          },
+          "payslip-rights.ps-ended": {
+            "class": "respondent"
+          },
+          "national-insurance.ni-birth": {
+            "class": "household"
+          },
+          "banking-loans.bk-loans": {
+            "class": "respondent"
+          },
+          "household.hh-ins": {
+            "class": "household"
+          },
+          "education-work.ed-income": {
+            "class": "household"
           }
         },
         "monotone": [
@@ -1996,42 +2026,6 @@
         },
         {
           "id": "tax-refunds.tx-grant-2025"
-        },
-        {
-          "id": "lost-funds.lf-inherit-open"
-        },
-        {
-          "id": "lost-funds.lf-inherit-search"
-        },
-        {
-          "id": "tax-refunds.tx-jobs"
-        },
-        {
-          "id": "tax-refunds.tx-jobs-sp"
-        },
-        {
-          "id": "housing.hs-empty"
-        },
-        {
-          "id": "housing.hs-damaged"
-        },
-        {
-          "id": "housing.hs-daycare"
-        },
-        {
-          "id": "payslip-rights.ps-bal"
-        },
-        {
-          "id": "national-insurance.ni-disability"
-        },
-        {
-          "id": "national-insurance.ni-supplement"
-        },
-        {
-          "id": "household.hh-ins-mortgage"
-        },
-        {
-          "id": "education-work.ed-haredi-employment"
         }
       ],
       "approved": false,

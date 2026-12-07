@@ -4,7 +4,7 @@
 // the private V6 file carries the questions and rules (scripts/add-spouse-module.js). Run with the V6 file present: without it the V6 tests are skipped, never faked.
 //
 // Scope the owner set (2026-12-07): employed couple, single earner, single parent and reserve duty are covered below; self-employed spouses are NOT part of this module;
-// no card may appear twice for one person; the 13 older unverified rules stay unverified and the deep check stays OFF (approved: false).
+// no card may appear twice for one person; rules no one has read stay unverified (1.1: the two work-grant cards) and the deep check stays OFF (approved: false).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -40,7 +40,7 @@ function walk(cfg, given) {   // answers the given ones, the rest by a calm defa
   return { asked, ans, res: E.evaluateDeep(cfg, ans) };
 }
 const BASE = { 'profile.home': 'renter', 'profile.mortgage': 'no', 'profile.worknow': 'employee', 'profile.workhist': ['emp'], 'profile.family': ['none'],
-  'tax-refunds.events': ['none'], 'payslip-rights.sen': 's2', 'payslip-rights.slip': 'all', 'payslip-rights.lines': ['bal'], 'payslip-rights.hours': ['none'] };
+  'tax-refunds.events': ['none'], 'payslip-rights.sen': 's2', 'payslip-rights.slip': 'all', 'payslip-rights.lines': ['bal'], 'payslip-rights.hours': ['none'], 'household.homeins': 'new' };
 const WIFE = { 'profile.spouseworks': 'now', 'tax-refunds.events_sp': ['jobs'], 'tax-refunds.letters_sp': 'never', 'payslip-rights.sen_sp': 's2', 'payslip-rights.slip_sp': 'all', 'payslip-rights.lines_sp': ['bal'] };
 const RES_SPOUSE = { 'profile.family': ['reserve'], 'profile.who_reserve': ['spouse'], 'tax-refunds.kind@spouse': ['emp'], 'tax-refunds.letters@spouse': 'never' };
 const run = (cfg, over) => walk(cfg, Object.assign({}, BASE, over));
@@ -48,7 +48,7 @@ const ids = (list) => list.map((f) => f.id).sort();
 const spAsked = (r) => r.asked.filter((x) => /_sp$|spouseworks/.test(x));
 
 // =====================================================================================================================================================================
-test('route: the one profile question, the derived fact, classification, sensitivity marks, the 14th unverified rule, the claim lane; the check stays OFF and the longest path limit stays 90', () => {
+test('route: the one profile question, the derived fact, classification, sensitivity marks, the unverified list, the claim lane; the check stays OFF and the longest path limit stays 90', () => {
   const pq = ROUTE.profile.questions.find((q) => q.id === 'spouseworks');
   assert.ok(pq && pq.options.length === 3);
   assert.deepEqual(pq.options.map((o) => o.id), ['now', 'past', 'other']);
@@ -65,8 +65,8 @@ test('route: the one profile question, the derived fact, classification, sensiti
   assert.deepEqual(f.map.other, { 'tax-refunds.kind_sp': ['none'], 'payslip-rights.emp_sp': 'other' });
   ['tax-refunds.tx-jobs-sp', 'payslip-rights.ps-pen-sp'].forEach((id) => assert.equal(ROUTE.persons.classes[id].class, 'other-person', id));
   SP_ASKED.forEach((id) => assert.ok(ROUTE.tune[id] && ROUTE.tune[id].sensitive && ROUTE.tune[id].sensitive.why.length > 10, id + ' is marked sensitive (it is about another person)'));
-  assert.equal(ROUTE.unverified.length, 14); assert.ok(ROUTE.unverified.some((u) => u.id === 'tax-refunds.tx-jobs-sp') && NOTES.unverified['tax-refunds.tx-jobs-sp'].length > 20);
-  assert.ok(!ROUTE.unverified.some((u) => u.id === 'payslip-rights.ps-pen-sp'), 'ps-pen is verified; its copy says the same');
+  // 1.1: the spouse tax card was read against the tax guide and its wording fixed, so neither spouse card is flagged
+  assert.ok(!ROUTE.unverified.some((u) => /-sp$/.test(u.id)) && !NOTES.unverified['tax-refunds.tx-jobs-sp']);
   assert.ok(ROUTE.lanes.claim.includes('tax-refunds.tx-jobs-sp') && !ROUTE.lanes.claim.includes('payslip-rights.ps-pen-sp'));
   assert.equal(ROUTE.approved, false, 'the deep check stays not approved');
   assert.equal(ROUTE.maxPath, 90, 'the longest path limit is unchanged');
@@ -103,13 +103,13 @@ test('V6: the route builds with no part skipped except the three old "v1" facts,
 });
 
 // ---------- the scenarios ----------
-test('employed couple: the spouse gets both cards, labelled, marked unverified (tax only), personal at the stand; 5 questions on top of the profile one', { skip: SKIP_V6 }, () => {
+test('employed couple: the spouse gets both cards, labelled, neither marked unverified, personal at the stand; 5 questions on top of the profile one', { skip: SKIP_V6 }, () => {
   const cfg = cfgOf(ROUTE, V6), r = run(cfg, WIFE);
   assert.deepEqual(spAsked(r), ['profile.spouseworks'].concat(SP_ASKED));
   const tx = r.res.high.find((f) => f.id === 'tax-refunds.tx-jobs-sp'), pen = r.res.high.find((f) => f.id === 'payslip-rights.ps-pen-sp');
   assert.ok(tx && pen);
   [tx, pen].forEach((f) => { assert.equal(f.subject, 'spouse'); assert.equal(f.subjectLabel, 'בן/בת הזוג'); assert.ok(S.cardSensitive(cfg, f), f.id + ' is personal at the stand (hidden on the shared screen)'); });
-  assert.equal(tx.unverified, true); assert.ok(!pen.unverified);
+  assert.ok(!tx.unverified && !pen.unverified);
   assert.ok(tx.title.startsWith('כדאי לבדוק') && pen.title.startsWith('כדאי לבדוק') && (tx.title + pen.title).includes('בן/בת הזוג'), 'the cards start with the approved phrase and name the spouse');   // the full titles are private wording (docs/research), not repeated in this public file
   assert.match(tx.why, /תיק מס אחד/);
   // the respondent's own cards are exactly what they were (the respondent's own payslip answers give their own pension card)
@@ -263,7 +263,7 @@ test('wording: the new questions, answers, cards and route texts promise nothing
   const texts = [];
   const pq = ROUTE.profile.questions.find((q) => q.id === 'spouseworks'); texts.push(pq.text, pq.help); pq.options.forEach((o) => texts.push(o.label));
   SP_ASKED.concat(['tax-refunds.tx-jobs-sp']).forEach((id) => { if (ROUTE.tune[id]) texts.push(ROUTE.tune[id].sensitive.why); });
-  texts.push(NOTES.unverified['tax-refunds.tx-jobs-sp'], NOTES.classes['tax-refunds.tx-jobs-sp'], NOTES.classes['payslip-rights.ps-pen-sp']);
+  texts.push(NOTES.classes['tax-refunds.tx-jobs-sp'], NOTES.classes['payslip-rights.ps-pen-sp']);
   V6.forEach((t) => { t.questions.filter((q) => /_sp$/.test(q.id)).forEach((q) => { texts.push(q.text, q.help || ''); q.options.forEach((o) => texts.push(o.label)); });
     t.rules.filter((r) => /-sp$/.test(r.id)).forEach((r) => { assert.match(r.finding.title, /^כדאי לבדוק/); assert.match(r.finding.title, /בן\/בת הזוג/); texts.push(r.finding.title, r.finding.step, r.finding.refer); if (r.id === 'tx-jobs-sp') texts.push(r.finding.why); }); });
   assert.ok(texts.length > 40);
