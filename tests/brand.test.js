@@ -1,0 +1,116 @@
+'use strict';
+// The new Kaspchem brand (brand book 1.0 and Kaspchem_Logo_Kit of 7.12.2026): what can be proved without a browser. How it looks and behaves on a screen is in tests/e2e/brand.spec.js.
+// The owner's rules for this work: only the approved logo files (never redrawn, recoloured, stretched or put on white), the official slogan "אל תוותרו על שלכם." only where it is the brand line (the older campaign headlines stay campaign headlines),
+// and the site of Matzpen Calkali stays exactly as it was.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const ROOT = path.join(__dirname, '..');
+const bin = (f) => fs.readFileSync(path.join(ROOT, f));
+const read = (f) => bin(f).toString('utf8').split('\r\n').join('\n');
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const png = (f) => { const b = bin(f); assert.ok(b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), f + ' is a png'); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+
+const SLOGAN = 'אל תוותרו על שלכם.';
+// the sha-256 of the three files of Kaspchem_Logo_Kit.zip that the site ships, byte for byte (the kit's README: "01 is the binding original; 02 is a crop of it; 03 and 04 are the transparent versions for a dark surface")
+const APPROVED = {
+  '02-dark-cropped.png': ['54ec510d81030365552b1c60fd3cb543f980923886f0b97f609a68116d8a2cb0', [915, 300]],
+  '03-transparent.png': ['bff919ea04e20fb797ddc05913d9c4084e2803f6f8de47772c4ffbe3f9437162', [915, 300]],
+  '04-no-tagline-transparent.png': ['bbe0b6cdd4c7a535a9990d55604b78dd2e41cd4a303e8b6894463642ba1fa34a', [879, 190]]
+};
+const PAGES = ['kaspchem/index.html', 'kaspchem/check.html', 'kaspchem/station.html', 'kaspchem/privacy.html', 'kaspchem/terms.html'];
+
+test('the logo files on the site are byte-identical to the approved kit (no re-export, no redrawing), with their original sizes', () => {
+  for (const [f, [hash, dims]] of Object.entries(APPROVED)) {
+    assert.equal(sha(bin('kaspchem/assets/brand/' + f)), hash, f + ' is not the approved file');
+    assert.deepEqual(png('kaspchem/assets/brand/' + f), dims, f);
+  }
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'kaspchem/assets/brand')).sort(), Object.keys(APPROVED).sort(), 'only approved files are in the brand folder');
+});
+
+test('the icons and the share picture are made only by placing approved pixels (scripts/make-brand-assets.js), at the sizes browsers and chat programs ask for', () => {
+  assert.deepEqual(png('kaspchem/favicon-48.png'), [48, 48]);
+  assert.deepEqual(png('kaspchem/apple-touch-icon.png'), [180, 180]);
+  assert.deepEqual(png('kaspchem/og-image.png'), [1200, 630]);
+  const ico = bin('kaspchem/favicon.ico');
+  assert.equal(ico.readUInt16LE(2), 1); assert.equal(ico.readUInt16LE(4), 2);
+  assert.deepEqual([0, 1].map((i) => [ico[6 + 16 * i], ico[7 + 16 * i]]), [[32, 32], [48, 48]]);
+  const gen = read('scripts/make-brand-assets.js');
+  assert.ok(/05-magnifier\.png/.test(gen) && /03-transparent\.png/.test(gen), 'built from approved kit files');
+  assert.ok(!/rotate\(|scale\(|createLinearGradient|createRadialGradient|bezierCurveTo|arc\(/.test(gen), 'nothing is drawn, rotated or recoloured');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'kaspchem/favicon.svg')), 'no hand-drawn svg of the old coin');
+});
+
+test('every Kaspchem page shows the approved logo in its header with a fixed size (no layout shift) and a name for screen readers; the old drawn coin and the old text-only mark are gone', () => {
+  for (const f of PAGES) {
+    const html = read(f);
+    const brand = /<(a|span) class="brand"[^>]*>([\s\S]*?)<\/\1>/.exec(html);
+    assert.ok(brand, f + ' has a brand mark');
+    assert.ok(!/<svg/.test(brand[2]) && !/^\s*כספכם\s*$/.test(brand[2]), f + ': the drawn coin / plain text mark is replaced');
+    const img = /<img class="brand-logo" src="\/kaspchem\/assets\/brand\/(04-no-tagline-transparent\.png)" width="(\d+)" height="(\d+)" alt="([^"]*)" decoding="async">/.exec(brand[2]);
+    assert.ok(img, f + ' uses the no-slogan approved logo in the header (the slogan would not be legible at this size, as the brand book says)');
+    assert.ok(Math.abs(Number(img[2]) / Number(img[3]) - 879 / 190) < 0.04, f + ': width and height keep the ratio of the file');
+    assert.ok(brand[0].includes('aria-label="כספכם – דף הבית"') || img[4] === 'כספכם', f + ': the mark has an accessible name');
+    assert.ok(!/<link rel="icon" href="data:/.test(html), f + ': no embedded drawn icon');
+    assert.match(html, /<link rel="icon" href="\/kaspchem\/favicon-48\.png" type="image\/png" sizes="48x48">/);
+    assert.match(html, /<link rel="apple-touch-icon" href="\/kaspchem\/apple-touch-icon\.png">/);
+  }
+});
+
+test('the home page: the full logo with the official slogan in the footer (320 px, the smallest size the brand book approves for screens), on a dark surface; the share picture is Kaspchem\'s own', () => {
+  const html = read('kaspchem/index.html');
+  const foot = /<footer class="foot on-dark">([\s\S]*?)<\/footer>/.exec(html);
+  assert.ok(foot, 'the footer is dark: the transparent logo is made for a dark surface');
+  assert.match(foot[1], /<img class="foot-logo" src="\/kaspchem\/assets\/brand\/03-transparent\.png" width="320" height="105" alt="כספכם – אל תוותרו על שלכם\." loading="lazy" decoding="async">/);
+  assert.match(html, /<meta property="og:image" content="https:\/\/kaspchem\.com\/kaspchem\/og-image\.png">/);
+  assert.match(html, /<meta property="og:image:width" content="1200">/); assert.match(html, /<meta property="og:image:height" content="630">/);
+  assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
+  for (const f of PAGES) assert.ok(!/matzpenkalkali\.com\/images|2אייקון/.test(read(f)), f + ': no image of Matzpen Calkali is used as Kaspchem\'s');
+  // the page title and the description are search wording, not the brand line: unchanged (see the report: a decision for the owner)
+  assert.match(html, /<title>כספכם – מאתרים את הכסף האבוד שלכם<\/title>/);
+});
+
+test('the logo never stands on white: the header and footer are dark; when the soft header of PR 35 turns light, the logo sits on its own plate in the palette\'s deep turquoise; in print the plate is kept', () => {
+  const css = read('kaspchem/assets/kaspchem.css');
+  assert.match(css, /\.hd\.hd-light \.brand-logo, \.hdr-lite \.top\.hd \.brand-logo \{[^}]*background: #0a2a2f/);
+  assert.match(css, /@media print \{ \.brand-logo \{[^}]*background: #0a2a2f[^}]*print-color-adjust: exact/);
+  for (const f of PAGES) assert.match(read(f), /<header class="(top|wz-bar) on-dark/, f + ': the header is a dark surface');
+  assert.match(css, /\.brand-logo \{[^}]*height: [\d.]+rem; width: auto/, 'only the height is set: the logo is never stretched');
+});
+
+test('the official slogan is plain text with a normal full stop at the foot of every result, on the print sheet of the stand (with the address, not a QR code) and in the summary e-mail; the older campaign headlines are not touched', () => {
+  const sign = '<p class="brand-sign">כספכם · ' + SLOGAN + '</p>';
+  assert.ok(read('kaspchem/assets/wizard.js').includes(sign), 'results of the quick and the topic checks');
+  assert.ok(read('kaspchem/assets/deep.js').includes(sign), 'results of the extended check');
+  const st = read('kaspchem/assets/station.js');
+  assert.ok(st.includes('<span class="kst-sh-slogan">' + SLOGAN + '</span>') && st.includes('<bdi dir="ltr">kaspchem.com</bdi>'));
+  assert.ok(!/qr/i.test(/kst-sh-site[^;]*/.exec(st)[0]), 'the address is written, not a code');
+  const mail = read('netlify/functions/_kaspchem/summary-email.js');
+  assert.ok(mail.includes("const SLOGAN = '" + SLOGAN + "';") && mail.includes("'כספכם · ' + SLOGAN"));
+  assert.match(mail, /const LOGO = SITE \+ 'kaspchem\/assets\/brand\/04-no-tagline-transparent\.png';/);
+  assert.match(mail, /<img src="' \+ LOGO \+ '" width="176" height="38" alt="כספכם"/, 'the mail logo has a fixed size and its name as alternative text (images are often hidden)');
+  // an old campaign headline is not a brand line: the home heading keeps its three lines word for word
+  const h = read('kaspchem/assets/headline.js');
+  for (const line of ['אתה זורק כסף לפח...', 'כולם חוגגים על הכסף שלך!', 'למה לתת להם לקחת?']) assert.ok(h.includes(line), line);
+  // and no brand lockup carries an old line instead of the official one
+  for (const f of PAGES) for (const m of read(f).matchAll(/<img class="(?:brand|foot)-logo"[^>]*alt="([^"]*)"/g)) assert.ok(!/לקחת|נהנה מהכסף|מאתרים/.test(m[1]), f + ': ' + m[1]);
+  assert.ok(!/(?<![א-ת])אל תוותרו על שלכם(?!\.)/.test(sign), 'the slogan ends with a regular full stop, no coin or other mark in plain text');
+});
+
+test('the site of Matzpen Calkali is exactly as it was: the root pages are byte-identical to the main branch (pinned), and the brand work adds no file or reference there', () => {
+  const root = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && f !== '404.html').sort();   // 404.html belongs to the SEO work (PR 36), it is neutral and carries no brand
+  const h = crypto.createHash('sha256');
+  for (const f of root) { h.update(f); h.update(read(f)); }
+  assert.equal(h.digest('hex').slice(0, 32), '487594f2e7a723a6429a1fa1b52a6b9d', 'a root page changed: the owner said the Matzpen Calkali site stays unchanged');
+  for (const f of root) assert.ok(!/kaspchem\/assets\/brand|og-image\.png.*kaspchem|אל תוותרו על שלכם/.test(read(f)), f + ' carries nothing of the new Kaspchem brand');
+});
+
+test('no promise and no claim comes with the brand: the new texts are the slogan, the address and names only', () => {
+  const added = [SLOGAN, 'kaspchem.com'].join(' ');
+  for (const w of ['מגיע לכם', 'בחינם', 'מבטיחים', 'זכאי', 'אלפי שקלים']) assert.ok(!added.includes(w), w);
+  const og = bin('kaspchem/og-image.png');
+  assert.ok(og.length < 400 * 1024, 'the share picture stays light: ' + og.length + ' bytes');
+});

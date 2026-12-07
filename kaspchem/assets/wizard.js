@@ -263,6 +263,7 @@
         '<div class="cta-row" style="margin-top:1.6rem"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a><button type="button" class="btn link" id="fix">לחזור ולתקן תשובות</button></div>';
     }
     if (referralReady() && res.outcome === 'found') html += '<div id="lead-slot"></div>';
+    html += '<p class="brand-sign">כספכם · אל תוותרו על שלכם.</p>';   // the official slogan, as plain text, at the foot of every result
     box.innerHTML = html;
     if (res.outcome === 'found' && n > 0) box.classList.add('found');
     if (res.outcome === 'found' && !reduce && n > 0 && document.getElementById('num')) countUp(document.getElementById('num'), n);

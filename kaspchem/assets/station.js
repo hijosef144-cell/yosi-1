@@ -102,7 +102,7 @@
   // The printed sheet. `m`: { date, no, withWhy?, groups: [{ name, items: [{ kind: 'full'|'private', title, why[], step[], url }] }], qr: { svg, url } | null }
   // `withWhy` adds the long explanation of every finding; the sheet leaves it out so that it stays short (the title says what came up, the next step says what to do).
   function sheetHtml(m) {
-    var h = '<div id="kst-sheet" class="kst-sheet" dir="rtl" lang="he"><div class="kst-sh-top"><b class="kst-sh-brand">כספכם</b><span class="kst-sh-meta">תאריך: ' + esc(m.date) + ' · דף מס׳ <bdi dir="ltr">' + esc(m.no) + '</bdi></span></div>' +
+    var h = '<div id="kst-sheet" class="kst-sheet" dir="rtl" lang="he"><div class="kst-sh-top"><span class="kst-sh-id"><b class="kst-sh-brand">כספכם</b><span class="kst-sh-slogan">אל תוותרו על שלכם.</span></span><span class="kst-sh-meta">תאריך: ' + esc(m.date) + ' · דף מס׳ <bdi dir="ltr">' + esc(m.no) + '</bdi></span></div>' +
       '<h1>' + esc(T.sheetTitle) + '</h1><p class="kst-sh-disc">' + esc(T.sheetDisc) + '</p>';
     var n = 0;
     m.groups.forEach(function (g) {
@@ -121,7 +121,7 @@
     });
     h += '<section class="kst-sh-next"><h2>' + esc(T.sheetNextT) + '</h2><ul><li>' + esc(T.sheetNext1) + '</li>' + (m.qr ? '<li>' + esc(T.sheetNext2) + '</li>' : '') + '</ul>' +
       (m.qr ? '<div class="kst-sh-qr">' + m.qr.svg + '<p><bdi dir="ltr">' + esc(m.qr.url) + '</bdi></p></div>' : '') + '</section>' +
-      '<p class="kst-sh-foot">' + esc(T.sheetFoot) + '</p></div>';
+      '<p class="kst-sh-foot">' + esc(T.sheetFoot) + '</p><p class="kst-sh-site"><bdi dir="ltr">kaspchem.com</bdi></p></div>';
     return h;
   }
 

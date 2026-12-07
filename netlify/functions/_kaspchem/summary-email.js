@@ -6,6 +6,10 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const safeUrl = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : null);
 
 const SITE = 'https://kaspchem.com/';
+// The approved logo (brand book 1.0): the transparent no-slogan file, which is made for a dark surface (the header cell below is dark). Many mail programs hide images until the reader allows them, so the picture carries the name as its alternative text, set in the same gold,
+// and the official slogan is plain text under it. Nothing in the picture is redrawn.
+const LOGO = SITE + 'kaspchem/assets/brand/04-no-tagline-transparent.png';
+const SLOGAN = 'אל תוותרו על שלכם.';
 const PRIVACY = 'https://kaspchem.com/kaspchem/privacy.html';
 const NOTICE = 'התוכן כללי ואינו מהווה ייעוץ פיננסי, פנסיוני, ביטוחי, משפטי או מיסויי. אלה נושאים שכדאי לבדוק, ואין בהם קביעה לגבי זכות, החזר או חיסכון. רק בירור מול הגוף הרלוונטי יכול לקבוע זאת.';
 
@@ -41,7 +45,7 @@ function build(o) {
   const html = '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(subject) + '</title></head>' +
     '<body style="margin:0;padding:0;background:#f3f0e6"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f0e6"><tr><td align="center" style="padding:20px 10px">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%">' +
-    '<tr><td style="background:#08262b;padding:20px 22px;border-radius:10px 10px 0 0;font-family:Arial,Helvetica,sans-serif;direction:rtl;text-align:right"><span style="font-size:24px;font-weight:bold;color:#f0c46a">כספכם</span></td></tr>' +
+    '<tr><td style="background:#08262b;padding:20px 22px;border-radius:10px 10px 0 0;font-family:Arial,Helvetica,sans-serif;direction:rtl;text-align:right"><img src="' + LOGO + '" width="176" height="38" alt="כספכם" style="display:block;border:0;height:38px;width:176px;font-size:24px;font-weight:bold;color:#f0c46a"><div style="margin:8px 0 0 0;font-size:15px;font-weight:bold;color:#f0c46a">' + SLOGAN + '</div></td></tr>' +
     '<tr><td style="background:#faf8f1;padding:22px;font-family:Arial,Helvetica,sans-serif;direction:rtl;text-align:right;color:#08262b">' +
     '<p style="font-size:17px;margin:0 0 10px 0">' + esc(hello) + '</p><p style="font-size:15px;line-height:1.6;margin:0 0 18px 0">' + esc(intro) + '</p>' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + (firm.length ? firm.map(card).join('') : '<tr><td style="font-size:15px;padding:0 0 14px 0">' + esc(empty) + '</td></tr>') + '</table>' +
@@ -53,7 +57,7 @@ function build(o) {
     '</table></td></tr></table></body></html>';
 
   const line = (x) => ['• ' + x.title, x.why ? '  ' + x.why : '', x.step ? '  הצעד הבא: ' + x.step : '', x.official ? '  ' + x.official.label + ': ' + x.official.url : ''].filter(Boolean).join('\n');
-  const text = [hello, '', intro, '', firm.length ? firm.map(line).join('\n\n') : empty, more.length ? '\nכדאי להמשיך ולבדוק:\n\n' + more.map(line).join('\n\n') : '', '', 'חזרה לכספכם: ' + SITE, '', NOTICE, 'קיבלתם הודעה זו כי השארתם פנייה באתר כספכם. מדיניות הפרטיות: ' + PRIVACY].filter((x) => x !== null).join('\n');
+  const text = [hello, '', intro, '', firm.length ? firm.map(line).join('\n\n') : empty, more.length ? '\nכדאי להמשיך ולבדוק:\n\n' + more.map(line).join('\n\n') : '', '', 'חזרה לכספכם: ' + SITE, 'כספכם · ' + SLOGAN, '', NOTICE, 'קיבלתם הודעה זו כי השארתם פנייה באתר כספכם. מדיניות הפרטיות: ' + PRIVACY].filter((x) => x !== null).join('\n');
   return { subject, html, text, count: firm.length, moreCount: more.length };
 }
 

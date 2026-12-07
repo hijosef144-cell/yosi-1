@@ -14,7 +14,7 @@ test('home page: the icon files and the Hebrew fonts load, the structured data i
   await page.waitForTimeout(800);
 
   // the icon files the page names answer with an image
-  for (const sel of ['link[rel=icon][type="image/svg+xml"]', 'link[rel=icon][sizes="48x48"]', 'link[rel=apple-touch-icon]']) {
+  for (const sel of ['link[rel=icon][sizes="48x48"]', 'link[rel=apple-touch-icon]']) {
     const href = await page.locator(sel).getAttribute('href');
     const res = await page.request.get(href);
     expect(res.status(), href).toBe(200);

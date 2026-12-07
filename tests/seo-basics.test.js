@@ -79,11 +79,9 @@ test('the Hebrew 404 page: Hebrew, right to left, not indexed, a way back, nothi
   assert.match(html, /:focus-visible/); assert.match(html, /forced-colors/);
 });
 
-test('the real favicon is the same coin as the embedded one was, as svg, png (48), apple touch icon (180) and an ico that holds 32 and 48 pixels', () => {
-  const svg = read('kaspchem/favicon.svg');
-  assert.match(svg, /<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 32 32">/);
-  assert.match(svg, /<circle cx="16" cy="16" r="15" fill="#e3b04b"\/>/); assert.match(svg, /<circle cx="16" cy="16" r="9" fill="none" stroke="#08262b" stroke-width="3"\/>/);
-  assert.ok(!/<script|href=|xlink/i.test(svg));
+// 7.12 (brand, branch brand-kaspchem): the icon is now the approved logo's magnifier (tests/brand.test.js), no longer the drawn coin; the sizes stay, and there is no svg icon any more (an svg would have to be a redrawing of the logo)
+test('the real favicon: png (48), apple touch icon (180) and an ico that holds 32 and 48 pixels', () => {
+  assert.ok(!fs.existsSync(path.join(root, 'kaspchem/favicon.svg')), 'no redrawn svg of the logo');
   const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const dims = (b) => { assert.ok(b.subarray(0, 8).equals(sig), 'png signature'); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
   assert.deepEqual(dims(bin('kaspchem/favicon-48.png')), [48, 48]);
@@ -95,7 +93,7 @@ test('the real favicon is the same coin as the embedded one was, as svg, png (48
 });
 
 test('the home page links the real icon files (no embedded data icon any more) and the host serves /favicon.ico from the Kaspchem folder', () => {
-  assert.match(home, /<link rel="icon" href="\/kaspchem\/favicon\.svg" type="image\/svg\+xml">/);
+  assert.ok(!/favicon\.svg/.test(home));
   assert.match(home, /<link rel="icon" href="\/kaspchem\/favicon-48\.png" type="image\/png" sizes="48x48">/);
   assert.match(home, /<link rel="apple-touch-icon" href="\/kaspchem\/apple-touch-icon\.png">/);
   assert.ok(!/<link rel="icon" href="data:/.test(home));
