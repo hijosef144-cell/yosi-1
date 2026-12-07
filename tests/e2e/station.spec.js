@@ -170,7 +170,7 @@ test.describe('station mode on the published ten (deep switched on)', () => {
     await expect(page.locator('#kst-print')).toBeVisible();
     await page.locator('#kst-print').click();
     await expect(page.locator('#kst-sheet')).toHaveCount(1);
-    expect(await page.evaluate(() => window.__printed)).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.__printed)).toBe(1);   // the sheet waits for its logo before it prints
     await page.emulateMedia({ media: 'print' });
     await expect(page.locator('#kst-sheet')).toBeVisible(); await expect(page.locator('.wz')).toBeHidden(); await expect(page.locator('.kst-bar')).toBeHidden();
     const text = await page.locator('#kst-sheet').innerText();
@@ -291,7 +291,7 @@ test.describe('station mode: the extended check on the V6 draft (real content)',
     expect(text).toContain(S.T.sheetPrivItem);                                       // ...only the neutral line
     for (const c of hit.sens) for (const w of c.why ? [c.why] : []) expect(text).not.toContain(String(w).slice(0, 25));
     for (const q of Object.keys(answers)) { const o = cfg.questions.find((x) => x.id === q); [].concat(answers[q]).forEach((id) => { const lab = o.options.find((x) => x.id === id).label; if (lab.length > 12) expect(text, 'a raw answer is on the sheet: ' + lab).not.toContain(lab); }); }
-    expect(text).not.toMatch(/\b0\d{1,2}-?\d{7}\b|@/);                              // nothing like a phone number or an e-mail address
+    expect(text.replace('fxpfofxpfo@gmail.com', '')).not.toMatch(/\b0\d{1,2}-?\d{7}\b|@/);   // nothing like a phone number or an e-mail address, except Kaspchem's own in the foot
     expect(await page.locator('#kst-sheet .kst-sh-item').count()).toBeGreaterThanOrEqual(3);
     await expect(page.locator('#kst-sheet svg.kst-qrsvg')).toHaveCount(0);
     await page.emulateMedia({ media: 'screen' }); await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
@@ -299,6 +299,9 @@ test.describe('station mode: the extended check on the V6 draft (real content)',
     await li1.locator('.kst-reveal').click();
     await page.locator('#kst-print').click(); await expect(page.locator('#kst-sheet')).toHaveCount(1);
     expect(await page.locator('#kst-sheet').innerText()).toContain(one.title);
+    // the branded sheet: the official logo is loaded, and no button, link or field of the page is on it
+    expect(await page.locator('#kst-sheet .kst-sh-logo').evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    await expect(page.locator('#kst-sheet button, #kst-sheet a, #kst-sheet input')).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     // end: everything is gone
     await page.locator('#kst-end').click(); await page.locator('#kst-yes').click();
