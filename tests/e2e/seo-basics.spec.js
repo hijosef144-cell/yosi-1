@@ -1,12 +1,12 @@
 const { test, expect } = require('@playwright/test');
 
-// 6.12 (owner, basic SEO): what a browser sees on the home page after the SEO fixes (icon files, preloaded Hebrew fonts, structured data) and the Hebrew 404 page.
+// 6.12 (owner, basic SEO): what a browser sees on the home page after the SEO fixes (icon files, Hebrew fonts, structured data) and the Hebrew 404 page.
 // Local test server only. The kaspchem.com host rules cannot be exercised here (the host is localhost); tests/seo-basics.test.js checks what is written.
 
 test('home page: the icon files and the Hebrew fonts load, the structured data is valid JSON, no console error or blocked request, no sideways scroll', async ({ page }) => {
-  const errors = [], failed = [], warnings = [];
+  const errors = [], failed = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); if (m.type() === 'warning') warnings.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('requestfailed', (r) => { if (!/fonts\.(googleapis|gstatic)/.test(r.url())) failed.push(r.url()); });
   const seen = new Map();
   page.on('response', (r) => seen.set(new URL(r.url()).pathname, r.status()));
@@ -22,9 +22,8 @@ test('home page: the icon files and the Hebrew fonts load, the structured data i
   }
   expect((await page.request.get('/kaspchem/favicon.ico')).status()).toBe(200);
 
-  // both Hebrew fonts were requested once each by the preload and used by the page (no second request, no "preload not used" warning)
+  // both Hebrew font files are requested once each and used by the page (they are not preloaded, see the next test)
   for (const f of ['heebo-hebrew.woff2', 'frank-ruhl-libre-hebrew.woff2']) expect(seen.get('/kaspchem/assets/fonts/' + f), f).toBe(200);
-  expect(warnings.filter((w) => /preload/i.test(w)), 'preload warnings').toEqual([]);
   const entries = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /-hebrew\.woff2/.test(n)));
   expect(entries.length, 'each Hebrew font file is fetched once: ' + entries.join(' ')).toBe(2);
   expect(await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.status === 'loaded' && /Heebo|Frank/.test(f.family)).length; })).toBeGreaterThan(0);
@@ -36,6 +35,17 @@ test('home page: the icon files and the Hebrew fonts load, the structured data i
   expect(failed, 'failed requests').toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   expect(await page.title()).toBe('כספכם – מאתרים את הכסף האבוד שלכם');   // the wording is untouched
+});
+
+test('a second visit: nothing jumps once the page is drawn (with preloaded fonts the headline moved about 80 px)', async ({ page }) => {
+  await page.addInitScript(() => { window.__cls = 0; new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (!e.hadRecentInput) window.__cls += e.value; })).observe({ type: 'layout-shift', buffered: true }); });
+  await page.goto('/kaspchem', { waitUntil: 'load' });
+  await page.waitForTimeout(600);
+  for (let visit = 2; visit <= 3; visit++) {
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForTimeout(1200);
+    expect(await page.evaluate(() => window.__cls), 'layout shift on visit ' + visit).toBeLessThan(0.02);
+  }
 });
 
 test('the Hebrew 404 page: Hebrew and right to left, the way back works, no sideways scroll, readable at large text', async ({ page }) => {
