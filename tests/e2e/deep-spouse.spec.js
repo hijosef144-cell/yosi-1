@@ -113,6 +113,28 @@ test.describe('the spouse module on the V6 draft', () => {
     await shot(page, ti, 'result-couple', '#dp-sec-high .dp-card-for');
   });
 
+  test('the same finding for both spouses is one card, "for you and your spouse", with the spouse\'s own wording folded inside', async ({ page }, ti) => {
+    const cfg = await configOf();
+    await open(page);
+    const BOTH = Object.assign({}, WORKS, WIFE, { 'tax-refunds.events': ['jobs'], 'tax-refunds.letters': 'never' });
+    const run = await drive(page, cfg, BOTH, async (q) => { if (q.id === 'tax-refunds.events_sp') await expect(page.locator('.q details.explain summary')).toHaveText('מה הכוונה?'); });
+    const res = E.evaluateDeep(cfg, run.answers);
+    const mine = res.highCards.find((c) => c.id === 'tax-refunds.tx-jobs'), theirs = res.highCards.find((c) => c.id === 'tax-refunds.tx-jobs-sp');
+    expect(!!mine && !!theirs).toBe(true);
+    await expandHigh(page);
+    const card = page.locator('#dp-sec-high .dp-card[data-cid="tax-refunds.tx-jobs"]');
+    await expect(card).toHaveCount(1);
+    await expect(page.locator('#dp-sec-high .dp-card[data-cid="tax-refunds.tx-jobs-sp"]')).toHaveCount(0);
+    await expect(card.locator('summary .dp-chip')).toHaveText('לך ולבן/בת הזוג');
+    await expect(card.locator('.dp-subjnote')).toHaveCount(0);
+    if (!(await card.locator('details.rs-det').getAttribute('open') !== null)) await card.locator('summary.rs-sum').click();
+    await card.locator('details.rs-also summary').click();
+    await expect(card.locator('details.rs-also')).toContainText(theirs.why.slice(0, 40));
+    await expect(page.locator('#result .rs-big')).toHaveText(String(res.highCards.length - 1));   // counted once
+    await nothingSticksOut(page); await noHScroll(page);
+    await shot(page, ti, 'result-both', '#dp-sec-high .dp-card[data-cid="tax-refunds.tx-jobs"]');
+  });
+
   test('single earner: one extra question ("does your spouse work?"), "other" asks nothing more about a spouse and shows nothing for one', async ({ page }, ti) => {
     const cfg = await configOf();
     await open(page);

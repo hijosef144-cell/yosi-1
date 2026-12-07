@@ -127,3 +127,35 @@ test('an official logo goes only with the address of that site, and its file is 
   const fs = require('node:fs'), path = require('node:path');
   for (const n of ['btl', 'tax-authority', 'housing', 'gov-il', 'har-habituach']) assert.ok(fs.existsSync(path.join(__dirname, '..', 'kaspchem/assets/logos', n + '.png')), n);
 });
+
+test('a button says what it opens: a private site with a law or a guide is never called official, and a note in a label is never read as a body', () => {
+  const text = (url, label) => R.goText({ url, label: label || '' });
+  assert.equal(text('https://www.nevo.co.il/law_html/law00/71689.htm', 'חוק הגנת השכר (נוסח באתר נבו)'), 'לנוסח החוק (אתר נבו)');
+  assert.equal(text('https://www.nevo.co.il/x', 'תקנות (נבו)'), 'לנוסח החוק (אתר נבו)');
+  assert.equal(text('https://taxes2025.mag.calltext.co.il/pages/65', 'מדריך'), 'למדריך של רשות המסים');
+  assert.equal(text('https://www.gov.il/he/service/itc135', 'בקשה (טופס 135)'), 'לבדיקה באתר הרשמי');
+  assert.equal(text('https://www.boi.org.il/x', 'מחזור משכנתה (הודעה לעיתונות, 2023)'), 'לבדיקה באתר בנק ישראל');
+  assert.equal(text('https://www.btl.gov.il/x', 'תלוש (חובת תלוש ותוכנו)'), 'לבדיקה באתר ביטוח לאומי');
+  assert.equal(text('https://hit.cma.gov.il/', 'מחשבון (רשות שוק ההון, בהרצה)'), 'לבדיקה באתר רשות שוק ההון');
+  assert.equal(text('https://www.jerusalem.muni.il/x', 'נכס ריק'), 'לבדיקה באתר העירייה');
+  assert.equal(text('https://example.com/x', 'עמוד'), 'לעמוד המקור');
+  assert.equal(R.authorityOf('טופס 101 (טופס 135)'), '');
+});
+
+test('on the V6 package: every button of a finding names a body, the law or the guide', { skip: SKIP_V6 }, () => {
+  const ok = /^(לבדיקה באתר (הרשמי|הר הביטוח|העירייה|רשות המסים|ביטוח לאומי|משרד [^ ]+( והשיכון)?|רשות שוק ההון|בנק ישראל|המועצה להשכלה גבוהה|שירות התעסוקה|האגף לחיילים משוחררים( ומילואים)?)|לנוסח החוק \(אתר נבו\)|למדריך של רשות המסים)$/;
+  JSON.parse(fs.readFileSync(V6F, 'utf8')).topics.forEach((t) => t.rules.forEach((r) => R.linksOf([r.finding]).forEach((o) => assert.match(R.goText(o), ok, t.id + '.' + r.id + ' ' + o.url))));
+});
+
+test('the same finding for both spouses is one card, with the spouse\'s own wording inside it; anything else stays apart', () => {
+  const c = (id, o) => Object.assign({ id, base: id.replace(/@.*$/, ''), topicId: id.split('.')[0], title: id, step: 'בודקים ' + id + '.' }, o);
+  const mine = c('t.tx-jobs'), sp = c('t.tx-jobs-sp', { subject: 'spouse', why: 'לגבי בן/בת הזוג.' }), other = c('t.ps-pen-sp', { subject: 'spouse' });
+  const copy = c('n.ni-unemp@spouse', { subject: 'spouse' }), me = c('n.ni-unemp', { subject: 'me' }), child = c('n.ni-unemp@child', { subject: 'child' });
+  const out = R.pairSpouses([sp, mine, other, me, copy, child]);
+  assert.deepEqual(out.map((x) => x.id), ['t.tx-jobs', 't.ps-pen-sp', 'n.ni-unemp', 'n.ni-unemp@child']);
+  assert.equal(out[0].also, sp); assert.equal(out[0].subject, 'both'); assert.equal(out[2].also, copy);
+  assert.equal(out[1], other, 'only the spouse has it: the card is the spouse\'s, as before');
+  assert.equal(mine.also, undefined, 'the engine result is not changed');
+  const h = R.bodyHtml(out[0], {});
+  assert.match(h, /<details class="rs-more rs-also"><summary>ומה לגבי בן\/בת הזוג<\/summary>.*לגבי בן\/בת הזוג\..*בודקים t\.tx-jobs-sp\./);
+});

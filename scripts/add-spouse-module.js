@@ -55,6 +55,7 @@ function spouseQuestion(orig, id, spec, map, optionFix, noGate) {
   if (noGate) c.noGate = true; // about someone else: the topic gate on the respondent's own status (g-payslip) must not hide it (the engine's own flag for person copies)
   c.id = id; c.subject = 'spouse'; c.deepOnly = true; c.text = spec.text;
   if (spec.help) c.help = spec.help; else delete c.help;
+  if (spec.explain) c.explain = spec.explain; else delete c.explain; // never the respondent's explanation on a question about the spouse
   c.options = c.options.filter((o) => spec.optionLabels[o.id] !== undefined).map((o) => Object.assign({}, o, { label: spec.optionLabels[o.id] }));
   c.showIf = mapCond(orig.showIf, map, optionFix);
   if (!c.showIf) delete c.showIf;

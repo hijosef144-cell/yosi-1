@@ -101,6 +101,7 @@
       '<p class="dp-count' + (bump ? ' dp-bump' : '') + '" id="dp-count" role="status" aria-live="polite" data-n="' + run.n + '">' + esc(run.text) + '</p>' +
       '<section class="q dp-q ' + (reduce ? '' : 'slide-in') + '" aria-labelledby="qt">' + (first ? '<p class="help" style="margin-bottom:1rem">' + esc(top.intro) + '</p>' : '') +
       (q.subject && q.subject !== 'me' ? '<p class="dp-subj dp-subj-q"><span class="dp-chip">' + esc(M('subjectLine', 'עבור: {s}').replace('{s}', (((cfg.subjects || {})[q.subject] || {}).label) || q.subject)) + '</span></p>' : '') + '<h1 id="qt">' + esc(q.text) + '</h1>' + (q.help ? '<p class="help">' + esc(q.help) + '</p>' : '') +
+      (q.explain ? '<details class="explain"><summary>מה הכוונה?</summary><p>' + esc(q.explain) + '</p></details>' : '') +   // the same as in the topic check; it never answers the question
       (q.sensitive ? '<p class="dp-why" id="dp-why"><b>למה שואלים?</b> ' + esc(q.sensitiveWhy || '') + ' ' + esc(M('sensitiveNote', 'אפשר לדלג על השאלה ונמשיך. אז נציין בתוצאה שחסר מידע.')) + '</p>' : '') +
       (q.multi ? '<p class="multihint">אפשר לבחור יותר מתשובה אחת</p>' : '') +
       (scale ? scaleHtml(q, answers) : '') + '<div class="opts dp-opts' + (scale ? ' dp-scale-opts' : C.cards.cls(q, q.options)) + '" role="' + (q.multi ? 'group' : 'radiogroup') + '" aria-labelledby="qt"' + (scale ? ' aria-hidden="true"' : '') + (q.sensitive ? ' aria-describedby="dp-why"' : '') + '>' + optionsHtml(q, answers) + '</div>' +
@@ -148,9 +149,9 @@
     return '<p class="dl-pro"><b>' + esc(M('proTitle', 'עם בעל מקצוע')) + '</b> ' + esc(M('proLine', 'יש בתחום הזה שירות מקצועי שפעיל כרגע דרך כספכם. הבחירה שלכם, והבדיקה אינה קובעת שאתם זקוקים לו.')) + ' <a class="btn link" href="/kaspchem/check/' + esc(c.topicId) + '">' + esc(M('proGo', 'לפרטים ולמחיר')) + '</a></p>';
   }
   // Whom a finding is about. Always named when the finding comes from a per-person rule; for another person the card also says that it is about that person, not about the respondent.
-  function chipHtml(c) { return c.subject && c.subjectLabel ? ' <span class="dp-chip">' + esc(M('subjectLine', 'עבור: {s}').replace('{s}', c.subjectLabel)) + '</span>' : ''; }
+  function chipHtml(c) { if (c.also) return ' <span class="dp-chip">' + esc(M('bothLine', 'לך ולבן/בת הזוג')) + '</span>'; return c.subject && c.subjectLabel ? ' <span class="dp-chip">' + esc(M('subjectLine', 'עבור: {s}').replace('{s}', c.subjectLabel)) + '</span>' : ''; }
   function noteHtml(c) {
-    if (!c.subject || !c.subjectLabel || c.subject === 'me') return '';
+    if (c.also || !c.subject || !c.subjectLabel || c.subject === 'me') return '';
     var meta = ((C.cfg() || {}).subjects || {})[c.subject] || {};
     return '<p class="dp-subjnote">' + esc(M('subjectNote', 'ההתאמה נבדקה לפי התשובות שלכם על {to}, ולא לפי מצבכם.').replace('{to}', meta.to || c.subjectLabel)) + '</p>';
   }
@@ -163,7 +164,7 @@
       attrs: laneAttr(c, tier) + ' style="animation-delay:' + (reduce ? 0 : 300 + i * 140) + 'ms"', open: open,
       icon: iconOf(c.topicId), domain: topicName(c.topicId), title: c.title, chip: chipHtml(c),
       tag: tier !== 'high' ? '' : claimed ? 'להגשה' : 'לבדיקה', tagKind: claimed ? 'claim' : 'check',
-      body: noteHtml(c) + (weak ? '<p class="dp-weak">' + esc(weak) + '</p>' : '') + R().bodyHtml(c, { because: tier === 'high' ? becauseHtml(c) : '', after: tier === 'high' ? proHtml(c) : '', doTitle: 'מה עושים' })
+      body: noteHtml(c) + (weak ? '<p class="dp-weak">' + esc(weak) + '</p>' : '') + R().bodyHtml(c, { because: tier === 'high' ? becauseHtml(c) : '', alsoBecause: tier === 'high' && c.also ? becauseHtml(c.also) : '', after: tier === 'high' ? proHtml(c) : '', doTitle: 'מה עושים' })
     });
   }
 
@@ -278,6 +279,8 @@
     // a finding whose last day passed is not shown; what has a last day comes first, then what is filed as a claim
     var day = R().today(), open_ = function (list) { return R().current(list, day, C.cfg().rules); };
     var hi = R().order(open_(res.highCards), isClaim), lo = open_(res.lowCards);
+    // the same finding for both spouses is one card; at the stand they stay apart, so that what concerns the other person can be covered
+    if (!document.documentElement.classList.contains('kst')) hi = R().pairSpouses(hi);
     var mi = res.missingItems.filter(function (it) { return open_(it.folded ? it.cards : [it.card || it]).length; });
     var n = hi.length, dated = R().withDate(hi), asked = {}, open = 0, html = '';
     mi.forEach(function (it) { (it.folded ? it.missing : missingOf(it.card || it)).forEach(function (m) { if (!asked[m.id]) { asked[m.id] = true; open++; } }); });

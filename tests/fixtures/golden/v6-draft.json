@@ -1,6 +1,6 @@
 {
  "content": "PUBLISHABLE-v6.draft.json",
- "contentSha256": "22dba474d355b6ca156a63fde910a444ced22de5434c32e75d304abb18332de7",
+ "contentSha256": "9dd6ebeb2e9efdc4b12397675ede943e5bd1214fe1115596f0591d552a455ff9",
  "cap": 300000,
  "topics": {
   "lost-funds": {

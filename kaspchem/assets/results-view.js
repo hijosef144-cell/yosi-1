@@ -55,6 +55,19 @@
     }).map(function (x) { return x.c; });
   }
 
+  /* The same finding for the respondent and for the spouse is ONE card (1.1). A view only: both findings stay as the engine returned them, and the spouse's own wording is inside the card.
+     Not used at the stand, where what concerns another person is a card of its own so that it can be covered. */
+  function pairKey(c) { return c && !c.parts ? (c.topicId || '') + '/' + String(c.base || c.id || '').replace(/-sp$/, '') : ''; }
+  function pairSpouses(cards) {
+    var mine = {}, theirs = {};
+    (cards || []).forEach(function (c) { var k = pairKey(c); if (k && (!c.subject || c.subject === 'me')) mine[k] = c; });
+    (cards || []).forEach(function (c) { var k = pairKey(c); if (k && c.subject === 'spouse' && mine[k]) theirs[k] = c; });
+    return (cards || []).filter(function (c) { return theirs[pairKey(c)] !== c; }).map(function (c) {
+      var k = pairKey(c); if (!theirs[k] || mine[k] !== c) return c;
+      var out = copyOf(c); out.also = theirs[k]; out.subject = 'both'; return out;
+    });
+  }
+
   /* ---------- what to do ---------- */
   // One text of next steps: several lines are one line per situation; one paragraph of several sentences is a numbered list.
   function stepsHtml(text) {
@@ -67,8 +80,22 @@
     var parts = t.replace(/([.?!])\s+(?=[\u0590-\u05FF("])/g, '$1' + CUT).split(CUT);
     return parts.length > 1 ? '<ol class="rs-steps">' + parts.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' : '<p class="rs-step">' + esc(t) + '</p>';
   }
-  // the name of the body in a link label: "... (רשות המסים)"
-  function authorityOf(label) { var m = /\s*\(([^()]+)\)\s*$/.exec(label || ''); return m && !/^(gov\.il|[\d.\/]+|כרטיסי אשראי)$/.test(m[1]) ? m[1] : ''; }
+  // the name of the body in a link label: "... (רשות המסים)". Only a name from this list counts: other labels end with a form number, a subject or a note.
+  var BODY_NAMES = ['רשות המסים', 'ביטוח לאומי', 'משרד העבודה', 'משרד האוצר', 'משרד הפנים', 'משרד הבינוי והשיכון', 'משרד הביטחון', 'רשות שוק ההון', 'בנק ישראל', 'המועצה להשכלה גבוהה', 'שירות התעסוקה', 'האגף לחיילים משוחררים', 'האגף לחיילים משוחררים ומילואים'];
+  function authorityOf(label) { var m = /\(([^()]+)\)\s*$/.exec(label || ''), name = m ? m[1].split(',')[0].trim() : ''; return BODY_NAMES.indexOf(name) !== -1 ? name : ''; }
+  var BODY_HOST = { 'btl.gov.il': 'ביטוח לאומי', 'misim.gov.il': 'רשות המסים', 'taxes.gov.il': 'רשות המסים', 'boi.org.il': 'בנק ישראל', 'che.org.il': 'המועצה להשכלה גבוהה', 'taasuka.gov.il': 'שירות התעסוקה' };
+  function hostOf(u) { var m = /^https:\/\/([^\/?#]+)/.exec(u || ''); return m ? m[1].toLowerCase().replace(/^www\./, '') : ''; }
+  // What the button says it opens. A private site that carries a law or a guide is named as what it is, never as "the official site" (1.1).
+  function goText(o) {
+    var host = hostOf(o.url);
+    if (host === 'harb.cma.gov.il') return 'לבדיקה באתר הר הביטוח';
+    if (/(^|\.)nevo\.co\.il$/.test(host)) return 'לנוסח החוק (אתר נבו)';
+    if (/(^|\.)calltext\.co\.il$/.test(host)) return 'למדריך של רשות המסים';
+    var who = authorityOf(o.label) || BODY_HOST[host];
+    if (who) return 'לבדיקה באתר ' + who;
+    if (/(^|\.)muni\.il$/.test(host)) return 'לבדיקה באתר העירייה';
+    return /(^|\.)gov\.il$/.test(host) ? 'לבדיקה באתר הרשמי' : 'לעמוד המקור';
+  }
   function linksOf(list) { // every official https address of these findings, once each
     var seen = {}, out = [];
     list.forEach(function (f) {
@@ -97,7 +124,7 @@
   function goHtml(links) {
     return links.map(function (o) {
       var who = String(o.label || '').replace(/\s*\([^()]+\)\s*$/, ''), logo = logoOf(o);
-      return '<p class="rs-link"><a class="go-official" href="' + esc(o.url) + '" target="_blank" rel="noopener noreferrer">' + (logo ? logoImg(logo, 'go-logo') : '') + esc('לבדיקה באתר ' + (logo === 'har-habituach' ? 'הר הביטוח' : authorityOf(o.label) || 'הרשמי')) + '</a>' + (links.length > 1 && who ? ' <small class="go-who">' + esc(who) + '</small>' : '') + '</p>';
+      return '<p class="rs-link"><a class="go-official" href="' + esc(o.url) + '" target="_blank" rel="noopener noreferrer">' + (logo ? logoImg(logo, 'go-logo') : '') + esc(goText(o)) + '</a>' + (links.length > 1 && who ? ' <small class="go-who">' + esc(who) + '</small>' : '') + '</p>';
     }).join('');
   }
   // Everything long waits here: how it works, every official page and form with the day its link was checked, and who can help.
@@ -136,6 +163,7 @@
     parts.forEach(function (f) { if (f.step) steps += (folded && parts.length > 1 ? '<p class="rs-part">' + name(f) + '</p>' : '') + stepsHtml(f.step); });
     if (folded && card.step) steps += stepsHtml(card.step);
     if (steps) h += '<div class="rs-do"><h3 class="sr">' + esc(o.doTitle || 'מה עושים') + '</h3>' + steps + '</div>';
+    if (card.also) h += '<details class="rs-more rs-also"><summary>ומה לגבי בן/בת הזוג</summary>' + (o.alsoBecause || '') + (card.also.why ? '<p class="rs-why">' + esc(card.also.why) + '</p>' : '') + stepsHtml(card.also.step) + '</details>';
     var links = linksOf([card].concat(folded ? parts : []));
     var refer = card.refer || (parts[0] && parts[0].refer) || '';
     return h + goHtml(links.slice(0, 1)) + moreHtml(links, refer, fold ? why : '') + guideHtml([card].concat(folded ? parts : [])) + (o.after || '');
@@ -161,5 +189,5 @@
       '<div class="auth-t"><p class="auth-h">עוזרים לך לבדוק זכויות מול ' + esc(b.name) + '</p><p class="auth-s">את הפעולה מול הגוף עושים בעצמך, באתר הרשמי.</p><p class="auth-n">כספכם אינו חלק ' + esc(b.from) + ' ואינו פועל ' + esc(b.their) + '.</p></div></aside>';
   }
 
-  return { badge: badge, GUIDE_OF: GUIDE_OF, guideOf: guideOf, logoOf: logoOf, esc: esc, today: today, past: past, current: current, nearest: nearest, withDate: withDate, order: order, stepsHtml: stepsHtml, authorityOf: authorityOf, linksOf: linksOf, goHtml: goHtml, moreHtml: moreHtml, bodyHtml: bodyHtml, cardHtml: cardHtml, moreLabel: moreLabel, missingCount: missingCount, heDate: heDate };
+  return { badge: badge, GUIDE_OF: GUIDE_OF, guideOf: guideOf, logoOf: logoOf, esc: esc, today: today, past: past, current: current, nearest: nearest, withDate: withDate, order: order, stepsHtml: stepsHtml, authorityOf: authorityOf, goText: goText, pairSpouses: pairSpouses, linksOf: linksOf, goHtml: goHtml, moreHtml: moreHtml, bodyHtml: bodyHtml, cardHtml: cardHtml, moreLabel: moreLabel, missingCount: missingCount, heDate: heDate };
 });
