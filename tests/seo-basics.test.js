@@ -80,16 +80,16 @@ test('the Hebrew 404 page: Hebrew, right to left, not indexed, a way back, nothi
 });
 
 // 7.12 (brand, branch brand-kaspchem): the icon is now the approved logo's magnifier (tests/brand.test.js), no longer the drawn coin; the sizes stay, and there is no svg icon any more (an svg would have to be a redrawing of the logo)
-test('the real favicon: png (48), apple touch icon (180) and an ico that holds 32 and 48 pixels', () => {
+test('the real favicon: png (48), apple touch icon (180) and an ico that holds 16, 32 and 48 pixels', () => {
   assert.ok(!fs.existsSync(path.join(root, 'kaspchem/favicon.svg')), 'no redrawn svg of the logo');
   const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const dims = (b) => { assert.ok(b.subarray(0, 8).equals(sig), 'png signature'); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
   assert.deepEqual(dims(bin('kaspchem/favicon-48.png')), [48, 48]);
   assert.deepEqual(dims(bin('kaspchem/apple-touch-icon.png')), [180, 180]);
   const ico = bin('kaspchem/favicon.ico');
-  assert.equal(ico.readUInt16LE(0), 0); assert.equal(ico.readUInt16LE(2), 1); assert.equal(ico.readUInt16LE(4), 2);
-  const sizes = [0, 1].map((i) => { const o = 6 + 16 * i, len = ico.readUInt32LE(o + 8), off = ico.readUInt32LE(o + 12); assert.ok(ico.subarray(off, off + 8).equals(sig), 'png inside the ico'); assert.equal(off + len <= ico.length, true); return [ico[o], ico[o + 1]]; });
-  assert.deepEqual(sizes, [[32, 32], [48, 48]]);
+  assert.equal(ico.readUInt16LE(0), 0); assert.equal(ico.readUInt16LE(2), 1); assert.equal(ico.readUInt16LE(4), 3);
+  const sizes = [0, 1, 2].map((i) => { const o = 6 + 16 * i, len = ico.readUInt32LE(o + 8), off = ico.readUInt32LE(o + 12); assert.ok(ico.subarray(off, off + 8).equals(sig), 'png inside the ico'); assert.equal(off + len <= ico.length, true); return [ico[o], ico[o + 1]]; });
+  assert.deepEqual(sizes, [[16, 16], [32, 32], [48, 48]]);
 });
 
 test('the home page links the real icon files (no embedded data icon any more) and the host serves /favicon.ico from the Kaspchem folder', () => {

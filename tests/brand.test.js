@@ -35,12 +35,35 @@ test('the icons and the share picture are made only by placing approved pixels (
   assert.deepEqual(png('kaspchem/apple-touch-icon.png'), [180, 180]);
   assert.deepEqual(png('kaspchem/og-image.png'), [1200, 630]);
   const ico = bin('kaspchem/favicon.ico');
-  assert.equal(ico.readUInt16LE(2), 1); assert.equal(ico.readUInt16LE(4), 2);
-  assert.deepEqual([0, 1].map((i) => [ico[6 + 16 * i], ico[7 + 16 * i]]), [[32, 32], [48, 48]]);
+  assert.equal(ico.readUInt16LE(2), 1); assert.equal(ico.readUInt16LE(4), 3);
+  assert.deepEqual([0, 1, 2].map((i) => [ico[6 + 16 * i], ico[7 + 16 * i]]), [[16, 16], [32, 32], [48, 48]]);
   const gen = read('scripts/make-brand-assets.js');
   assert.ok(/05-magnifier\.png/.test(gen) && /03-transparent\.png/.test(gen), 'built from approved kit files');
   assert.ok(!/rotate\(|scale\(|createLinearGradient|createRadialGradient|bezierCurveTo|arc\(/.test(gen), 'nothing is drawn, rotated or recoloured');
   assert.ok(!fs.existsSync(path.join(ROOT, 'kaspchem/favicon.svg')), 'no hand-drawn svg of the old coin');
+});
+
+// 7.12 (owner): the icon shows the WHOLE magnifier, the handle included. Read from the pixels themselves: the box of the gold pixels has the proportions of the approved magnifier (206 x 121) and keeps clear of the edges.
+const pixels = (f) => {   // 8-bit RGBA png, not interlaced (what the generator writes)
+  const b = bin(f), w = b.readUInt32BE(16), h = b.readUInt32BE(20); assert.equal(b[24], 8); assert.equal(b[25], 6); assert.equal(b[28], 0);
+  const parts = []; for (let o = 8; o < b.length;) { const len = b.readUInt32BE(o); if (b.toString('ascii', o + 4, o + 8) === 'IDAT') parts.push(b.subarray(o + 8, o + 8 + len)); o += 12 + len; }
+  const raw = require('zlib').inflateSync(Buffer.concat(parts)), out = Buffer.alloc(w * h * 4), line = w * 4;
+  for (let y = 0; y < h; y++) { const type = raw[y * (line + 1)]; for (let i = 0; i < line; i++) {
+    const left = i >= 4 ? out[y * line + i - 4] : 0, up = y ? out[(y - 1) * line + i] : 0, diag = y && i >= 4 ? out[(y - 1) * line + i - 4] : 0;
+    const pa = Math.abs(up - diag), pb = Math.abs(left - diag), pc = Math.abs(left + up - 2 * diag), paeth = pa <= pb && pa <= pc ? left : pb <= pc ? up : diag;
+    out[y * line + i] = (raw[y * (line + 1) + 1 + i] + [0, left, up, (left + up) >> 1, paeth][type]) & 255;
+  } }
+  return { w, h, at: (x, y) => out.subarray(y * line + x * 4, y * line + x * 4 + 4) };
+};
+test('the icons hold the whole magnifier: nothing of the handle is cut and nothing touches the edge', () => {
+  const icons = [['kaspchem/apple-touch-icon.png', 0.04], ['kaspchem/favicon-48.png', 0.04]];
+  for (const [f, margin] of icons) {
+    const p = pixels(f); let l = p.w, r = -1, t = p.h, b = -1;
+    for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) { const [R, G, B, A] = p.at(x, y); if (A > 200 && R > 120 && R - B > 60 && G > 60) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; } }
+    const ratio = (r - l + 1) / (b - t + 1);
+    assert.ok(ratio > 1.55 && ratio < 1.9, f + ': the gold is as wide as the whole magnifier, ratio ' + ratio.toFixed(2));
+    assert.ok(l >= p.w * margin && r <= p.w - 1 - p.w * margin, f + ': clear margin on both sides, ' + l + '..' + r + ' of ' + p.w);
+  }
 });
 
 test('every Kaspchem page shows the approved logo in its header with a fixed size (no layout shift) and a name for screen readers; the old drawn coin and the old text-only mark are gone', () => {
