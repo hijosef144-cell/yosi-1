@@ -298,4 +298,43 @@ test.describe('station mode: the extended check on the V6 draft (real content)',
     await page.locator('#kst-end').click(); await page.locator('#kst-yes').click();
     await page.waitForURL(/\/kaspchem\/station$/); await noStored(page);
   });
+
+  // 7.12: a finding made of several rules folded into one right (the work grant: it has no rule id) and a card with a missing answer can be personal too. Both were shown openly; both are now covered like the others.
+  function findCovered(cfg) {
+    for (let seed = 1; seed < 20000; seed++) {
+      let s = (seed * 7919) & 0x7fffffff; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+      const answers = {}, order = [];
+      for (let i = 0; i < 120; i++) { const q = E.deepNext(cfg, answers); if (!q) break; const ops = plain(q), unk = q.options.filter((o) => o.unknown); const p = q.sensitive && unk.length && rnd() < 0.2 ? unk[0] : ops[Math.floor(rnd() * ops.length)]; answers[q.id] = q.multi ? [p.id] : p.id; order.push(q.id); }
+      const res = E.evaluateDeep(cfg, answers);
+      const grouped = res.highCards.find((c) => !c.id && c.group && S.cardSensitive(cfg, c));
+      const open = res.missingItems.filter((it) => !it.folded).map((it) => it.card || it).find((c) => c.id && S.cardSensitive(cfg, c));
+      if (grouped && open) return { answers, order, grouped, open };
+    }
+    throw new Error('no path with a grouped personal finding and a personal open card');
+  }
+
+  test('a grouped finding (no rule id) and a card with a missing answer are covered on the shared screen too; shown only on request; the answer can still be completed; nothing of them prints unshown', async ({ page }) => {
+    const j = await config(), cfg = E.buildDeep(j.topics.find((t) => t.kind === 'deep'), j.topics);
+    const hit = findCovered(cfg);
+    await page.addInitScript(() => { window.print = () => {}; });
+    await page.goto(base + '/kaspchem/check/deep?station=1');
+    await page.locator('.opt').first().waitFor();
+    await page.evaluate((v) => sessionStorage.setItem('kaspchem:deep', v), JSON.stringify({ a: hit.answers, o: hit.order }));
+    await page.reload(); await page.locator('#result .head').waitFor({ timeout: 15000 });
+    for (const id of ['#dp-high-tog', '#dp-missing-tog']) { const t = page.locator(id); if (await t.count()) await t.click(); }
+    const g = page.locator('li.dp-card[data-cid="' + S.cardKey(hit.grouped) + '"]'), o = page.locator('li.dp-card-missing[data-cid="' + hit.open.id + '"]');
+    for (const [li, c] of [[g, hit.grouped], [o, hit.open]]) {
+      await expect(li).toContainText('נושא אישי'); await expect(li).not.toContainText(c.title);
+      await expect(li.locator('.dp-because, .dp-miss, .dp-chip')).toHaveCount(0);
+      await li.locator('.kst-reveal').click(); await expect(li).toContainText(c.title);
+      await li.locator('.kst-hideagain').click(); await expect(li).not.toContainText(c.title);
+    }
+    await page.locator('#kst-print2').click(); await expect(page.locator('#kst-sheet')).toHaveCount(1);
+    await page.emulateMedia({ media: 'print' });
+    const text = await page.locator('#kst-sheet').innerText();
+    expect(text).not.toContain(hit.grouped.title); expect(text).not.toContain(hit.open.title);
+    await page.emulateMedia({ media: 'screen' }); await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    await o.locator('.kst-reveal').click(); await o.locator('.dp-fill').first().click();   // "complete the answer" still leads back to its question
+    await expect(page.locator('.q h1')).toBeVisible();
+  });
 });
