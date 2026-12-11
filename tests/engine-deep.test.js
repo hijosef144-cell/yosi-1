@@ -680,8 +680,8 @@ test('per-person expansion (engine, toy content): copies are made from the origi
   assert.ok(L.lintDeep(mkRoute(['t.leaky']), topics, { noStats: true }).errors.some((e) => /נשען על תשובה של המשיב/.test(e)));
 });
 
-test('route: only the two work-grant cards are still unverified (no person has read them yet); they exist and are flagged; everything checked or switched off left the list; the route is not approved', { skip: SKIP_V6 }, () => {
-  assert.equal(ROUTE.approved, false);
+test('route: only the two work-grant cards are still unverified (no person has read them yet); they exist and are flagged; everything checked or switched off left the list; the owner approved the route (11.12)', { skip: SKIP_V6 }, () => {
+  assert.equal(ROUTE.approved, true);   // the owner, 11.12: all the questionnaires, the extended one included, may be opened
   assert.deepEqual(ROUTE.unverified.map((u) => u.id).sort(), ['tax-refunds.tx-grant-2024', 'tax-refunds.tx-grant-2025']);
   // a rule that left the list without being read against its source is a rule that is switched off
   ['housing.hs-daycare', 'education-work.ed-haredi-employment'].forEach((id) => { const [t, r] = id.split('.'); assert.equal(V6.find((x) => x.id === t).rules.find((x) => x.id === r).status, 'inactive', id); });

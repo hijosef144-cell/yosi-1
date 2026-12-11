@@ -48,7 +48,7 @@ const ids = (list) => list.map((f) => f.id).sort();
 const spAsked = (r) => r.asked.filter((x) => /_sp$|spouseworks/.test(x));
 
 // =====================================================================================================================================================================
-test('route: the one profile question, the derived fact, classification, sensitivity marks, the unverified list, the claim lane; the check stays OFF and the longest path limit stays 90', () => {
+test('route: the one profile question, the derived fact, classification, sensitivity marks, the unverified list, the claim lane; the wording is approved and the longest path limit stays 90', () => {
   const pq = ROUTE.profile.questions.find((q) => q.id === 'spouseworks');
   // 1.1: an avrech with no salary in those years is an answer of its own, and there is the skip link
   assert.deepEqual(pq.options.map((o) => o.id), ['kollel', 'now', 'past', 'other', 'skip']);
@@ -70,7 +70,7 @@ test('route: the one profile question, the derived fact, classification, sensiti
   // 1.1: the spouse tax card was read against the tax guide and its wording fixed, so neither spouse card is flagged
   assert.ok(!ROUTE.unverified.some((u) => /-sp$/.test(u.id)) && !NOTES.unverified['tax-refunds.tx-jobs-sp']);
   assert.ok(ROUTE.lanes.claim.includes('tax-refunds.tx-jobs-sp') && !ROUTE.lanes.claim.includes('payslip-rights.ps-pen-sp'));
-  assert.equal(ROUTE.approved, false, 'the deep check stays not approved');
+  assert.equal(ROUTE.approved, true, 'the owner approved the wording on 2026-12-11; the admin setting still decides whether it is shown');
   assert.equal(ROUTE.maxPath, 90, 'the longest path limit is unchanged');
   assert.equal(ROUTE.gates.length, 1, 'no gate was added or changed');
 });

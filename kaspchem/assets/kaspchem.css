@@ -64,45 +64,6 @@ p { margin: 0 0 1rem; }
 /* ---- hero ---- */
 .hero { background: radial-gradient(max(900px, 55vw) 420px at 80% -10%, #14575a 0%, transparent 70%), var(--deep); color: #fff; padding: 2.25rem 0 3.25rem; }
 .hero-line { font-family: var(--font-display); line-height: 1.2; margin: 0; font-size: clamp(2.35rem, 8.5vw, 4.4rem); font-weight: 900; max-width: 20ch; letter-spacing: -.01em; }
-.hero .lede { font-size: clamp(1.05rem, 3.4vw, 1.3rem); color: #cfe3e0; max-width: 34em; margin: 1rem 0 0; }
-.hero .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.1rem 0 1.75rem; padding: 0; list-style: none; }
-.hero .chips li { font-size: .9rem; border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: .2rem .85rem; color: #e6f1ef; }
-/* ---- the area tiles of the home page (owner, 4.12). One tile = one <li>; the rows centre themselves, so any number of tiles fits. ---- */
-.tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; list-style: none; margin: 1.75rem 0 0; padding: 0 0 .5rem; }
-.tiles > li { display: flex; min-width: 0; }
-@media (min-width: 640px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem; } }
-.tile { display: flex; flex-direction: column; width: 100%; min-width: 0; overflow: hidden; border-radius: 20px; text-decoration: none; color: var(--ink); background: #0f3b41; border: 1px solid rgba(227,176,75,.55);
-  box-shadow: 0 6px 0 #05191d, 0 18px 26px -14px rgba(0,0,0,.55); transition: transform .22s ease, box-shadow .22s ease, border-color .3s ease; }
-.tile-top { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: center; column-gap: .85rem; row-gap: .15rem; flex: 1; padding: 1rem 1.05rem; background: linear-gradient(168deg, #fffaec 0%, #f8e8bf 100%); border-bottom: 3px solid var(--gold); }
-.tile-ico { grid-row: 1 / span 2; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 16px; color: #fff; background: linear-gradient(155deg, #1b6068, #0a2a2f); }
-.tile .ico { width: 2.35rem; height: 2.35rem; overflow: visible; }
-.tile .ico .a { stroke: var(--gold-l); }
-.tile-name { font-size: 1.24rem; font-weight: 900; line-height: 1.25; text-wrap: balance; }
-.tile-hook { font-weight: 700; font-size: 1rem; line-height: 1.4; color: #6d4a0a; text-wrap: balance; }
-.tile-bot { display: flex; align-items: center; gap: .85rem; padding: .8rem 1.05rem .9rem; color: #d9ebe8; background: linear-gradient(168deg, #17545c, #0c3036); }
-.tile-text { flex: 1; min-width: 0; font-size: .98rem; line-height: 1.55; }
-.tile-go { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; color: #0a2a2f; background: linear-gradient(180deg, #ffe9a8, #e7b148); }
-.tile-go .arrow { transition: transform .25s ease; }
-.tile:focus-visible { outline: 3px solid var(--gold-l); outline-offset: 3px; border-radius: 20px; }
-@media (hover: hover) {
-  .tiles > li:hover .tile { transform: translateY(-6px); border-color: var(--gold-l); box-shadow: 0 9px 0 #05191d, 0 30px 40px -16px rgba(0,0,0,.65), 0 0 40px -12px rgba(227,176,75,.6); }
-  .tiles > li:hover .arrow { transform: translateX(-4px); }
-}
-.tiles > li:active .tile { transform: translateY(2px) scale(.985); border-color: var(--gold); box-shadow: 0 3px 0 #05191d, 0 12px 20px -12px rgba(0,0,0,.6); transition-duration: .09s; }
-/* gentle, staggered arrival while scrolling: the class is added by landing.js only for a visitor who did not ask for less motion */
-.tiles.reveal > li { opacity: 0; transform: translateY(28px); }
-.tiles.reveal > li.in, .tiles.reveal > li:focus-within { opacity: 1; transform: none; transition: opacity .6s ease var(--d, 0ms), transform .75s cubic-bezier(.2,.8,.2,1) var(--d, 0ms); }
-.a11y-still .tiles > li { opacity: 1 !important; transform: none !important; }
-@media print { .tiles > li { opacity: 1 !important; transform: none !important; } }
-@media (forced-colors: active) { .tile { border: 1px solid CanvasText; } .tile-go { border: 1px solid ButtonText; } .tile-top { border-bottom-color: CanvasText; } }
-.strips { display: grid; gap: .8rem; list-style: none; margin: 1.1rem 0 0; padding: 0; }
-@media (min-width: 900px) { .strips { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem; } }
-.strip { display: flex; flex-direction: column; gap: .7rem; min-width: 0; padding: .9rem 1.05rem 1rem; border-radius: 18px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); }
-.strip h3 { font-family: var(--font-body); font-size: 1.05rem; line-height: 1.45; text-wrap: balance; }
-.strip-note { margin: -.3rem 0 0; font-size: .93rem; font-weight: 700; color: var(--gold-l); }
-.strip-go { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: auto; min-height: 2.9rem; padding: .55rem .95rem; border-radius: 13px; border: 1px solid var(--gold); color: var(--gold-l); font-weight: 700; text-decoration: none; }
-.strip-go:hover { background: rgba(227,176,75,.18); color: #fff; }
-.strip-go .arrow { flex: none; }
 /* the choice behind a strip: a native dialog (focus, Escape and the page behind it are handled by the browser); at the bottom of a phone screen, in the middle of a wide one */
 .choose { width: min(31rem, 100% - 1.5rem); max-width: 100%; max-height: 100%; padding: 0; border: 0; background: transparent; color: #fff; }
 .choose::backdrop { background: rgba(4,20,23,.74); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
@@ -339,7 +300,8 @@ html:has(.choose[open]) { overflow: hidden; }
 .tw { position: relative; }
 .tw .tw-meas { position: absolute; inset-inline: 0; top: 0; visibility: hidden; pointer-events: none; }
 .tw .tw-vis { position: absolute; inset: 0; display: block; }
-.tw .tw-cur { display: inline-block; width: 0; overflow: visible; white-space: nowrap; color: var(--gold); font-weight: 700; animation: twblink .8s steps(1, end) infinite; }
+.tw .tw-r { visibility: hidden; }
+.tw .tw-cur { position: absolute; width: 0; overflow: visible; white-space: nowrap; color: var(--gold); font-weight: 700; animation: twblink .8s steps(1, end) infinite; }
 .tw.tw-done .tw-cur { animation-iteration-count: 4; }
 @keyframes twblink { 50% { opacity: 0; } }
 .tw-static { font-size: clamp(1.9rem, 6.2vw, 3.1rem); }
@@ -432,10 +394,6 @@ html:has(.choose[open]) { overflow: hidden; }
 .imp-expect .imp.imp-off { display: block; visibility: hidden; min-height: var(--imp-h, 0); padding: 0; overflow: hidden; }
 
 /* ---- stage 4: the quick check (every class here starts with qk-; admin pages load this file too, so nothing here may use a generic name) ---- */
-.qk-tile { position: relative; display: flex; align-items: center; gap: 1rem; width: 100%; min-height: 5rem; padding: .95rem 1.05rem; margin: 0 0 1.35rem; color: #fff; text-decoration: none; border-radius: var(--r-lg);
-  background: linear-gradient(155deg, #1b6068 0%, #0f3b41 72%); border: 1px solid rgba(227,176,75,.55);
-  box-shadow: 0 6px 0 #061d21, 0 0 0 1px rgba(227,176,75,.18), 0 16px 22px rgba(0,0,0,.28); transition: transform .22s ease, box-shadow .22s ease, border-color .3s ease; }
-.qk-tile::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(110% 120% at 100% -30%, rgba(244,210,127,.26), transparent 62%); }
 .qk-face { position: relative; flex: none; width: 3.4rem; height: 3.4rem; display: grid; place-items: center; border-radius: 14px; background: rgba(227,176,75,.14); border: 1px solid rgba(227,176,75,.35); color: #fff; }
 .qk-face .ico { width: 2.2rem; height: 2.2rem; overflow: visible; }
 .qk-face .ico .a { stroke: var(--gold-l); }
@@ -443,11 +401,6 @@ html:has(.choose[open]) { overflow: hidden; }
 .qk-h { font-family: var(--font-display); font-weight: 900; font-size: 1.22rem; line-height: 1.3; overflow-wrap: anywhere; text-wrap: balance; }
 .qk-sub { font-size: .92rem; color: #b8d3cf; line-height: 1.4; }
 .qk-arrow { position: relative; flex: none; color: var(--gold-l); transition: transform .22s ease; }
-.qk-tile:hover, .qk-tile:focus-visible { transform: translateY(-3px); border-color: var(--gold); }
-.qk-tile:hover .qk-arrow, .qk-tile:focus-visible .qk-arrow { transform: translateX(-5px); }
-.qk-tile:active { transform: translateY(4px); box-shadow: 0 2px 0 #061d21, 0 8px 14px rgba(0,0,0,.28); }
-@media (min-width: 640px) { .qk-tile { gap: 1.4rem; min-height: 6.25rem; padding: 1.15rem 1.6rem; margin-bottom: 1.6rem; } .qk-face { width: 4rem; height: 4rem; } .qk-face .ico { width: 2.6rem; height: 2.6rem; } .qk-h { font-size: clamp(1.4rem, 2.6vw, 1.9rem); } .qk-sub { font-size: 1.02rem; } }
-@media (forced-colors: active) { .qk-tile { border: 2px solid CanvasText; } }
 
 /* result of the quick check: a sentence, then one card per recommended topic */
 .result .qk-sentence { color: #e6f1ef; font-size: 1.12rem; line-height: 1.6; max-width: 34em; margin: .85rem auto 0; }
@@ -473,43 +426,6 @@ html:has(.choose[open]) { overflow: hidden; }
 .qk-infocard .mk { border-style: dashed; }
 .qk-infocard .mk::after { opacity: .3; }
 
-/* ---- 1.1: the top of the home page ----
-   one white card under the headline: what this is, the button, and the three steps */
-.what { margin: 1rem 0 0; padding: 1.1rem 1.1rem 1rem; border-radius: 22px; border-top: 5px solid var(--gold); background: #fff; color: var(--ink); box-shadow: 0 22px 34px -18px rgba(0,0,0,.55); }
-.on-dark .what :focus-visible { outline-color: var(--focus); }
-.what .qk-row { margin: 0 0 .35rem; gap: .6rem; align-items: center; }
-.what .qk-lead, .what .qk-ghost { font-size: 1.05rem; font-weight: 700; line-height: 1.5; color: var(--teal-d); }
-.what-h { font-size: clamp(1.4rem, 5.4vw, 2.05rem); font-weight: 900; line-height: 1.3; max-width: 30em; text-wrap: balance; }
-.what-p { margin: .6rem 0 1rem; max-width: 46em; color: #3e5f63; }
-/* the quick check button inside the card is gold: the one thing to press */
-.what .qk-tile { margin: 0 0 .9rem; color: #0a2a2f; background: linear-gradient(180deg, #ffe9a8 0%, #f3cc6b 55%, #e3b04b 100%); border-color: #b8841f; box-shadow: 0 5px 0 #8c6516, 0 14px 20px -10px rgba(122,86,16,.55); }
-.what .qk-tile::before { background: radial-gradient(110% 120% at 100% -30%, rgba(255,255,255,.7), transparent 62%); }
-.what .qk-tile .qk-face { color: #fff; background: linear-gradient(155deg, #1b6068, #0a2a2f); border-color: transparent; }
-.what .qk-tile .qk-sub { color: #3a2a05; }
-.what .qk-tile .qk-arrow { color: #0a2a2f; }
-.what .qk-tile:hover, .what .qk-tile:focus-visible { border-color: #8c6516; box-shadow: 0 5px 0 #8c6516, 0 0 26px -4px rgba(227,176,75,.9), 0 16px 22px -10px rgba(122,86,16,.55); }
-.what .qk-tile:active { box-shadow: 0 1px 0 #8c6516; }
-.what .dp-tile { margin: 0 0 .9rem; }
-.on-dark .what .dp-tile :focus-visible, .what .dp-tile:focus-visible { outline-color: var(--focus); }
-.what-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; list-style: none; margin: 0; padding: .9rem 0 0; border-top: 1px solid var(--line); text-align: center; }
-.what-steps li { position: relative; display: flex; flex-direction: column; align-items: center; gap: .3rem; min-width: 0; font-size: .86rem; line-height: 1.45; color: #3e5f63; }
-.what-steps li + li::before { content: '\2190'; position: absolute; top: .75rem; inset-inline-start: -.7rem; color: var(--gold-d); font-weight: 700; }
-.what-steps b { font-size: 1rem; color: var(--ink); line-height: 1.35; }
-.ws-ico { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 14px; color: #fff; background: linear-gradient(155deg, #1b6068, #0a2a2f); }
-.ws-ico svg { width: 2rem; height: 2rem; }
-.ws-ico .a { stroke: var(--gold-l); }
-.what-fine { margin: .85rem 0 0; font-size: .86rem; line-height: 1.5; color: #4a686c; text-align: center; }
-@media (min-width: 640px) { .what { padding: 1.5rem 1.75rem 1.25rem; } .what-steps li { font-size: .95rem; } .what-steps li + li::before { inset-inline-start: -.45rem; } }
-@media (min-width: 1000px) {
-  .what { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 2.5rem; align-content: start; align-items: start; padding: 1.75rem 2.25rem 1.4rem; }
-  .what > * { grid-column: 1; min-width: 0; }
-  .what > .dp-feat { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
-  .what .dp-feat.dp-on, .dp-expect .what .dp-feat { grid-template-columns: minmax(0, 1fr); row-gap: .9rem; }
-  .what .dp-feat > a { margin: 0; }
-  .what > .what-steps { grid-column: 1 / -1; margin-top: 1.1rem; }
-  .what > .what-fine { grid-column: 1 / -1; }
-  .what-p { margin-bottom: 0; }
-}
 /* ---- 1.1: the foot of the home page, as cards ---- */
 .who, .pay { display: grid; gap: .8rem; }
 .who-card, .pay-card { padding: 1.1rem 1.2rem; border-radius: var(--r-md); border: 1px solid var(--line); background: #fff; }
@@ -539,21 +455,6 @@ html:has(.choose[open]) { overflow: hidden; }
 .contact-fine { font-size: .92rem; font-weight: 700; color: var(--coral); }
 .foot .foot-not { font-size: .88rem; }
 /* ---- stage 5: the deep check (every class here starts with dp-; admin pages load this file too, so nothing here may use a generic name) ---- */
-/* home: the quick tile and the deep tile. Off (the default): the wrapper is a plain block holding the quick tile, exactly the layout it had before. */
-.dp-feat { display: block; }
-.dp-feat.dp-on, .dp-expect .dp-feat { display: grid; grid-template-columns: minmax(0, 1fr); }
-.dp-expect .dp-tile[hidden] { display: flex !important; visibility: hidden; } /* a returning visitor: the place is kept, the tile is not yet shown */
-@media (min-width: 900px) { .dp-feat.dp-on, .dp-expect .dp-feat { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.1rem; } }
-/* the deep tile is the same family as the quick tile but is NOT a .qk-tile (existing pages and tests address .qk-tile as "the" quick tile) */
-.dp-tile { position: relative; display: flex; align-items: center; gap: 1rem; width: 100%; min-height: 5rem; padding: .95rem 1.05rem; margin: 0 0 1.35rem; color: #fff; text-decoration: none; border-radius: var(--r-lg);
-  background: linear-gradient(155deg, #1b6068 0%, #0f3b41 72%); border: 1px solid rgba(227,176,75,.55);
-  box-shadow: 0 6px 0 #061d21, 0 0 0 1px rgba(227,176,75,.18), 0 16px 22px rgba(0,0,0,.28); transition: transform .22s ease, box-shadow .22s ease, border-color .3s ease; }
-.dp-tile::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(110% 120% at 100% -30%, rgba(244,210,127,.26), transparent 62%); }
-.dp-tile .qk-face .ico .a { stroke: var(--gold-l); }
-.dp-tile:hover, .dp-tile:focus-visible { transform: translateY(-3px); border-color: var(--gold); }
-.dp-tile:hover .qk-arrow, .dp-tile:focus-visible .qk-arrow { transform: translateX(-5px); }
-.dp-tile:active { transform: translateY(4px); box-shadow: 0 2px 0 #061d21, 0 8px 14px rgba(0,0,0,.28); }
-@media (min-width: 640px) { .dp-tile { gap: 1.4rem; min-height: 6.25rem; padding: 1.15rem 1.6rem; margin-bottom: 1.6rem; } }
 /* the page for a check that is not open yet */
 .dp-soon { text-align: center; padding: 1.5rem .5rem; }
 .dp-soon h1 { font-size: clamp(1.6rem, 5.6vw, 2.15rem); line-height: 1.3; margin-bottom: .6rem; }
@@ -678,7 +579,7 @@ details.dp-low[open] > summary.dp-tier-h::after { content: '−'; }
 /* narrow phones: the cards of the extended result lost four tenths of the screen to paddings and the round mark, so the long cards ran to a screen and a half. The mark is decoration (a card keeps its gold edge). */
 @media (max-width: 30em) { .dp-result { padding-inline: .8rem; } .dp-result .find { padding-inline: .8rem; gap: 0; } .dp-result .find .mk { display: none; } }
 @media (forced-colors: active) { .dl-lane, .rs-chip { border: 2px solid CanvasText; } .dl-lane[aria-pressed="true"], .rs-chip[aria-pressed="true"] { outline: 3px solid Highlight; } }
-@media (forced-colors: active) { .dp-tile { border: 2px solid CanvasText; } .dp-ph-cur { outline: 2px solid Highlight; } }
+@media (forced-colors: active) { .dp-ph-cur { outline: 2px solid Highlight; } }
 
 /* the way on from a result (only while the lead gate is open): act yourself, or ask for a professional */
 .paths { margin-top: 1.6rem; }
@@ -782,22 +683,7 @@ details.fold[open] > summary::after { content: '▴'; }
 html { scroll-padding-top: 5rem; }                      /* an anchor or a focused element never ends up under the header */
 .top { position: sticky; top: 0; z-index: 50; box-shadow: 0 1px 0 rgba(255,255,255,.08); }
 .top .parent { white-space: nowrap; }
-/* the sentence above the quick questionnaire, with its coin (coin-lead.js): without motion the coin simply stands beside the whole sentence */
-.hero { overflow-x: hidden; overflow-x: clip; }        /* the coin comes in from beyond the right edge: never a sideways scroll */
-.qk-row { display: flex; align-items: center; gap: .85rem; margin: 1rem 0 .85rem; max-width: 50rem; }
-.qk-text { display: grid; min-width: 0; position: relative; }
-.qk-text > p { grid-area: 1 / 1; }
-.qk-lead, .qk-ghost { margin: 0; max-width: 44em; font-size: 1.08rem; line-height: 1.6; color: #e6f1ef; font-kerning: none; font-variant-ligatures: none; }  /* the typed copy and the sentence wrap exactly alike */
-.qk-wait .qk-coin, .qk-wait .qk-lead, .qk-typing .qk-lead { opacity: 0; }   /* the sentence stays in the page for a screen reader; only the eye waits for the typed copy */
-.qk-hl { color: var(--gold-l); font-weight: 600; }   /* owner 4.12: a few key words in gold, in the sentence itself, so also without motion */
-.qk-ch { opacity: 0; transition: opacity .42s ease-out; }
-.qk-ch.on { opacity: 1; }
-.qk-caret { position: absolute; top: 0; left: 0; width: 3px; height: 1.3rem; border-radius: 2px; background: var(--gold-l); box-shadow: 0 0 9px rgba(244,210,127,.6); opacity: 0; pointer-events: none; will-change: transform; }
-.qk-caret.on { opacity: 1; animation: qkCaret .55s ease-in-out infinite alternate; }
-.qk-caret.out { animation: none; opacity: 0; transition: opacity .35s ease-out; }
-@keyframes qkCaret { 0%, 35% { opacity: 1; } 100% { opacity: .1; } }
-@media (forced-colors: active) { .qk-caret { background: CanvasText; box-shadow: none; } }
-@media (max-width: 480px) { .qk-row { gap: .65rem; align-items: flex-start; } }
+.hero { overflow-x: hidden; overflow-x: clip; }
 .when-open { display: none; }
 .kasp-open p.when-open { display: block; }
 .kasp-open span.when-open { display: inline; }
@@ -832,20 +718,6 @@ html.a11y-large { font-size: calc(118.75% + var(--grow) * 1.1875); }
 .duo { padding-top: 3.25rem; padding-bottom: 0; }
 .duo:last-of-type { padding-bottom: 3.25rem; }
 
-/* all ten cubes five by two only where each stays roomy (owner, 5.12: comfort before the last bit of width) */
-@media (min-width: 1000px) { .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .85rem; }
-  .tile-top { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; text-align: center; row-gap: .45rem; padding: 1.15rem .8rem 1rem; }
-  .tile-ico { grid-row: auto; }
-  .tile-bot { flex-direction: column; text-align: center; gap: .65rem; padding: .85rem .8rem 1rem; min-height: 10.5rem; }
-  .tile-text { font-size: .93rem; }
-  .tile-name { font-size: 1.12rem; }
-}
-@media (min-width: 1800px) {
-  :root:has(#tiles) { --page: max(100rem, 68vw); }        /* the home page takes a little more of the window */
-  .tiles { gap: 1.1rem; }
-  .tile-name { font-size: 1.24rem; }
-  .tile-text { font-size: .98rem; }
-}
 @media (min-width: 1560px) {
   /* the quick check's result: its topic cards sit two in a row */
   .wz-stage .result .finds.qk-top, .wz-stage .result .finds.qk-rest, .wz-stage .result .finds.qk-infolist { grid-template-columns: repeat(auto-fit, minmax(min(18.5rem, 100%), 1fr)); }
@@ -858,11 +730,6 @@ html.a11y-large { font-size: calc(118.75% + var(--grow) * 1.1875); }
 
 /* small laptops (a wide but low window): the quick questionnaire stays in the first screen, and a question fits together with its answers */
 @media (min-width: 900px) and (max-height: 760px) {
-  .hero { padding-top: 1.25rem; }
-  .hero-line { font-size: clamp(2.35rem, 8.6vh, 4.4rem); }
-  .what { margin-top: .6rem; padding-block: 1rem .8rem; }
-  .qk-tile { min-height: 5rem; padding-block: .8rem; margin-bottom: 1.1rem; }
-  .qk-face { width: 3.4rem; height: 3.4rem; }
   .section { padding: 2.5rem 0; }
   .wz-bar .wrap { padding-block: .45rem; }
   .wz-main { padding-top: .75rem; }

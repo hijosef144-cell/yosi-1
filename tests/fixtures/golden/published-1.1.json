@@ -1,6 +1,6 @@
 {
  "content": "topics.json",
- "contentSha256": "8936b0de1e92ec0011863cc7fae242f0e690df8a12fdb376b48c4af86ea24191",
+ "contentSha256": "d0a60028a16ee0ed0a161d91239468a04a37b65f565e01e1aea2a7f4cfa5b3c5",
  "cap": 300000,
  "topics": {
   "lost-funds": {
@@ -171,6 +171,27 @@
     "ed-soldier": 6,
     "ed-study": 6,
     "ed-train": 9
+   }
+  },
+  "savings-investment": {
+   "mode": "sampled:30000:seed20261102",
+   "paths": 30000,
+   "invalid": 0,
+   "digest": "3c37cddf2c1b99fbb8d7fe34ac2b88b665e16f2e6be309e22f0268163fe15dea",
+   "outcomes": {
+    "found": 29392,
+    "insufficient": 595,
+    "none": 13
+   },
+   "fires": {
+    "si-childsave": 7184,
+    "si-debt": 14959,
+    "si-gemel": 14630,
+    "si-hishtalmut": 7539,
+    "si-idle": 7557,
+    "si-market": 14930,
+    "si-plan": 14968,
+    "si-wedding": 11355
    }
   }
  },

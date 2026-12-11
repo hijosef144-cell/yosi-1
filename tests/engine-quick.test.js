@@ -9,7 +9,8 @@ const E = require('../kaspchem/assets/engine.js');
 const GM = require('../scripts/golden-master.js');
 
 const CONTENT = path.join(__dirname, '..', 'kaspchem', 'content');
-const TEN = JSON.parse(fs.readFileSync(path.join(CONTENT, 'topics.json'), 'utf8')).topics;        // topics.json: exactly the ten check topics
+const ALL = JSON.parse(fs.readFileSync(path.join(CONTENT, 'topics.json'), 'utf8')).topics;
+const TEN = ALL.filter((t) => t.id !== 'savings-investment');   // the ten the quick check was built around; savings and investment (11.12) has its own tests
 const ROUTES = JSON.parse(fs.readFileSync(path.join(CONTENT, 'routes.json'), 'utf8')).topics.filter((t) => t.kind !== 'deep');     // routes.json: entry routes (the quick check; the deep check has its own tests)
 const Q = ROUTES.find((t) => t.id === 'quick');
 const TEN_IDS = TEN.map((t) => t.id);
@@ -30,10 +31,10 @@ function walk(cfg, onLeaf, multi) {
 function condQs(c, out) { if (!c) return out; if (c.all) c.all.forEach((x) => condQs(x, out)); else if (c.any) c.any.forEach((x) => condQs(x, out)); else if (c.not) condQs(c.not, out); else if (c.q) out.add(c.q); return out; }
 const hasNot = (c) => !!c && (!!c.not || (c.all || c.any || []).some(hasNot));
 
-test('the quick check lives in routes.json (kind router), lints clean; topics.json holds exactly the ten and no router', () => {
+test('the quick check lives in routes.json (kind router), lints clean; topics.json holds the ten, savings and investment, and no router', () => {
   assert.ok(Q, 'route quick exists');
   assert.equal(Q.kind, 'router'); assert.equal(ROUTES.length, 1);
-  assert.equal(TEN.length, 10); assert.ok(TEN.every((t) => t.kind === undefined && t.id !== 'quick'));
+  assert.equal(TEN.length, 10); assert.equal(ALL.length, 11); assert.ok(ALL.every((t) => t.kind === undefined && t.id !== 'quick'));
   assert.deepEqual(E.lint(Q), []);
   assert.deepEqual(require('../netlify/functions/_kaspchem/content').routeProblems({ topics: TEN }, { topics: ROUTES }), []);
 });

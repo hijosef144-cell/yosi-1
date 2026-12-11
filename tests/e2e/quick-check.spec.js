@@ -70,25 +70,24 @@ const MORTGAGE_FIRST = require('../../kaspchem/content/topics.json').topics.find
 const NONE_PATH = { work: L.employee, home: L.owned, hb: L.hbYes, events: [L.none], lost: [L.none], cover: L.coverRecent, bills: L.recent, tax: L.taxYes, pay: L.payYes };
 const BIG_PATH = { work: L.employee, home: L.mortgageOld, hb: L.hbNo, events: [L.birth, L.job], lost: [L.jobs, L.oldacc], cover: L.coverOld, bills: L.never, tax: L.taxNo, pay: L.payNo };
 
-test('home page: the featured quick tile is above the topic tiles and is not one of them', async ({ page }) => {
+test('home page: the quick check button is above the list of topics and is not one of its links', async ({ page }) => {
   await page.goto('/kaspchem');
   const tile = page.locator('a.qk-tile');
   await expect(tile).toBeVisible();
   await expect(tile).toHaveAttribute('href', '/kaspchem/check/quick');
-  await expect(tile).toContainText('אני לא יודע מה מגיע לי — תבדקו אותי');
-  await expect(tile).toContainText('כעשר שאלות קצרות');
-  await expect(page.locator('.tile')).toHaveCount(10);                                  // the ten areas of the home page
-  await expect(page.locator('#tiles .qk-tile')).toHaveCount(0);                          // the quick tile is not one of the cubes
-  await expect(page.locator('#tiles > li')).toHaveCount(10);
+  await expect(tile).toContainText('אני רוצה בדיקה מקצועית — תעזרו לי');
+  await expect(page.locator('.hm-hero')).toContainText('הבדיקה חינם,');
+  await expect(page.locator('a.tile')).toHaveCount(9);                                  // one link to each questionnaire shown on the page
+  await expect(page.locator('#tiles .qk-tile')).toHaveCount(0);                          // the quick check is not one of them
+  await expect(page.locator('#tiles > li')).toHaveCount(3);
   await expect(page.locator('.qk-tile.tile')).toHaveCount(0);
   // one snapshot of the three boxes (measured in the same frame, so a moving page cannot skew the comparison)
-  const { t, card, first } = await page.evaluate(() => { const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }; return { t: r(document.querySelector('a.qk-tile')), card: r(document.querySelector('#what')), first: r(document.querySelector('#tiles > li')) }; });
+  const { t, card, first } = await page.evaluate(() => { const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }; return { t: r(document.querySelector('a.qk-tile')), card: r(document.querySelector('.hm-open')), first: r(document.querySelector('#tiles > li')) }; });
   expect(t.y + t.height).toBeLessThanOrEqual(first.y);                                   // above the grid, no overlap
   expect(t.height).toBeGreaterThanOrEqual(44);
-  expect(t.x).toBeGreaterThanOrEqual(card.x); expect(t.x + t.width).toBeLessThanOrEqual(card.x + card.width + 1);      // inside the top card
+  expect(t.x).toBeGreaterThanOrEqual(card.x); expect(t.x + t.width).toBeLessThanOrEqual(card.x + card.width + 1);      // inside the entrance
   if (page.viewportSize().width < 700) expect(t.width).toBeGreaterThan(page.viewportSize().width - 80);
   await nothingSticksOut(page);
-  expect(await page.evaluate(() => document.querySelector('.qk-arrow').getBoundingClientRect().left < document.querySelector('.qk-h').getBoundingClientRect().left)).toBe(true); // RTL: the arrow is at the end (left)
 });
 
 test('home page: the quick tile is reachable and works by keyboard', async ({ page }) => {

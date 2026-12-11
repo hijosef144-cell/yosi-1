@@ -13,7 +13,7 @@ const E = require(path.join(ROOT, 'kaspchem', 'assets', 'engine.js'));
 const V6F = path.join(ROOT, 'docs', 'research', 'drafts-v6', 'PUBLISHABLE-v6.draft.json');
 const HAS_V6 = fs.existsSync(V6F);
 const ADM = { 'x-test-user': 'yosi@example.test|admin', 'x-kaspchem': '1', 'content-type': 'application/json' };
-const PORT0 = { 'mobile-360': 4310, 'mobile-390': 4320, 'tablet-768': 4330, 'desktop-1440': 4340 };
+const PORT0 = { 'mobile-360': 4310, 'mobile-390': 4350, 'tablet-768': 4330, 'desktop-1440': 4340 };
 
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
 // Edge's phone emulation can report a layout viewport 2px wider than the page, so "nothing sticks out" is checked per element (tolerance 2.5px); the honeypot is parked off-screen on purpose.
@@ -114,24 +114,29 @@ test.describe('deep check on the published ten', () => {
   test.beforeAll(async ({}, ti) => { await serve(ti, 0, 'ten', true, true); });
   test.afterAll(stop);
 
-  test('home page: the deep tile appears only because the switch is on, beside (wide) or under (phone) the quick tile, and works by keyboard', async ({ page }) => {
-    await page.goto(base + '/kaspchem');
-    const tile = page.locator('#dp-tile');
-    await expect(tile).toBeVisible();
+  test('home page: only because the switch is on, the main button asks short or extended, and the whole way works by keyboard', async ({ page }) => {
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/kaspchem/config')), page.goto(base + '/kaspchem')]);
+    const main = page.locator('a.qk-tile'), box = page.locator('#choose-check'), tile = page.locator('#dp-tile');
+    await expect(main).toHaveCount(1);
+    await expect(main).toHaveAttribute('aria-haspopup', 'dialog');
+    await expect(box).toBeHidden();
+    await main.click();
+    await expect(box).toBeVisible();
+    await expect(page.locator('#ch-quick')).toHaveAttribute('href', '/kaspchem/check/quick');
     await expect(tile).toHaveAttribute('href', '/kaspchem/check/deep');
-    await expect(tile).toContainText('תבדקו אותי לעומק');
+    await expect(tile).toContainText('בדיקה מורחבת');
     await expect(tile).toContainText('בדיקה מקיפה ומעמיקה יותר, עם שאלות המשך לפי התשובות שלכם');
-    expect(await tile.innerText()).not.toMatch(/דקות/);   // no time is promised anywhere
-    await expect(page.locator('a.qk-tile')).toHaveCount(1); await expect(page.locator('a.qk-tile')).toBeVisible(); // the quick tile is exactly as before
-    await expect(page.locator('.tile')).toHaveCount(10);
-    const r = await page.evaluate(() => { const b = (s) => { const x = document.querySelector(s).getBoundingClientRect(); return { x: x.x, y: x.y, w: x.width, h: x.height, r: x.right, b: x.bottom }; }; return { q: b('a.qk-tile'), d: b('#dp-tile'), g: b('#tiles'), vw: document.documentElement.clientWidth }; });
-    expect(r.d.y).toBeGreaterThan(r.q.b - 2); expect(Math.abs(r.q.x - r.d.x)).toBeLessThanOrEqual(2); expect(Math.abs(r.q.w - r.d.w)).toBeLessThanOrEqual(2); // 1.1: both in the top card, one under the other (phones, tablets and wide screens)
-    expect(Math.max(r.q.b, r.d.b)).toBeLessThanOrEqual(r.g.y);                              // both above the topic cubes
-    expect(r.d.h).toBeGreaterThanOrEqual(44);
-    await nothingSticksOut(page); await noHScroll(page);
+    expect(await box.innerText()).not.toMatch(/דקות/);   // no time is promised anywhere
+    for (const s of ['#ch-quick', '#dp-tile']) expect((await page.locator(s).boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await noHScroll(page);
+    await page.keyboard.press('Escape');
+    await expect(box).toBeHidden();
+    await expect(main).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(box).toBeVisible();
     let reached = false;
-    for (let i = 0; i < 14 && !reached; i++) { await page.keyboard.press('Tab'); reached = await page.evaluate(() => document.activeElement && document.activeElement.id === 'dp-tile'); }
-    expect(reached, 'Tab reaches the deep tile').toBe(true);
+    for (let i = 0; i < 6 && !reached; i++) { await page.keyboard.press('Tab'); reached = await page.evaluate(() => document.activeElement && document.activeElement.id === 'dp-tile'); }
+    expect(reached, 'Tab reaches the extended check').toBe(true);
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/kaspchem\/check\/deep$/);
     await expect(page.locator('.crumb')).toContainText('בדיקה מעמיקה');
@@ -528,7 +533,7 @@ const watchShifts = (page) => page.addInitScript(() => {
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) {
     window.__all += e.value;
     // shifts of the featured tiles, the ten cubes or anything after them (a web-font swap in the hero is a different matter)
-    const mine = (e.sources || []).some((x) => { const n = x.node; return n && n.closest && n.closest('#dp-feat, #tiles, #pick'); });
+    const mine = (e.sources || []).some((x) => { const n = x.node; return n && n.closest && n.closest('.hm-act, #tiles, #pick'); });
     if (mine) window.__mine += e.value;
   } }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}
 });
@@ -537,25 +542,18 @@ test.describe('deep check switched off (the default)', () => {
   test.beforeAll(async ({}, ti) => { await serve(ti, 2, 'ten', undefined, true); });
   test.afterAll(stop);
 
-  test('home page: no deep tile, nothing reserved, the layout is exactly the one without the wrapper, and nothing shifts', async ({ page }) => {
+  test('home page: no choice, the main button goes straight to the short check, and nothing shifts', async ({ page }) => {
     await watchShifts(page);
-    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/kaspchem/config')), page.goto(base + '/kaspchem')]); // the config answer is what would have shown the tile
-    await expect(page.locator('a.qk-tile')).toBeVisible();
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/kaspchem/config')), page.goto(base + '/kaspchem')]);
+    const main = page.locator('a.qk-tile');
+    await expect(main).toBeVisible();
     await expect(page.locator('#dp-tile')).toBeHidden();
-    expect(await page.evaluate(() => document.documentElement.classList.contains('dp-expect'))).toBe(false);
+    expect(await main.getAttribute('aria-haspopup')).toBeNull();
     expect(await page.evaluate(() => localStorage.getItem('kasp:dp'))).toBeNull();
-    expect(await page.evaluate(() => document.querySelector('#dp-tile').getBoundingClientRect().height)).toBe(0);
-    expect(await page.evaluate(() => getComputedStyle(document.getElementById('dp-feat')).display)).toBe('block');
-    // layout-neutral wrapper: take the quick tile out of it and nothing below moves (1.1: on a wide screen the wrapper is the second column of the top card, so this holds below that width)
-    if (page.viewportSize().width < 1000) {
-      const pos = () => page.evaluate(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 100) / 100); }; return { q: r('a.qk-tile'), pick: r('#pick'), tiles: r('#tiles'), about: r('#about') }; });
-      const withWrapper = await pos();
-      await page.evaluate(() => { const w = document.getElementById('dp-feat'); w.replaceWith(...w.childNodes); });
-      expect(await pos()).toEqual(withWrapper);
-    }
-    // no shifts caused by the deep check's switch (the page settles with the same layout when the config arrives)
     await page.waitForLoadState('load'); await page.waitForTimeout(300);
     expect(await page.evaluate(() => window.__mine)).toBeLessThan(0.01);
+    await main.click();
+    await expect(page).toHaveURL(/\/kaspchem\/check\/quick$/);
   });
 
   test('the config has no trace of the check, and /kaspchem/check/deep shows a friendly "coming soon" page with the other ways to check', async ({ page }) => {
@@ -579,35 +577,27 @@ test.describe('deep check switched off (the default)', () => {
     await expect(page.locator('h1')).toHaveText('הבדיקה המעמיקה תיפתח בקרוב');
   });
 
-  test('switching it on later is seen by the next visitor: the tile appears, and a returning visitor gets its place reserved with no shift at all', async ({ page }) => {
+  test('switching it on later is seen by the next visitor: the choice is offered, remembered by this browser, and forgotten once switched off', async ({ page }) => {
     await setFlag(true);
     await watchShifts(page);
-    await page.addInitScript(() => { window.__sawExpect = false; new MutationObserver(() => { if (document.documentElement && document.documentElement.classList.contains('dp-expect')) window.__sawExpect = true; }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] }); });
-    await page.goto(base + '/kaspchem');
-    await expect(page.locator('#dp-tile')).toBeVisible();
-    expect(await page.evaluate(() => window.__sawExpect)).toBe(false); // first visit: nothing is remembered yet
-    await page.waitForLoadState('load'); await page.waitForTimeout(300);
-    const first = await page.evaluate(() => window.__mine);
+    const main = page.locator('a.qk-tile'), box = page.locator('#choose-check');
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/kaspchem/config')), page.goto(base + '/kaspchem')]);
+    await expect(main).toHaveAttribute('aria-haspopup', 'dialog');
     expect(await page.evaluate(() => localStorage.getItem('kasp:dp'))).toBe('1');
-    // returning visit (this browser remembers): the place is reserved before the answer arrives, nothing moves
-    await page.reload();
-    await expect(page.locator('#dp-tile')).toBeVisible();
-    expect(await page.evaluate(() => window.__sawExpect)).toBe(true); // the place was reserved before the answer arrived (recorded as an event, not polled)
-    expect(await page.evaluate(() => document.documentElement.classList.contains('dp-expect'))).toBe(false); // and handed back once the real tile is shown
+    await page.reload();                                            // a returning visitor
+    await main.click();
+    await expect(box).toBeVisible();
     await page.waitForLoadState('load'); await page.waitForTimeout(300);
-    const second = await page.evaluate(() => window.__mine);
-    test.info().annotations.push({ type: 'cls', description: 'deep tile: first visit ' + first.toFixed(4) + ', returning visit ' + second.toFixed(4) });
-    console.log(test.info().project.name, 'CLS of the tiles area: first visit', first.toFixed(4), ', returning visit', second.toFixed(4));
-    expect(second).toBeLessThan(0.01);
-    expect(first).toBeLessThan(0.2);
-    // switching it off again: the next visitor sees nothing and the reservation is forgotten
+    expect(await page.evaluate(() => window.__mine)).toBeLessThan(0.01);   // the choice takes no room on the page
+    // switching it off again: the next visitor gets no choice and the memory is cleared
     await setFlag(false);
     // the config answer may be cached by the browser for up to 60 s (public, max-age=60) like every config read: this visitor asks again explicitly
     await page.route('**/api/kaspchem/config', (r) => r.continue({ headers: Object.assign({}, r.request().headers(), { 'cache-control': 'no-cache' }) }));
     await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/kaspchem/config')), page.reload()]);
-    await expect(page.locator('#dp-tile')).toBeHidden();
-    expect(await page.evaluate(() => document.documentElement.classList.contains('dp-expect'))).toBe(false);
+    await expect(main).not.toHaveAttribute('aria-haspopup', 'dialog');
     expect(await page.evaluate(() => localStorage.getItem('kasp:dp'))).toBeNull();
+    await main.click();
+    await expect(page).toHaveURL(/\/kaspchem\/check\/quick$/);
   });
 });
 
@@ -744,7 +734,7 @@ test.describe('dashboard readiness gate', () => {
   const AS_ADMIN = () => base + '/admin/kaspchem/?test=' + encodeURIComponent('yosi@example.test|admin');
   const openSettings = async (page) => { await page.goto(AS_ADMIN()); await openScreen(page, 'deep'); await page.locator('#dp-panel').waitFor(); };
 
-  test('not ready (the real route: the two work-grant rules not yet read by a person, wording not approved): a checklist, the switch is disabled with the explanation, the server refuses with the unmet reasons and writes nothing; nothing leaks to visitors', async ({ page }) => {
+  test('not ready (the real route: wording approved by the owner, the two work-grant rules not yet read by a person): a checklist, the switch is disabled with the explanation, the server refuses with the unmet reasons and writes nothing; nothing leaks to visitors', async ({ page }) => {
     setReady(false);
     await openSettings(page);
     const panel = page.locator('#dp-panel');
@@ -753,7 +743,7 @@ test.describe('dashboard readiness gate', () => {
     await expect(items).toHaveCount(3);
     await expect(items.nth(0)).toContainText('תוכן V6 מפורסם והתחומים הנדרשים זמינים'); await expect(items.nth(0)).toContainText('מתקיים');
     await expect(items.nth(1)).toContainText('כל כללי V6 הרלוונטיים אומתו מקצועית'); await expect(items.nth(1)).toContainText('לא מתקיים'); await expect(items.nth(1)).toContainText('2 כללים');
-    await expect(items.nth(2)).toContainText('נוסח הבדיקה אושר על ידי הבעלים'); await expect(items.nth(2)).toContainText('לא מתקיים');
+    await expect(items.nth(2)).toContainText('נוסח הבדיקה אושר על ידי הבעלים'); await expect(items.nth(2)).not.toContainText('לא מתקיים');
     await expect(panel.locator('#dp-state')).toHaveText('כבוי');
     await expect(panel.locator('#dpe')).toBeDisabled();
     // nothing of the panel itself sticks out (the admin tab bar scrolls sideways by design, so the whole page is not measured)
@@ -762,7 +752,7 @@ test.describe('dashboard readiness gate', () => {
     const put = (v) => fetch(base + '/api/kaspchem/admin/settings', { method: 'PUT', headers: ADM, body: JSON.stringify({ key: 'public.deep_enabled', value: v }) });
     const r = await put(true);
     expect(r.status).toBe(409); const j = await r.json(); expect(j.error).toBe('deep_not_ready');
-    expect(j.message).toContain('הבדיקה המעמיקה אינה מוכנה להפעלה'); expect(j.message).toContain('כל כללי V6 הרלוונטיים אומתו מקצועית'); expect(j.message).toContain('נוסח הבדיקה אושר על ידי הבעלים');
+    expect(j.message).toContain('הבדיקה המעמיקה אינה מוכנה להפעלה'); expect(j.message).toContain('כל כללי V6 הרלוונטיים אומתו מקצועית'); expect(j.message).not.toContain('נוסח הבדיקה אושר על ידי הבעלים');
     const st = (await adminGet('/settings')).settings.filter((x) => x.key === 'public.deep_enabled'); expect(st.length).toBe(0);
     const cfgj = await (await fetch(base + '/api/kaspchem/config')).json();
     expect(cfgj.topics.some((t) => t.kind === 'deep')).toBe(false); expect('deep_enabled' in cfgj.settings).toBe(false);

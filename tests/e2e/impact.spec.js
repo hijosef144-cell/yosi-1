@@ -62,7 +62,7 @@ test('counter: shows exactly two figures, families and shekels (agorot only when
   await expect(sec.locator('[data-kind], .imp-kind, .imp-kinds, .imp-lab')).toHaveCount(0);   // the three kind boxes are gone
   expect(await sec.locator('.imp-v').first().getAttribute('aria-hidden')).toBe('true');         // the animated copy is decoration; the real text is read once
   await expect(sec).toHaveAttribute('aria-labelledby', 'imp-h');
-  await expect(sec.locator('.imp-fine')).toContainText('אין בנתונים הבטחה');
+  await expect(sec.locator('.imp-fine')).toHaveCount(0);                                    // the line under the figures was removed by the owner (11.12)
   const air = await page.evaluate(() => document.getElementById('about-h').getBoundingClientRect().top - document.getElementById('impact').getBoundingClientRect().bottom);
   expect(air).toBeGreaterThanOrEqual(40);                                                        // the heading after the dark band is not glued to it
   await noHScroll(page); await nothingSticksOut(page);
@@ -152,7 +152,7 @@ test('counter: a failing endpoint leaves the page exactly as before', async ({ p
   await page.goto('/kaspchem'); await page.waitForTimeout(900);
   await expect(page.locator('#impact')).toBeHidden();
   await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
-  await expect(page.locator('.tile')).toHaveCount(10);
+  await expect(page.locator('.tile')).toHaveCount(9);
 });
 
 // ---------------- dashboard tab ----------------

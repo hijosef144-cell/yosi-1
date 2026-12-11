@@ -30,10 +30,11 @@ const read = (f) => norm(fs.readFileSync(path.join(ROOT, f)));
 // 4.12 (owner, issue 22, alternative A, isolated branch): admin-entry.js also accepts our own Google session (google-auth.js, a signed cookie) before asking Netlify Identity, and does not ask Identity at all once KASPCHEM_ADMIN_AUTH=google is set. authorizeAdmin and the allow-list (auth.js) are unchanged and decide for both doors. Pin updated in the same commit; tests/admin-google-signin.test.js proves the behaviour.
 // 7.12 (owner, 1.1 item 15): Google is the only way into the administration. kaspchem-admin.mjs passes no other identity to admin-entry.js, which reads only our signed session; auth.js and its allow-list are unchanged.
 // 7.12 (owner, 1.1 item 16): kaspchem-lead.js accepts a list of chosen services (items) and hands them to multi-service.js, which is closed unless public.multi_service_enabled; a request with one service or none runs as before. tests/multi-service.test.js proves it.
+// 11.12 (owner: the logo under every message the site sends): ops-alert.js adds an HTML part with the same words and the logo; who gets an alert, when, and its text are unchanged (tests/mail-logo.test.js).
 const IDENTICAL = {
   'kaspchem/assets/engine.js': '9b5f172b8c945717', 'netlify.toml': '8558d9a4c60aa974',
   'netlify/functions/_kaspchem/admin-entry.js': '87ce56ef4c139a49', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '9ee1ef3b28cdc040',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
-  'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': '8f95e67eceb48785', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
+  'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': '2ccd25a91174e997', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
   'netlify/functions/kaspchem-admin.mjs': 'b24dfa402760754a', 'netlify/functions/kaspchem-config.js': 'c11bede96d1bc769', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'ec57af0dfc820844', 'netlify/functions/send-results.js': 'a28bff58bfae355a',
 };
 

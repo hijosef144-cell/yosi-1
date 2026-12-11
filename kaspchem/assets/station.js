@@ -140,7 +140,7 @@
   // `m`: { date, no, groups: [{ name, items: [{ kind: 'full'|'private', icon?, title, why[], step[], url, label?, print?[] }] }], qr: { svg, url } | null } — in the order of the screen ("where to start").
   // The first page holds a few findings with room around them; the others follow on the second page, shorter. The letters are the same size however many there are.
   // The official logo has white lettering, so it stands on a dark band. The band is DRAWN (an SVG rectangle), not a page background, so it prints also when "background graphics" is off.
-  var LOGO = '/kaspchem/assets/brand/03-transparent.png', CONTACT = 'fxpfofxpfo@gmail.com', FIRST = 5, REST_WITH_STEPS = 14;
+  var LOGO = '/kaspchem/assets/brand/03-transparent.png', CONTACT = 'A2682426824@gmail.com', FIRST = 5, REST_WITH_STEPS = 14;
   function sheetItem(it, domain, big, steps) {
     var p = paper(it);
     return '<li class="kst-sh-item' + (domain ? '' : ' kst-sh-nodom') + '"><p class="kst-sh-meta1">' + (it.icon ? '<span class="kst-sh-ico" aria-hidden="true">' + it.icon + '</span>' : '') + '<span class="kst-sh-dom">' + esc(domain) + '</span></p>' +

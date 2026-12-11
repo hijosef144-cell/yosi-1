@@ -24,15 +24,15 @@ const strings = (x, out, p) => {
   return out;
 };
 
-test('all 40 rules (the two renewals of 1.1 included): a next step in plain Hebrew and an official https link on a government or Bank of Israel domain, with the date it was checked', () => {
-  assert.equal(rules.length, 40);
+test('all 48 rules (the two renewals of 1.1 and the savings and investment questionnaire of 11.12 included): a next step in plain Hebrew and an official https link on a government or Bank of Israel domain, with the date it was checked', () => {
+  assert.equal(rules.length, 48);
   const checkLink = (id, o) => {
     assert.ok(o && typeof o === 'object', id + ' official');
     const u = new URL(o.url);
     assert.equal(u.protocol, 'https:', id + ' https');
     assert.ok(HOST_OK(u.hostname), id + ' host ' + u.hostname);
     assert.ok(typeof o.label === 'string' && o.label.length >= 6 && o.label.length <= 110, id + ' label');
-    assert.match(o.checked, /^2026-11-\d\d$/, id + ' checked date');
+    assert.match(o.checked, /^2026-1[12]-\d\d$/, id + ' checked date');
   };
   rules.forEach(({ id, f }) => {
     assert.equal(typeof f.step, 'string', id + ' step');
@@ -55,7 +55,7 @@ function withoutGatedHome(html) {
   const rest = html.replace(/<(p|span) class="when-open">[\s\S]*?<\/\1>/g, '');
   assert.ok(!rest.includes('class="when-open"'), 'every gated sentence is a closed element');
   assert.match(read('kaspchem/assets/kaspchem.css'), /^\.when-open \{ display: none; \}\r?$/m, 'hidden by default');
-  return rest;
+  return rest.replace('אנחנו נשמח לשמוע ממך הערות והארות.', '');   // the owner's own words (11.12): an invitation to comment, not an offer of help
 }
 
 test('no text on the public pages promises help, a call back or personal advice from Kaspchem', () => {

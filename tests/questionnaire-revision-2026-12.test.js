@@ -23,7 +23,8 @@ const paths = (t, accept) => { const out = []; (function go(ans) { const q = E.n
 const firm = (r) => ({ outcome: r.outcome, ids: r.findings.map((f) => f.id), count: r.count, unknown: r.unknown });
 
 test('the other eight topics: every answer set from before still validates and gives the same findings', () => {
-  assert.deepEqual(NEW.topics.map((t) => t.id), OLD.topics.map((t) => t.id));
+  // savings and investment was added on 11.12 (tests/savings-investment.test.js): it had no answers "from before"
+  assert.deepEqual(NEW.topics.map((t) => t.id), OLD.topics.map((t) => t.id).concat(['savings-investment']));
   let n = 0;
   OLD.topics.filter((t) => REVISED.indexOf(t.id) === -1).forEach((o) => {
     const t = byId(NEW, o.id);

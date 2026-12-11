@@ -28,7 +28,7 @@ test('the list, a file that stays in the tab, a check that runs from it, a switc
   const sent = writes(page);
   await page.goto(url());
   await expect(page.locator('.pv-bar')).toContainText('שום דבר לא נשלח ולא נשמר');
-  await expect(page.locator('.pv-list li')).toHaveCount(12);   // ten topics, the quick check and the extended one
+  await expect(page.locator('.pv-list li')).toHaveCount(13);   // eleven topics, the quick check and the extended one
   await noHScroll(page);
   await page.locator('#pv-file').setInputFiles({ name: 'content.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(FIXTURE)) });
   await expect(page.locator('a[data-pv="lost-funds"] small')).toHaveText('קובץ שנטען');

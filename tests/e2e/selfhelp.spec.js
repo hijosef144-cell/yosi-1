@@ -39,6 +39,7 @@ for (const t of topics) {
       await expect(page.locator('#result .find').first()).toBeVisible({ timeout: 10000 });
       const res = E.evaluate(t, p.answers);
       await expect(page.locator('#result .find')).toHaveCount(res.cards.length);
+      if (await page.locator('#rs-tog').count()) await page.locator('#rs-tog').click();   // more than four findings: the rest wait behind one button
       // 1.1: the cards are closed and the long details folded; everything is opened here, so that what each one holds can be read
       await page.evaluate(() => document.querySelectorAll('#result details').forEach((d) => { d.open = true; }));
       for (const f of res.findings) {

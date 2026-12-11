@@ -18,10 +18,11 @@ const CURRENT = read(FILE);
 require('./fixtures/removed-1.1.js').withoutRemoved(ORIGINAL);   // what 1.1 removed on purpose; anything else that disappears still fails
 
 const ADDED_RULES = { housing: ['hs-disc-renew', 'hs-rent-renew'] };
+const ADDED_TOPICS = ['savings-investment'];   // the owner's decision of 11.12; tests/savings-investment.test.js
 
 test('nothing published disappeared: same topics, questions, answers and rules, in the same order; the only added rules are the two renewals', () => {
-  assert.deepEqual(CURRENT.topics.map((t) => t.id), ORIGINAL.topics.map((t) => t.id));
-  CURRENT.topics.forEach((t, i) => {
+  assert.deepEqual(CURRENT.topics.map((t) => t.id), ORIGINAL.topics.map((t) => t.id).concat(ADDED_TOPICS));
+  CURRENT.topics.filter((t) => !ADDED_TOPICS.includes(t.id)).forEach((t, i) => {
     const was = ORIGINAL.topics[i];
     assert.deepEqual(t.questions.map((q) => q.id), was.questions.map((q) => q.id), t.id + ' questions');
     assert.deepEqual(t.rules.map((r) => r.id), was.rules.map((r) => r.id).concat(ADDED_RULES[t.id] || []), t.id + ' rules');

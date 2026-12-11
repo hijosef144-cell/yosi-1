@@ -59,8 +59,8 @@ test('switched off (the default): the deep route and the flag are not in the pub
   await setFlag(false);
   assert.ok(!(await call('GET', '/api/kaspchem/config')).body.topics.some((t) => t.kind === 'deep'));
   assert.equal((await call('POST', '/api/kaspchem/lead', lead({ answers, phone: '0504440002' }))).body.error, 'bad_topic');
-  // the other flags and the old routes are unaffected: the ten topics are still served in full
-  assert.equal((await call('GET', '/api/kaspchem/config')).body.topics.filter((t) => !t.kind).length, 10);
+  // the other flags and the old routes are unaffected: the eleven topics are still served in full
+  assert.equal((await call('GET', '/api/kaspchem/config')).body.topics.filter((t) => !t.kind).length, 11);
 });
 
 test('switched on but the content lacks what the route requires (the real route against the published ten): nothing is served, the flag is not revealed, the lead is refused, nothing is stored', async () => {
@@ -77,17 +77,17 @@ test('switched on but the content lacks what the route requires (the real route 
   } finally { realMode(false); await setFlag(false); }
 });
 
-test('readiness gate: not ready (unverified rules, wording not approved) → the checklist says so, switching ON is refused with 409 and the unmet reasons, nothing is written, OFF is always allowed; ready → it can be switched on', async () => {
+test('readiness gate: not ready (rules nobody has read yet) → the checklist says so, switching ON is refused with 409 and the unmet reasons, nothing is written, OFF is always allowed; ready → it can be switched on', async () => {
   setReady(false);
   try {
     const rd = (await call('GET', A + '/deep/readiness', null, ADMIN)).body;
     assert.equal(rd.ready, false); assert.equal(rd.on, false);
-    assert.deepEqual(rd.items.map((i) => [i.id, i.ok]), [['content', true], ['verified', false], ['approved', false]]); // degraded test content satisfies the content item; the other two are real
+    assert.deepEqual(rd.items.map((i) => [i.id, i.ok]), [['content', true], ['verified', false], ['approved', true]]); // degraded test content satisfies the content item; the other two are real
     assert.equal(rd.items[1].detail.length, 2);   // 1.1: only the two work-grant cards still wait for a person to read them assert.ok(rd.items[1].label === 'כל כללי V6 הרלוונטיים אומתו מקצועית');
     const flagRow = async () => (await srv.pg.query("SELECT value FROM settings WHERE key = 'public.deep_enabled'")).rows.map((x) => JSON.stringify(x.value));
     const stored0 = await flagRow();
     const r = await setFlag(true);
-    assert.equal(r.status, 409); assert.equal(r.body.error, 'deep_not_ready'); assert.match(r.body.message, /הבדיקה המעמיקה אינה מוכנה להפעלה/); assert.match(r.body.message, /אומתו מקצועית/); assert.match(r.body.message, /אושר על ידי הבעלים/);
+    assert.equal(r.status, 409); assert.equal(r.body.error, 'deep_not_ready'); assert.match(r.body.message, /הבדיקה המעמיקה אינה מוכנה להפעלה/); assert.match(r.body.message, /אומתו מקצועית/); assert.doesNotMatch(r.body.message, /אושר על ידי הבעלים/);   // approved 11.12: only the unread rules are left
     assert.deepEqual(await flagRow(), stored0, 'nothing written');
     assert.ok(!(await call('GET', '/api/kaspchem/config')).body.topics.some((t) => t.kind === 'deep'));
     assert.equal((await call('PUT', A + '/settings', { key: 'public.deep_enabled', value: 'yes' }, ADMIN)).status, 400);       // only a real boolean

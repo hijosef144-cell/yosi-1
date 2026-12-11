@@ -45,10 +45,10 @@ test('no amount is stated and every outside link is an official body (or the par
   }
 });
 
-test('the sitemap, the home page and the results know the same five guides', () => {
+test('the sitemap and the results know the same five guides; the home page shows none until the content is approved', () => {
   const locs = [...read('kaspchem/sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   assert.deepEqual(locs, ['https://kaspchem.com/'].concat(SLUGS.map((s) => 'https://kaspchem.com/kaspchem/guides/' + s)));
-  assert.deepEqual([...read('kaspchem/index.html').matchAll(/href="\/kaspchem\/guides\/([a-z-]+)"/g)].map((m) => m[1]), SLUGS);
+  assert.deepEqual([...read('kaspchem/index.html').matchAll(/href="\/kaspchem\/guides\/([a-z-]+)"/g)].map((m) => m[1]), [], 'owner, 10.12: the guides row is hidden on the home page');
   assert.deepEqual(RV.GUIDE_OF, Object.fromEntries(pages().map((p) => [p.slug, p.rules])), 'results-view.js offers a guide for exactly the findings the guide explains');
   assert.equal(RV.guideOf([{ id: 'tx-multi' }]), 'tax-refund'); assert.equal(RV.guideOf([{ id: 'nothing' }]), '');
   assert.match(read('kaspchem/assets/station.css'), /\.kst \.rs-guide \{ display: none; \}/);

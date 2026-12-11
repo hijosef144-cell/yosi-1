@@ -10,7 +10,7 @@
   var LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   var TEST = LOCAL ? q.get('test') : null; // local dev/test only; the server ignores it in production
   var FILES = 'kaspchem-preview:files';
-  var TOPICS = ['lost-funds', 'tax-refunds', 'housing', 'mortgage', 'insurance-pension', 'payslip-rights', 'national-insurance', 'banking-loans', 'household', 'education-work', 'quick'];
+  var TOPICS = ['lost-funds', 'tax-refunds', 'housing', 'mortgage', 'insurance-pension', 'payslip-rights', 'national-insurance', 'banking-loans', 'household', 'education-work', 'savings-investment', 'quick'];
   var real = window.fetch.bind(window);
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }

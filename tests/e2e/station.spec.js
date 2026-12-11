@@ -293,7 +293,7 @@ test.describe('station mode: the extended check on the V6 draft (real content)',
     expect(text).toContain(S.T.sheetPrivItem);                                       // ...only the neutral line
     for (const c of hit.sens) for (const w of c.why ? [c.why] : []) expect(text).not.toContain(String(w).slice(0, 25));
     for (const q of Object.keys(answers)) { const o = cfg.questions.find((x) => x.id === q); [].concat(answers[q]).forEach((id) => { const lab = o.options.find((x) => x.id === id).label; if (lab.length > 12) expect(text, 'a raw answer is on the sheet: ' + lab).not.toContain(lab); }); }
-    expect(text.replace('fxpfofxpfo@gmail.com', '')).not.toMatch(/\b0\d{1,2}-?\d{7}\b|@/);   // nothing like a phone number or an e-mail address, except Kaspchem's own in the foot
+    expect(text.replace('A2682426824@gmail.com', '')).not.toMatch(/\b0\d{1,2}-?\d{7}\b|@/);   // nothing like a phone number or an e-mail address, except Kaspchem's own in the foot
     expect(await page.locator('#kst-sheet .kst-sh-item').count()).toBeGreaterThanOrEqual(3);
     await expect(page.locator('#kst-sheet svg.kst-qrsvg')).toHaveCount(0);
     await page.emulateMedia({ media: 'screen' }); await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
