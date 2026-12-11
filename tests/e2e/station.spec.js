@@ -32,7 +32,13 @@ const config = async () => (await fetch(base + '/api/kaspchem/config')).json();
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
 const plain = (q) => q.options.filter((o) => !o.unknown);
 async function answerOne(page, q, val) {
-  for (const id of [].concat(val)) await page.getByRole(q.multi ? 'checkbox' : 'radio', { name: q.options.find((o) => o.id === id).label, exact: true }).click();
+  for (const id of [].concat(val)) {
+    const o = q.options.find((x) => x.id === id);
+    if (o.skip || o.pna) { await page.locator('#dp-skip').click(); return; }
+    const card = page.getByRole(q.multi ? 'checkbox' : 'radio', { name: o.label, exact: true });
+    if (!(await card.isVisible())) await page.locator('.opts-more summary').click();
+    await card.click();
+  }
   if (q.multi) await page.locator('#mgo').click();
 }
 // the quick check (kind "router"): answer with the first plain option of every question until the result appears
@@ -164,7 +170,7 @@ test.describe('station mode on the published ten (deep switched on)', () => {
     await expect(page.locator('#kst-print')).toBeVisible();
     await page.locator('#kst-print').click();
     await expect(page.locator('#kst-sheet')).toHaveCount(1);
-    expect(await page.evaluate(() => window.__printed)).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.__printed)).toBe(1);   // the sheet waits for its logo before it prints
     await page.emulateMedia({ media: 'print' });
     await expect(page.locator('#kst-sheet')).toBeVisible(); await expect(page.locator('.wz')).toBeHidden(); await expect(page.locator('.kst-bar')).toBeHidden();
     const text = await page.locator('#kst-sheet').innerText();
@@ -198,9 +204,9 @@ test.describe('station mode on the published ten (deep switched on)', () => {
     await expect(page.locator('.q h1')).toHaveText(first.text);
     await noHScroll(page);
     for (const id of ['#kst-hide', '#kst-end']) expect((await page.locator(id).boundingBox()).height).toBeGreaterThanOrEqual(44);
-    await page.locator('.opt').last().scrollIntoViewIfNeeded();
+    await page.locator('.opt:visible').last().scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const gap = await page.evaluate(() => { const last = [...document.querySelectorAll('.opt')].pop().getBoundingClientRect(), bar = document.querySelector('.kst-bar').getBoundingClientRect(); return bar.top - last.bottom; });
+    const gap = await page.evaluate(() => { const last = [...document.querySelectorAll('.opt')].filter((e) => e.checkVisibility()).pop().getBoundingClientRect(), bar = document.querySelector('.kst-bar').getBoundingClientRect(); return bar.top - last.bottom; });
     expect(gap).toBeGreaterThanOrEqual(0);
     await page.keyboard.press('Tab'); // the keyboard reaches the bar's buttons
     const reach = await page.evaluate(async () => { const out = []; for (let i = 0; i < 40; i++) { document.activeElement && out.push(document.activeElement.id); const e = new KeyboardEvent('keydown', { key: 'Tab' }); void e; break; } return out; });
@@ -279,20 +285,26 @@ test.describe('station mode: the extended check on the V6 draft (real content)',
     await page.emulateMedia({ media: 'print' });
     const sheet = page.locator('#kst-sheet'); await expect(sheet).toBeVisible();
     const text = await sheet.innerText();
-    expect(text).not.toContain(off.title);                                         // unticked: not printed
-    for (const c of hit.ord.slice(1, 3)) expect(text).toContain(c.title);            // ticked: printed
-    for (const c of hit.sens) { expect(text).not.toContain(c.title); }              // personal and not shown: no title...
+    // on paper a title is a line of a list (without "כדאי"), or the rule's own short title
+    const onPaper = (c) => S.paper({ title: c.title, print: (c.parts || [c]).map((p) => { const r = cfg.rules.find((x) => x.id === p.id); return (r && r.finding.print) || null; }) }).title;
+    expect(text).not.toContain(onPaper(off));                                        // unticked: not printed
+    for (const c of hit.ord.slice(1, 3)) expect(text).toContain(onPaper(c));         // ticked: printed
+    for (const c of hit.sens) { expect(text).not.toContain(c.title); expect(text).not.toContain(onPaper(c)); }   // personal and not shown: no title...
     expect(text).toContain(S.T.sheetPrivItem);                                       // ...only the neutral line
     for (const c of hit.sens) for (const w of c.why ? [c.why] : []) expect(text).not.toContain(String(w).slice(0, 25));
     for (const q of Object.keys(answers)) { const o = cfg.questions.find((x) => x.id === q); [].concat(answers[q]).forEach((id) => { const lab = o.options.find((x) => x.id === id).label; if (lab.length > 12) expect(text, 'a raw answer is on the sheet: ' + lab).not.toContain(lab); }); }
-    expect(text).not.toMatch(/\b0\d{1,2}-?\d{7}\b|@/);                              // nothing like a phone number or an e-mail address
+    expect(text.replace('A2682426824@gmail.com', '')).not.toMatch(/\b0\d{1,2}-?\d{7}\b|@/);   // nothing like a phone number or an e-mail address, except Kaspchem's own in the foot
     expect(await page.locator('#kst-sheet .kst-sh-item').count()).toBeGreaterThanOrEqual(3);
     await expect(page.locator('#kst-sheet svg.kst-qrsvg')).toHaveCount(0);
     await page.emulateMedia({ media: 'screen' }); await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     // now show the personal finding and print again: its detail is printed, because the participant chose to show it
     await li1.locator('.kst-reveal').click();
     await page.locator('#kst-print').click(); await expect(page.locator('#kst-sheet')).toHaveCount(1);
-    expect(await page.locator('#kst-sheet').innerText()).toContain(one.title);
+    expect(await page.locator('#kst-sheet').innerText()).toContain(onPaper(one));
+    await expect(page.locator('#kst-sheet a, #kst-sheet [href]')).toHaveCount(0);
+    // the branded sheet: the official logo is loaded, and no button, link or field of the page is on it
+    expect(await page.locator('#kst-sheet .kst-sh-logo').evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    await expect(page.locator('#kst-sheet button, #kst-sheet a, #kst-sheet input')).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     // end: everything is gone
     await page.locator('#kst-end').click(); await page.locator('#kst-yes').click();

@@ -3,11 +3,13 @@
   var E = window.KaspchemEngine;
   var app = document.getElementById('app');
   var main = document.getElementById('main');
-  var topicId = (location.pathname.match(/\/kaspchem\/check\/([a-z-]+)/) || [])[1];
-  var settings = {}, prices = [], busy = false, topics = [], topic = null, answers = {}, order = [], enc = '', goingBack = false, selected = null;
+  var PREVIEW = window.KASPCHEM_PREVIEW_TOPIC || '';   // set only by the administrators' preview page (admin/kaspchem/preview.js)
+  var topicId = PREVIEW || (location.pathname.match(/\/kaspchem\/check\/([a-z-]+)/) || [])[1];
+  var claims = []; // the ids of findings that are filed as a claim (from the config)
+  var settings = {}, prices = [], busy = false, topics = [], topic = null, answers = {}, order = [], enc = '', goingBack = false, selected = null, several = [];
   var dcfg = null, D = null; // the deep check (kind "deep") only: its composed config, and its screens (assets/deep.js, loaded on demand). Both stay null for every other check.
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var STORE = 'kaspchem:' + topicId;
+  var STORE = (PREVIEW ? 'kaspchem-preview:' : 'kaspchem:') + topicId;
   var GENERIC_ENC = ['מצוין, ממשיכים.', 'עוד קצת ואנחנו שם.', 'כמעט סיימנו.'];
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -44,7 +46,7 @@
         .then(function (r) { return { topics: r[0].topics.concat((r[1].topics || []).filter(function (t) { return t.kind !== 'deep'; })) }; }); // API down: the deep check is never shown (its switch is unknown)
     }))
     .then(function (c) {
-      topics = c.topics; settings = c.settings || {}; prices = c.prices || [];
+      topics = c.topics; settings = c.settings || {}; prices = c.prices || []; claims = c.claim || [];
       topic = topics.filter(function (t) { return t.id === topicId; })[0];
       if (!topic && topicId === 'deep') { // switched off (or unknown): a friendly page, nothing about the check itself is loaded or computed
         document.title = 'בדיקה מעמיקה – בקרוב – כספכם';
@@ -55,6 +57,7 @@
       document.title = topic.kind === 'router' ? topic.name + ' – כספכם' : topic.name + ' – בדיקה בכספכם';
       return withStation(function () { // station mode (?station=1) loads its own script first; every other visit goes straight on
         if (topic.kind === 'deep') return startDeep();
+        topic = alone(topic);
         load();
         answers = E.pruneAnswers(topic, answers);
         Object.keys(answers).forEach(function (k) { var qd = topic.questions.filter(function (x) { return x.id === k; })[0]; if (!qd || !!qd.multi !== Array.isArray(answers[k]) || [].concat(answers[k]).some(function (id) { return !qd.options.some(function (o) { return o.id === id; }); })) delete answers[k]; }); // stale shape or a removed option after a questionnaire edit
@@ -65,6 +68,13 @@
       });
     })
     .catch(function () { loadFail(topicId === 'deep', false); });
+  }
+
+  // A topic's own check leaves out what exists only for the deep check (questions and rules marked deepOnly). Same filter as the server (content.js: standalone).
+  function alone(t) {
+    function keep(x) { return !x.deepOnly; }
+    return t.kind === 'router' || !t.questions.concat(t.rules || []).some(function (x) { return x.deepOnly; }) ? t
+      : Object.assign({}, t, { questions: t.questions.filter(keep), rules: (t.rules || []).filter(keep) });
   }
 
   /* ---------- station mode: the stand at a synagogue event (assets/station.js, loaded only when the address says so) ---------- */
@@ -87,8 +97,8 @@
     dcfg = E.buildDeep(topic, topics);
     if (dcfg.unavailable) { dcfg = null; return loadFail(true, true); }
     if (window.KaspDeep) return deepReady(); // loaded on an earlier try
-    // two optional files first: the result view (map, lanes, reasons) and the pictures of the answer cards. If one does not load, that part is simply absent (three tiers, plain answer buttons).
-    var pre = ['/kaspchem/assets/deep-lanes.js', '/kaspchem/assets/deep-art.js'];
+    // one optional file first: the result view (map, lanes, reasons). If it does not load, the result is simply the three tiers.
+    var pre = ['/kaspchem/assets/deep-lanes.js'];
     (function nextPre() { var src = pre.shift(); if (!src) return loadDeep(); var ps = document.createElement('script'); ps.src = src; ps.onload = ps.onerror = nextPre; document.head.appendChild(ps); })();
     function loadDeep() {
       var sc = document.createElement('script');
@@ -115,6 +125,8 @@
     answers: function () { return answers; }, order: function () { return order; }, goingBack: function () { var g = goingBack; goingBack = false; return g; },
     onPick: function (ev) { return onPick(ev); }, onToggle: function (ev) { return onToggle(ev); }, commitMulti: function (q) { return commitMulti(q); },
     crumb: function () { return crumb(); }, focusMain: function () { return focusMain(); }, findingExtras: function (f) { return findingExtras(f); },
+    offerServices: function (box, before, first, o) { return offerServices(box, before, first, o); },   // 1.1 item 16
+    cards: { html: cardHtml, wrap: answerCards, cls: cardsClass, label: labelOf, hidden: isHidden, picture: pictureOf, nav: navRow, wireSkip: wireSkip },
     back: function () { history.back(); },
     fixLast: function () { var last = order.pop(); delete answers[last]; save(); goingBack = true; step(); },
     goTo: function (id) { // complete an earlier answer: only that answer is taken back (and whatever depended on it is dropped by pruning); every other answer is kept
@@ -124,8 +136,20 @@
     },
     wireFix: function (onFix) { // the "fix my answers" button on a result screen
       var fix = document.getElementById('fix'); if (fix && onFix) fix.addEventListener('click', onFix);
-    }
+    },
+    wirePrint: function (box) { return wirePrint(box); }
   };
+  // "print the summary": everything that is folded is opened for the paper and folded back afterwards. Nothing leaves the device.
+  function wirePrint(box) {
+    var b = box.querySelector('#rs-print'); if (!b) return;
+    b.addEventListener('click', function () {
+      var closed = [].slice.call(box.querySelectorAll('details:not([open])')), hidden = [].slice.call(box.querySelectorAll('.dp-rest[hidden], #rs-more[hidden], li.dp-card[hidden], .dp-tier[hidden]'));
+      closed.forEach(function (d) { d.open = true; }); hidden.forEach(function (h) { h.hidden = false; });
+      var done = function () { window.removeEventListener('afterprint', done); closed.forEach(function (d) { d.open = false; }); hidden.forEach(function (h) { h.hidden = true; }); };
+      window.addEventListener('afterprint', done);
+      window.print();
+    });
+  }
 
   /* ---------- question screen ---------- */
   function crumb() { return '<div class="crumb">' + KaspIcon(topic.icon, 28) + '<span>' + esc(topic.name) + '</span><span class="kp-mini" aria-hidden="true">' + KaspProgress.miniHtml() + '</span></div>'; }
@@ -143,6 +167,50 @@
     return h;
   }
 
+  /* ---------- answers as cards (1.1): a drawing and a plain sentence, no dot. "Skip the question" picks an answer that is not shown; a rarer situation sits under "more situations". ---------- */
+  function isHidden(o) { return !!(o.skip || o.pna); }
+  function isOn(q, o) { return q.multi ? [].concat(answers[q.id] || []).indexOf(o.id) !== -1 : answers[q.id] === o.id; }
+  function skipOption(q) { // "prefer not to answer" when the question has it, otherwise the answer marked for skipping, otherwise its "not known"
+    var o = q.options;
+    return o.filter(function (x) { return x.pna; })[0] || o.filter(function (x) { return x.skip; })[0] || o.filter(function (x) { return x.unknown; })[0] || null;
+  }
+  // a wording that asks for help is used only where there is help to give: the lead gate is open and the subject of the question has an approved public price
+  function labelOf(q, o) {
+    if (!o.helpLabel || STATION || !leadOpen()) return o.label;
+    var subjects = q.topicId ? [q.topicId] : topic.kind !== 'router' ? [topic.id] : topic.rules.filter(function (r) { return JSON.stringify(r.when).indexOf('"q":"' + q.id + '"') !== -1; }).map(function (r) { return r.finding.topic; });
+    return prices.some(function (p) { return p && subjects.indexOf(p.topic) !== -1; }) ? o.helpLabel : o.label;
+  }
+  function pictureOf(o) { return window.KaspArt && o.icon && !isHidden(o) ? window.KaspArt.icon(o.icon) : ''; } // decoration only: the sentence is the answer
+  function cardsClass(q, options) {
+    var shown = options.filter(function (o) { return !isHidden(o) && !o.more; });
+    if (!shown.some(pictureOf)) return '';
+    return ' dp-opts-cards' + (shown.length <= 3 && shown.every(function (o) { return labelOf(q, o).length <= 44 && !o.group; }) ? ' opts-few opts-n' + shown.length : '');
+  }
+  function cardHtml(q, o) {
+    var pic = pictureOf(o);
+    return '<button type="button" class="opt' + (q.multi ? ' chk' : '') + (pic ? ' dp-picopt' : '') + '" role="' + (q.multi ? 'checkbox' : 'radio') + '" aria-checked="' + isOn(q, o) + '" data-q="' + esc(q.id) + '" data-o="' + esc(o.id) + '"' + (o.exclusive ? ' data-x="1"' : '') + (isHidden(o) ? ' hidden' : '') + '>' + pic + '<span class="dp-lbl">' + esc(labelOf(q, o)) + '</span></button>';
+  }
+  function answerCards(q, options, one, mainHtml) {
+    var main = options.filter(function (o) { return !o.more; }), more = options.filter(function (o) { return o.more; });
+    return (mainHtml != null ? mainHtml : main.map(one).join('')) +
+      (more.length ? '<details class="opts-more"' + (more.some(function (o) { return isOn(q, o); }) ? ' open' : '') + '><summary>עוד מצבים</summary><div class="opts-more-in">' + more.map(one).join('') + '</div></details>' : '');
+  }
+  function navRow(q) {
+    var skip = skipOption(q);
+    if (!order.length && !skip) return '';
+    return '<div class="nav-row dp-nav">' + (order.length ? '<button type="button" class="btn link" id="back">חזרה לשאלה הקודמת</button>' : '<span></span>') +
+      (skip ? '<button type="button" class="btn link dp-skip" id="dp-skip" data-o="' + esc(skip.id) + '">דלג על השאלה</button>' : '') + '</div>';
+  }
+  function wireSkip(q) { // skipping IS answering, with the answer that is not shown
+    var sk = document.getElementById('dp-skip'); if (!sk) return;
+    sk.addEventListener('click', function () {
+      var btn = app.querySelector('.opt[data-o="' + sk.dataset.o + '"]'); if (!btn) return;
+      if (q.multi && btn.getAttribute('aria-checked') === 'true') btn.setAttribute('aria-checked', 'false');
+      btn.click();
+      if (q.multi) { var go = document.getElementById('mgo'); if (go && !go.disabled) go.click(); }
+    });
+  }
+
   function step() {
     busy = false;
     if (D) return D.step(); // the deep check draws its own screens
@@ -150,7 +218,7 @@
     if (!q) return result();
     var p = E.progress(topic, answers);
     var pct = Math.round(p.done / p.total * 100);
-    var intro = p.done === 0 ? '<p class="help" style="margin-bottom:1rem">' + esc(topic.intro) + '</p>' : '';
+    var intro = p.done === 0 ? window.KaspResults.badge(topic.id) + '<p class="help" style="margin-bottom:1rem">' + esc(topic.intro) + '</p>' : '';
     app.innerHTML =
       crumb() +
       '<div class="progress segs" role="progressbar" aria-valuemin="0" aria-valuemax="' + p.total + '" aria-valuenow="' + p.done + '" aria-label="התקדמות בשאלון">' + segs(p) + '</div>' +
@@ -159,16 +227,13 @@
       '<h1 id="qt">' + esc(q.text) + '</h1>' + (q.help ? '<p class="help">' + esc(q.help) + '</p>' : '') +
       (q.explain ? '<details class="explain"><summary>מה הכוונה?</summary><p>' + esc(q.explain) + '</p></details>' : '') +   // optional: a longer explanation behind one tap; it never answers the question ("I do not know" stays a separate answer)
       (q.multi ? '<p class="multihint">אפשר לבחור יותר מתשובה אחת</p>' : '') +
-      '<div class="opts" role="' + (q.multi ? 'group' : 'radiogroup') + '" aria-labelledby="qt">' +
-      q.options.map(function (o) {
-        var on = q.multi ? [].concat(answers[q.id] || []).indexOf(o.id) !== -1 : answers[q.id] === o.id;
-        return '<button type="button" class="opt' + (q.multi ? ' chk' : '') + '" role="' + (q.multi ? 'checkbox' : 'radio') + '" aria-checked="' + on + '" data-q="' + q.id + '" data-o="' + o.id + '"' + (o.exclusive ? ' data-x="1"' : '') + '><span class="dot"></span><span>' + esc(o.label) + '</span></button>';
-      }).join('') + '</div>' +
+      '<div class="opts' + cardsClass(q, q.options) + '" role="' + (q.multi ? 'group' : 'radiogroup') + '" aria-labelledby="qt">' + answerCards(q, q.options, function (o) { return cardHtml(q, o); }) + '</div>' +
       (q.multi ? '<div class="multi-go"><button type="button" class="btn" id="mgo"' + ([].concat(answers[q.id] || []).length ? '' : ' disabled') + '>המשך</button></div>' : '') +
-      (order.length ? '<div class="nav-row"><button type="button" class="btn link" id="back">חזרה לשאלה הקודמת</button></div>' : '') + '</section>';
+      navRow(q) + '</section>';
     app.querySelector('.opts').addEventListener('click', q.multi ? onToggle : onPick);
     var go = document.getElementById('mgo'); if (go) go.addEventListener('click', function () { commitMulti(q); });
     var b = document.getElementById('back'); if (b) b.addEventListener('click', function () { history.back(); });
+    wireSkip(q);
     KaspProgress.set(p.done / p.total, { back: goingBack }); goingBack = false;
     focusMain();
   }
@@ -238,40 +303,69 @@
     var box = document.getElementById('result'); if (!box) return;
     var m = topic.messages, n = res.cardCount != null ? res.cardCount : res.count, html = '';
     var routerTwoTier = topic.kind === 'router' && (res.outcome === 'found' || (res.outcome === 'insufficient' && res.infoCardCount > 0));
+    var R = window.KaspResults, outcome = res.outcome, cards = [];
+    if (!routerTwoTier && outcome === 'found') { // a finding whose last day passed is not shown
+      cards = R.order(R.current(res.cards || res.findings, R.today(), topic.rules), isClaim);
+      n = cards.length; if (!n) outcome = 'none';
+    }
     if (routerTwoTier) {
       html += routerResult(res, m);
-    } else if (res.outcome === 'found') {
+    } else if (outcome === 'found') {
       html += '<div class="head"><div class="big" id="num">' + (reduce ? n : 0) + '</div><div class="bigcap">נושאים שכדאי לברר</div><div class="goldline" aria-hidden="true"></div>' +
         (referralMode() ? warmHeadline(n) : '<h1 id="rt">' + esc(n === 1 ? 'זיהינו נושא אחד שכדאי לבדוק' : m.found.replace('{n}', n)) + ' ב' + esc(topic.name) + '</h1>') +
         PRELIM + '</div>' +
         '';
-      var cards = res.cards || res.findings;
-      var list = '<ul class="finds">' + cards.map(function (f, i) {
-          var body = f.parts
-            ? '<span>' + esc(f.intro || '') + '</span>' + f.parts.map(function (p) { return '<span class="fx part"><b>' + esc(p.section || p.title) + '</b> ' + esc(p.why) + (p.step ? ' ' + esc(p.step) : '') + '</span>'; }).join('') + findingExtras({ step: f.step, official: f.official, refer: f.refer }, referralMode())
-            : '<span>' + esc(f.why) + '</span>' + findingExtras(f, referralMode());
-          return '<li class="find" style="animation-delay:' + (reduce ? 0 : 500 + i * 220) + 'ms"><i class="mk" aria-hidden="true"></i><div><b>' + esc(f.title) + '</b>' + body + '</div></li>';
-        }).join('') + '</ul>';
+      var list = resultList(cards);
       var pathsPart = referralReady() ? pathsHtml() : '';
-      var ctaRow = referralReady() ? '<div class="cta-row"><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>' : '<div class="cta-row"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a></div>';
+      var ctaRow = '<div class="cta-row"><button type="button" class="btn' + (referralReady() || multiOn() ? ' link' : '') + '" id="rs-print">הדפסת הסיכום</button><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>';
       html += referralMode() ? summaryFirst(cards, list, pathsPart, ctaRow) : list + pathsPart + ctaRow;   // 3.12: with the automatic route the screen is short: what came up, the way on, and the long explanations folded below
-    } else if (res.outcome === 'insufficient') {
+    } else if (outcome === 'insufficient') {
       html += '<div class="head"><h1 id="rt">' + esc(m.insufficient) + '</h1><p class="sub">' + esc(m.insufficientBody) + '</p>' + PRELIM + '</div>' +
         '<div class="cta-row" style="margin-top:1.6rem"><button type="button" class="btn ghost" id="fix" style="color:#fff">לחזור ולתקן תשובות</button><a class="btn link" href="/kaspchem">לבדוק תחום אחר</a></div>';
     } else {
       html += '<div class="head"><h1 id="rt">' + esc(m.none) + '</h1><p class="sub">' + esc(m.noneBody) + '</p>' + PRELIM + '</div>' +
         '<div class="cta-row" style="margin-top:1.6rem"><a class="btn" href="/kaspchem">לבדוק תחום אחר</a><button type="button" class="btn link" id="fix">לחזור ולתקן תשובות</button></div>';
     }
-    if (referralReady() && res.outcome === 'found') html += '<div id="lead-slot"></div>';
+    if (referralReady() && outcome === 'found') html += '<div id="lead-slot"></div>';
     html += '<p class="brand-sign">כספכם · אל תוותרו על שלכם.</p>';   // the official slogan, as plain text, at the foot of every result
     box.innerHTML = html;
-    if (res.outcome === 'found' && n > 0) box.classList.add('found');
-    if (res.outcome === 'found' && !reduce && n > 0 && document.getElementById('num')) countUp(document.getElementById('num'), n);
+    if (outcome === 'found' && n > 0) box.classList.add('found');
+    if (outcome === 'found' && !reduce && n > 0 && document.getElementById('num')) countUp(document.getElementById('num'), n);
+    wirePrint(box); wireList(box);
     document.getElementById('rt').setAttribute('tabindex', '-1'); document.getElementById('rt').focus({ preventScroll: true });
     if (routerTwoTier) wireRouter();
     var cta = document.getElementById('cta'); if (cta) cta.addEventListener('click', openForm);
     wireChooser(box);
+    // 1.1 item 16: after a topic check, or after a quick check that pointed at topics (which establishes nothing, and the list says so)
+    if (outcome === 'found') offerServices(box, box.querySelector('.cta-row'), routerTwoTier ? (res.cards || []).map(function (c) { return c.topic || c.group; }) : [topic.id],
+      { quick: topic.kind === 'router', title: topic.kind === 'router' ? 'בתחומים שהבדיקה הצביעה עליהם' : 'בתחום שבדקתם' });
     var fix = document.getElementById('fix'); if (fix) fix.addEventListener('click', function () { var last = order.pop(); delete answers[last]; save(); goingBack = true; step(); });
+  }
+
+  // which findings are filed as a claim (a content tag of the extended check, sent on its own): the card then says so
+  function isClaim(f) {
+    return (f.parts || [f]).some(function (p) { var id = String(p.base || p.id || ''); return claims.indexOf(id) !== -1 || claims.indexOf(topic.id + '.' + id) !== -1; });
+  }
+  var CAP = 4;
+  function resultList(cards) {
+    var R = window.KaspResults;
+    var one = function (f, i) {
+      var c = isClaim(f);
+      return R.cardHtml({ cid: f.id || '', open: i === 0, title: f.title, tag: c ? 'להגשה' : 'לבדיקה', tagKind: c ? 'claim' : 'check', icon: KaspIcon(topic.icon, 24),
+        attrs: ' style="animation-delay:' + (reduce ? 0 : 500 + i * 160) + 'ms"', body: R.bodyHtml(f) });
+    };
+    var top = cards.slice(0, CAP), more = cards.slice(CAP);
+    return '<div class="rs-sheet">' + R.badge(topic.id) + (cards.length > 1 ? '<h2 class="rs-start">מאיפה להתחיל</h2>' : '') + '<ul class="finds rs-list">' + top.map(one).join('') + '</ul>' +
+      (more.length ? '<ul class="finds rs-list" id="rs-more" hidden>' + more.map(function (f, i) { return one(f, i + CAP); }).join('') + '</ul>' +
+        '<div class="rs-tog-row"><button type="button" class="btn rs-tog" id="rs-tog" aria-expanded="false" aria-controls="rs-more" data-n="' + more.length + '">' + R.moreLabel(more.length) + '</button></div>' : '') + '</div>';
+  }
+  function wireList(box) {
+    var tog = box.querySelector('#rs-tog'); if (!tog) return;
+    tog.addEventListener('click', function () {
+      var more = box.querySelector('#rs-more'), open = tog.getAttribute('aria-expanded') === 'true';
+      more.hidden = open; tog.setAttribute('aria-expanded', String(!open));
+      tog.textContent = open ? window.KaspResults.moreLabel(Number(tog.dataset.n)) : 'הצגת פחות';
+    });
   }
 
   /* ---- the way on from a result: act yourself, or ask for a professional. Shown ONLY while the lead gate is open (public.legal_approved = true, set by an
@@ -280,11 +374,46 @@
   // open AND this topic has at least one price that an administrator approved AND made public (the config returns only those; no internal price, cost or commission).
   function leadOpen() { return settings.legal_approved === true; }
   function topicPrices() { return prices.filter(function (p) { return p && p.topic === topic.id; }); }   // approved AND public rows only (the config returns nothing else)
-  function referralReady() { return leadOpen() && topicPrices().length > 0; }
+  function referralReady() { return !multiOn() && leadOpen() && topicPrices().length > 0; }
   function shekel(n) { var v = Number(n); return isFinite(v) ? v.toLocaleString('he-IL', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ₪' : ''; }   // an approved 250.50 is shown as 250.50, never rounded
   /* ---- 3.12: the automatic route. When every offered service of this topic carries its provider and the automatic referral is open (private.referral_email_enabled), the family CHOOSES one service,
      confirms in the form that its details go to THAT provider, and the request is e-mailed to the provider with no administrator in between. Otherwise the card is exactly the one that was approved before. ---- */
-  function referralMode() { var tp = topicPrices(); return tp.length > 0 && tp.every(function (p) { return p.referral === true && p.service_id && p.provider; }); }
+  function referable(p) { return !!(p && p.referral === true && p.service_id && p.provider); }
+  function referralMode() { var tp = topicPrices(); return !multiOn() && tp.length > 0 && tp.every(referable); }
+  /* ---- 1.1 item 16: several services together. Only while the gate is open and the owner switched it on (public.multi_service_enabled), when there is more than one service to choose from, and never
+     on the stand. It takes the place of the single choice. The list is assets/service-picker.js; the form, the consent and the sending are here. While the switch is off, nothing changes. ---- */
+  function offered() { return prices.filter(function (p) { return referable(p) && p.topic; }); }
+  function multiOn() { return leadOpen() && settings.multi_service_enabled === true && !STATION && offered().length > 1 && topicPrices().every(referable); }
+  function offerServices(box, before, first, o) {
+    if (!multiOn() || !before) return;
+    var host = document.createElement('div'); host.id = 'svm';
+    var slot = document.createElement('div'); slot.id = 'lead-slot';
+    before.parentNode.insertBefore(host, before); before.parentNode.insertBefore(slot, before);
+    several = [];
+    function mount() {
+      window.KaspPicker.mount(host, {
+        offers: offered(), first: first, firstTitle: o.title, quick: o.quick, esc: esc, shekel: shekel,
+        topicName: function (id) { var t = topicById(id); return t ? t.name : ''; },
+        onChange: function (list) { several = list; renderMultiConsent(); },
+        onContinue: function (list) { several = list; openForm(); }
+      });
+    }
+    if (window.KaspPicker) return mount();
+    var sc = document.createElement('script'); sc.src = '/kaspchem/assets/service-picker.js';
+    sc.onload = mount; sc.onerror = function () { host.remove(); slot.remove(); };
+    document.head.appendChild(sc);
+  }
+  /* CONSENT-MULTI-BEGIN (the wording is pinned by tests/referral-consent-pin.test.js: a change here needs a new version in referral.js and the lawyer's approval) */
+  // Several services: ONE box, the lawyer's own of 04.12.2026, word for word, and it covers every service and provider the family chose (owner, 7.12: no box per provider; the wording is legally approved).
+  // The choice is not repeated on the form (owner, 7.12). Who gives each service and what is passed on are said on the selection screen (assets/service-picker.js).
+  var SHOWN_MULTI = 'multi-2026-12-v3';
+  function multiConsentHtml() {
+    return '<label class="check consent-one"><input type="checkbox" id="c-consent" aria-describedby="e-consent"><span id="consent-text">' + consentText() + '</span></label>';
+  }
+  /* CONSENT-MULTI-END */
+  function renderMultiConsent() {   // a changed choice: the box is given again, unticked
+    var el = document.getElementById('multi-consent'); if (el) { el.innerHTML = multiConsentHtml(); setErr('e-consent', '', null); }
+  }
   function pathsChooseHtml() {   // the content of the second way (a professional): the services of the topic, the price statement, the next step
     var opts = topicPrices().map(function (p) { return '<label class="svc"><input type="radio" name="svc" value="' + esc(p.id) + '"><span class="svc-t"><b>' + esc(p.label) + '</b><small>נותן השירות: ' + esc(p.provider) + '</small></span><span class="svc-p">' + (p.price != null ? esc(shekel(p.price)) : '') + '</span></label>'; }).join('');
     return '<p>מעדיפים שבעל מקצוע עצמאי יטפל בזה? זו בחירה שלכם, והבדיקה אינה קובעת שאתם זקוקים לשירות מסוים. ' + payLine() + '</p>' +
@@ -435,18 +564,19 @@
      nothing is sent for marketing); the family's details go to a provider only after the family agrees to that referral. The summary e-mail (decision 3)
      is not built yet, so the form does not promise one. */
   function openForm() {
-    if (referralMode() && !selected) return;   // the chooser: a service must be chosen first
+    var multi = multiOn();
+    if (multi ? !several.length : (referralMode() && !selected)) return;   // the chooser: a service must be chosen first
     var slot = document.getElementById('lead-slot'); if (!slot) return;
     if (slot.firstChild) { var i = slot.querySelector('input'); if (i) i.focus(); return; }
     slot.innerHTML =
-      '<form class="lead" id="lead" novalidate aria-labelledby="lt"><h2 id="lt">נחזור אליכם בנושא הבדיקה</h2>' +
-      '<p class="lead-sub">השאירו שם, טלפון ודוא״ל. נשתמש בהם רק לטיפול בבקשה שלכם.</p>' + (referralMode() ? '<div class="sel-sum" id="sel-sum">' + selectionSummary() + '</div>' : '') +
+      '<form class="lead" id="lead" novalidate aria-labelledby="lt"><h2 id="lt">' + (multi ? 'ממלאים פרטים פעם אחת' : 'נחזור אליכם בנושא הבדיקה') + '</h2>' +
+      '<p class="lead-sub">' + (multi ? 'שם, טלפון ודוא״ל. לכל שירות שבחרתם תיפתח בקשה נפרדת.' : 'השאירו שם, טלפון ודוא״ל. נשתמש בהם רק לטיפול בבקשה שלכם.') + '</p>' + (referralMode() && !multi ? '<div class="sel-sum" id="sel-sum">' + selectionSummary() + '</div>' : '') +
       '<div class="field"><label for="f-name">שם מלא</label><input id="f-name" name="name" type="text" autocomplete="name" required aria-describedby="e-name"><p class="err" id="e-name"></p></div>' +
       '<div class="field"><label for="f-phone">טלפון</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" required aria-describedby="e-phone"><p class="err" id="e-phone"></p></div>' +
       '<div class="field"><label for="f-email">דוא״ל</label><input id="f-email" name="email" type="email" autocomplete="email" dir="ltr" style="text-align:right" required aria-describedby="h-email e-email">' +
       '<p class="hint" id="h-email">נשתמש בכתובת האימייל רק לתקשורת הנוגעת לטיפול בבקשתכם ולנותן השירות שיטפל בה, ככל שתאשרו הפניה אליו. לא נשלח הודעות פרסומת או דיוור שיווקי.</p><p class="err" id="e-email"></p></div>' +
       '<div class="hp" aria-hidden="true"><label>אל תמלאו שדה זה<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
-      (referralMode()
+      (multi ? '<div id="multi-consent">' + multiConsentHtml() + '</div>' : referralMode()
         ? '<label class="check consent-one"><input type="checkbox" id="c-consent" aria-describedby="e-consent"><span id="consent-text">' + consentText() + '</span></label>'
         // without an automatic transfer the wording the lawyer approved earlier stays word for word
         : '<label class="check"><input type="checkbox" id="c-contact" aria-describedby="e-consent"><span>אני מאשר/ת שכספכם יחזרו אליי בנושא הבדיקה וישמרו את הפרטים שלי לצורך הטיפול בבקשה, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>. הפרטים שלי יועברו לנותן שירות רק אחרי שאאשר זאת.</span></label>') +
@@ -455,6 +585,7 @@
       '<button class="btn" type="submit" id="send">שליחה</button></form>';
     var cta = document.getElementById('cta'); if (cta) cta.setAttribute('aria-expanded', 'true');
     document.getElementById('lead').addEventListener('submit', submitLead);
+    if (multi) document.getElementById('multi-consent').addEventListener('change', function (e) { setErr('e-consent', '', e.target); });
     [['f-name', 'e-name'], ['f-phone', 'e-phone'], ['f-email', 'e-email'], ['c-contact', 'e-consent'], ['c-consent', 'e-consent']].forEach(function (p) {
       var el = document.getElementById(p[0]); if (!el) return;
       el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', function () { setErr(p[1], '', el); });
@@ -471,14 +602,15 @@
     bad('e-name', name.length < 2 ? 'נא להזין שם' : '', f.name);
     bad('e-phone', !/^(\+?972|0)[\s-]?[2-9][\d\s-]{6,10}$/.test(phone) ? 'נא להזין מספר טלפון תקין, למשל \u2066050\u20111234567\u2069' : '', f.phone);   // the example is an isolated left-to-right run with a non-breaking hyphen: in right-to-left text a hyphen that wraps to the next line jumps to the edge
     bad('e-email', !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 'נא להזין כתובת דוא״ל תקינה' : '', f.email);
-    var auto = referralMode(), cc = document.getElementById(auto ? 'c-consent' : 'c-contact');
-    bad('e-consent', auto && !selected ? 'יש לבחור שירות' : (!cc.checked ? 'כדי שנוכל לחזור אליכם, יש לאשר את תיבת הסימון' : ''), cc);
+    var multi = multiOn(), auto = referralMode(), cc = document.getElementById(auto || multi ? 'c-consent' : 'c-contact');
+    bad('e-consent', (multi ? !several.length : auto && !selected) ? 'יש לבחור שירות' : (!cc.checked ? 'כדי שנוכל לחזור אליכם, יש לאשר את תיבת הסימון' : ''), cc);
     if (!ok) { first.focus(); return; }
     var btn = document.getElementById('send'); btn.disabled = true; btn.textContent = 'שולחים…';
     document.getElementById('form-err').innerHTML = '';
     fetch('/api/kaspchem/lead', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic: topic.id, answers: answers, name: name, phone: phone, email: email, website: f.website.value, consentContact: true, pricingId: auto && selected ? selected.id : undefined, consentTransfer: auto ? true : undefined, consentVersion: auto ? SHOWN_CONSENT : undefined })
+      body: JSON.stringify({ topic: topic.id, answers: answers, name: name, phone: phone, email: email, website: f.website.value, consentContact: true, pricingId: auto && selected ? selected.id : undefined, consentTransfer: auto || multi ? true : undefined, consentVersion: multi ? SHOWN_MULTI : auto ? SHOWN_CONSENT : undefined,
+        items: multi ? several.map(function (p) { return { pricingId: p.id }; }) : undefined })
     }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (o) {
         if (o.j.ok) return thanks(o.j);
@@ -497,10 +629,23 @@
     var others = topics.filter(function (t) { return t.id !== topic.id && t.kind !== 'router' && t.kind !== 'deep'; });
     var slot = document.getElementById('lead-slot');
     slot.innerHTML = '<div class="lead done" id="done" tabindex="-1"><div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>' +
-      coinPile() + '<h2>הפנייה התקבלה, תודה</h2>' + doneText(res) + '<p>בינתיים אפשר להמשיך לבדוק תחומים נוספים:</p>' +
+      coinPile() + '<h2>' + (res.multi ? 'קיבלנו, תודה' : 'הפנייה התקבלה, תודה') + '</h2>' + (res.multi ? multiDoneText(res.multi) : doneText(res)) + '<p>בינתיים אפשר להמשיך לבדוק תחומים נוספים:</p>' +
       '<div class="more">' + others.map(function (t) { return '<a href="/kaspchem/check/' + t.id + '">' + KaspIcon(t.icon, 26) + '<span>' + esc(t.name) + '</span></a>'; }).join('') + '</div></div>';
     var d = document.getElementById('done'); d.focus({ preventScroll: true }); d.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
     var cta = document.getElementById('cta'); if (cta) cta.hidden = true;
+    var svm = document.getElementById('svm'); if (svm) svm.hidden = true;
+  }
+  // 1.1 item 16: the truth for each service on its own: saved or not, passed on or not yet, or already asked for.
+  function multiDoneText(list) {
+    var test = list.some(function (x) { return x.mail_mode === 'sink'; });
+    return (test ? '<p class="testmode"><b>מצב הדגמה:</b> ההודעות נשמרו בתיבת בדיקות בלבד. לא נשלח דבר לנותן שירות אמיתי.</p>' : '') + '<ul class="multi-done">' + list.map(function (x) {
+      var line = x.duplicate ? 'בקשה עם אותם פרטים לשירות הזה כבר התקבלה לאחרונה, ולכן לא נפתחה בקשה נוספת.'
+        : x.error ? 'הבקשה לשירות הזה לא נקלטה. אפשר לנסות שוב מאוחר יותר.'
+        : x.status === 'sent' ? 'הפרטים נמסרו לשירות הדואר בדרכם אל נותן השירות. אין לנו אישור שההודעה הגיעה או נקראה.'
+        : x.status === 'sunk' ? 'הבקשה נשמרה (מצב הדגמה).'
+        : 'הבקשה נשמרה אצלנו. לא קיבלנו אישור שההודעה נמסרה, ונטפל בהעברה. אין צורך למלא שוב.';
+      return '<li><b>' + esc(x.service) + '</b> · ' + esc(x.provider) + (x.ref ? ' · <span class="nowrap">מספר פנייה <strong dir="ltr">' + esc(x.ref) + '</strong></span>' : '') + '<span class="fx">' + line + '</span></li>';
+    }).join('') + '</ul>';
   }
 
   // Six gold coins fall one after the other and settle in a small pile (CSS only, once). aria-hidden: it is decoration for "your request was completed".

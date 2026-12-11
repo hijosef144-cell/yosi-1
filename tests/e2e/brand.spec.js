@@ -27,10 +27,10 @@ async function headerLogo(page, { link }) {
   await expect(img).toBeVisible();
   const m = await img.evaluate((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, nw: e.naturalWidth, nh: e.naturalHeight, src: e.getAttribute('src'), complete: e.complete }; });
   expect(m.complete && m.nw > 0, 'the logo file loaded').toBe(true);
-  expect([m.nw, m.nh]).toEqual([879, 190]);                                               // the approved file, at its own size
+  expect([m.nw, m.nh]).toEqual([352, 76]);                                                // 1.1 item 6: the small copy of the approved file (twice the largest size on screen)
   expect(Math.abs(m.w / m.h - 879 / 190), 'never stretched').toBeLessThan(0.06);
   expect(m.h).toBeGreaterThan(28); expect(m.h).toBeLessThan(48);
-  expect(m.src).toBe('/kaspchem/assets/brand/04-no-tagline-transparent.png');
+  expect(m.src).toBe('/kaspchem/assets/logo-header.webp');
   const bg = await page.locator('header').first().evaluate((e) => getComputedStyle(e).backgroundColor);
   expect(ratio([255, 255, 255], rgb(bg)), 'the white wordmark stands on a dark surface').toBeGreaterThan(7);
   if (link) await expect(page.getByRole('link', { name: 'כספכם – דף הבית' }).first()).toBeVisible();
@@ -72,9 +72,9 @@ test.describe('the brand on the public pages', () => {
     expect(await page.evaluate(() => window.__cls), 'shifts: ' + JSON.stringify(await page.evaluate(() => window.__big))).toBeLessThan(0.02);
     await noHScroll(page);
     expect(errors, 'console errors').toEqual([]); expect(failed, 'failed requests').toEqual([]);
-    expect(await page.title()).toBe('כספכם – מאתרים את הכסף האבוד שלכם');                 // search wording, unchanged
+    expect(await page.title()).toBe('כספכם – בדיקת זכויות, החזרים וחיסכון למשפחה');        // search wording of the approved 1.1 plan (item 6)
     // the brand files' weight on the wire: header logo plus (when seen) the footer logo
-    const sizes = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /\/assets\/brand\//.test(e.name)).map((e) => [e.name.split('/').pop(), e.transferSize || e.encodedBodySize]));
+    const sizes = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /\/assets\/(brand\/|logo-header)/.test(e.name)).map((e) => [e.name.split('/').pop(), e.transferSize || e.encodedBodySize]));
     expect(sizes.length).toBeGreaterThanOrEqual(1);
     expect(sizes.reduce((a, [, n]) => a + n, 0), JSON.stringify(sizes)).toBeLessThan(260 * 1024);
   });
@@ -91,8 +91,8 @@ test.describe('the brand on the public pages', () => {
   test('a result screen ends with the slogan as plain text, readable on the dark result card; the logo is not repeated there', async ({ page }, ti) => {
     await page.goto('/kaspchem/check/tax-refunds');
     const pick = async (label) => { const prev = await page.locator('.q h1').first().textContent(); await page.getByRole('radio', { name: label, exact: true }).first().click(); await page.waitForFunction((p) => { const h = document.querySelector('.q h1'); return !h || h.textContent !== p; }, prev); };
-    await pick('עבדתי חלק מהשנה'); await pick('כן'); await pick('לא'); await pick('כן');
-    await page.getByRole('radio', { name: 'כן', exact: true }).first().click();
+    await pick('שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)'); await pick('יותר ממעסיק אחד באותה שנה'); await pick(/^(לא הוגש ולא קיבלנו|לא - תעזרו לי לבדוק)$/); await pick('ילד, חתונה, גירושין או שינוי אחר');
+    await page.getByRole('radio', { name: 'הפקדנו או תרמנו בשנה האחרונה', exact: true }).first().click();
     await expect(page.locator('#rt')).toContainText('מסים והחזרים', { timeout: 10000 });
     const sign = page.locator('#result .brand-sign');
     await expect(sign).toHaveText('כספכם · אל תוותרו על שלכם.');

@@ -32,7 +32,7 @@ test('robots.txt and sitemap.xml of kaspchem.com list only kaspchem.com, and kee
   assert.match(robots, /^Disallow: \/admin$/m); assert.match(robots, /^Disallow: \/api\/$/m);
   assert.ok(!/matzpenkalkali/.test(robots));
   const locs = [...read('kaspchem/sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.deepEqual(locs, ['https://kaspchem.com/'], 'only the home page: the check screens and the legal pages are not indexed');
+  assert.deepEqual(locs.filter((u) => !/^https:\/\/kaspchem\.com\/kaspchem\/guides\/[a-z-]+$/.test(u)), ['https://kaspchem.com/'], 'besides the guides (1.1 item 6) only the home page: the check screens and the legal pages are not indexed');
 });
 
 test('the robots.txt and sitemap.xml rules match ONLY the kaspchem.com host and their targets exist', () => {
@@ -48,7 +48,7 @@ test('the robots.txt and sitemap.xml rules match ONLY the kaspchem.com host and 
 
 test('the home page still has its published sections (the "who we are" draft is not part of this change)', () => {
   const html = read('kaspchem/index.html');
-  assert.ok(html.includes('id="how"') && html.includes('מה כספכם עושה? זה מסובך? ממש לא!'), 'the three steps carry the owner\'s heading (issue #19)');
+  assert.ok(html.includes('<h1 class="what-h" id="what-h">כספכם הוא ארגון חסד') && !html.includes('id="how"'), 'concept A (10.12): one sentence at the entrance says what Kaspchem is');
   assert.ok(!html.includes('id="who"'), 'no unapproved "who we are" wording');
-  assert.ok(html.includes('<h2 id="about-h">מי עומד מאחורי כספכם</h2>'), 'the disclosure heading is as published');
+  assert.ok(html.includes('<h3 id="about-h">מי אנחנו?</h3>'), 'the disclosure heading of concept A');
 });

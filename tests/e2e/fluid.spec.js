@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openScreen } = require('./admin-nav');
 
 // Owner, 4.12 (a standing rule): every screen size, from a small phone to 4K and ultrawide, admin included. The four fixed projects cover 360 / 390 / 768 / 1440;
 // here the window itself is resized, once, in the desktop project. Local test server only.
@@ -12,9 +13,9 @@ const figures = (page) => page.route('**/api/kaspchem/impact', (r) => r.fulfill(
 const size = (page, w, h) => page.setViewportSize({ width: w, height: h });
 const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const measure = (page, selector) => page.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return { width: b.width, left: b.left, right: b.right, top: b.top, bottom: b.bottom, share: b.width / document.documentElement.clientWidth, rem: b.width / parseFloat(getComputedStyle(document.documentElement).fontSize) }; }, selector);
-const rows = (page) => page.evaluate(() => { const tops = [].map.call(document.querySelectorAll('.tiles > li'), (li) => Math.round(li.offsetTop)); return tops.filter((t, i) => tops.indexOf(t) === i).length; });
+const rows = (page) => page.evaluate(() => { const tops = [].map.call(document.querySelectorAll('#tiles > li'), (li) => Math.round(li.offsetTop)); return tops.filter((t, i) => tops.indexOf(t) === i).length; });
 
-test('home page: the content follows the window, nothing sticks out, the tiles take as many columns as there is room for', async ({ page }) => {
+test('home page: the content follows the window, nothing sticks out, three rows of topics and the button under the headline', async ({ page }) => {
   await figures(page);
   for (const [w, h] of SIZES) {
     const at = `${w}x${h}`;
@@ -22,17 +23,12 @@ test('home page: the content follows the window, nothing sticks out, the tiles t
     expect(await sideways(page), at).toBeLessThanOrEqual(0);
     const wrap = await measure(page, '.hero > .wrap');
     expect(wrap.share, at).toBeGreaterThan(w >= 2560 ? .64 : w >= 1920 ? .78 : .88);          // no small page in the middle of a big screen
-    expect(await rows(page), at).toBe(w >= 1800 ? 1 : w >= 1000 ? 2 : w >= 680 ? 3 : 5);
-    if (w >= 1800) {   // owner, 5.12: five in a row only while they stay comfortable
-      const tiles = await page.evaluate(() => { const root = parseFloat(getComputedStyle(document.documentElement).fontSize); return [].map.call(document.querySelectorAll('.tiles .tile'), (t) => { const b = t.querySelector('.tile-go > span'); return { rem: t.getBoundingClientRect().width / root, button: Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight)) }; }); });
-      for (const t of tiles) { expect(t.rem, at).toBeGreaterThanOrEqual(18); expect(t.button, at + ': no button text is squeezed into a third line').toBeLessThanOrEqual(2); }
-    }
-    const head = await measure(page, '.hero h1'), quick = await measure(page, 'a.qk-tile');
-    if (w >= 1500) expect(quick.right, at + ': the quick button stands beside the headline').toBeLessThan(head.left + 1);
-    else expect(quick.top, at + ': the quick button stands under the headline').toBeGreaterThan(head.bottom - 1);
+    expect(await rows(page), at).toBe(3);
+    const head = await measure(page, '.hero-line'), quick = await measure(page, 'a.qk-tile');
+    expect(quick.top, at + ': the quick button stands under the headline').toBeGreaterThan(head.bottom - 1);
     if (w >= 1280) expect(quick.bottom, at + ': the quick button is in the first screen').toBeLessThanOrEqual(h);
     // no card, button or heading is cut: what it holds fits inside it
-    expect(await page.evaluate(() => [].filter.call(document.querySelectorAll('.tile, .tile-go, .qk-tile, .steps li, .disclosure, .imp-fam, h1, h2, h3'), (e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'visible').map((e) => e.className || e.tagName)), at).toEqual([]);
+    expect(await page.evaluate(() => [].filter.call(document.querySelectorAll('a.tile, .strip-go, .qk-tile, .hm-doors li, .disclosure, .contact, .imp-fam, h1, h2, h3'), (e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'visible').map((e) => e.className || e.tagName)), at).toEqual([]);
   }
 });
 
@@ -96,7 +92,7 @@ test('admin: on a wide screen the tables and the menu use the width, the menu in
     expect(await sideways(page), `${w}`).toBeLessThanOrEqual(0);
     expect((await measure(page, '#view')).share, `${w}`).toBeGreaterThan(w >= 2560 ? .64 : .78);
     if (w >= 1920) expect(await page.evaluate(() => { const t = [].map.call(document.querySelectorAll('#tabs button'), (b) => b.offsetTop); return t.every((v) => v === t[0]); }), `${w}: menu in one row`).toBe(true);
-    await page.locator('#tabs').getByRole('button', { name: 'השפעה' }).click(); await page.locator('#ia-form').waitFor();
+    await openScreen(page, 'impact'); await page.locator('#ia-form').waitFor();
     const form = await measure(page, '#ia-form'), preview = await measure(page, '#ia-form + div + div');
     expect(preview.right, `${w}`).toBeLessThan(form.left + 1);
     expect(Math.abs(preview.top - form.top), `${w}`).toBeLessThan(2);
@@ -106,21 +102,15 @@ test('admin: on a wide screen the tables and the menu use the width, the menu in
 
 test.describe('with motion', () => {
   test.use({ reducedMotion: 'no-preference' });
-  test('on a large screen the coin still leads: it rests at the top, the sentence is written, and it rolls down to the heading', async ({ page }) => {
+  test('on a large screen the glass still moves over the words, and nothing sticks out', async ({ page }) => {
     test.setTimeout(90000);
     const errors = []; page.on('pageerror', (e) => errors.push(e.message));
     await figures(page);
     for (const [w, h] of [[1920, 945], [2560, 1300]]) {
       await size(page, w, h); await page.goto('/kaspchem');
-      await page.waitForFunction(() => document.documentElement.classList.contains('mo-ready') && !document.querySelector('.qk-ghost'), null, { timeout: 16000 });
-      expect(await sideways(page), `${w}`).toBeLessThanOrEqual(0);
-      await page.evaluate(async () => {
-        const goal = () => document.querySelector('#how').getBoundingClientRect().top + window.scrollY - window.innerHeight * .1;
-        while (window.scrollY < goal() - 1) { const y = window.scrollY; window.scrollTo({ top: Math.min(y + 60, goal()), behavior: 'instant' }); await new Promise((r) => setTimeout(r, 40)); if (window.scrollY === y) break; }
-      });
-      await expect(page.locator('#how .how-coin')).toHaveClass(/is-here/, { timeout: 8000 });
-      await expect(page.locator('#how .how-title')).not.toHaveClass(/how-wait/);
-      await expect(page.locator('.coin-rider')).toBeHidden();
+      const at = () => page.evaluate(() => document.querySelector('.lens-glass').getAttribute('transform'));
+      const first = await at();
+      await expect.poll(at, { timeout: 8000 }).not.toBe(first);
       expect(await sideways(page), `${w}`).toBeLessThanOrEqual(0);
     }
     expect(errors).toEqual([]);

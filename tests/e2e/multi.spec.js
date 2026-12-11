@@ -38,11 +38,13 @@ test('multi-select: explicit continue, exclusive option, several findings with s
   await expect(page.locator('#result')).not.toContainText('כלל טיוטה');
   await expect(page.locator('#cta, #lead')).toHaveCount(0);                       // no help button or contact form on the result
   const first = page.locator('.find').first();
-  await expect(first).toContainText('הצעד הבא');
-  await expect(first.locator('.fx', { hasText: 'הצעד הבא:' })).toHaveCount(1);
-  await expect(first.locator('.fx', { hasText: 'איפה:' }).locator('a[href="https://itur.mof.gov.il/"]')).toHaveAttribute('target', '_blank');   // "where:" label, then the official link
-  await expect(first).toContainText('הקישור נבדק 01.11.2026');
-  await expect(first.locator('details summary')).toContainText('להמשך טיפול');
+  await expect(first.locator('details.rs-det')).toHaveAttribute('open', '');       // the first card is open, the next one closed
+  await expect(page.locator('.find').nth(1).locator('.rs-body')).toBeHidden();
+  await expect(first.locator('.rs-do')).toBeVisible();
+  await expect(first.locator('a.go-official[href="https://itur.mof.gov.il/"]')).toHaveAttribute('target', '_blank');
+  await first.locator('.rs-more > summary').click();
+  await expect(first.locator('.rs-more')).toContainText('הקישור נבדק 01.11.2026');
+  await expect(first.locator('.rs-more')).toContainText('מי יכול לעזור');
   await page.waitForTimeout(1500);
   fs.mkdirSync('tests/shots', { recursive: true });
   await page.screenshot({ path: `tests/shots/${ti.project.name}-multi-result.png`, fullPage: true });

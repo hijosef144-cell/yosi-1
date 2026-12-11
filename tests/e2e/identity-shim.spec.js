@@ -1,47 +1,36 @@
-// The home page's small handler for Netlify Identity links (invite, password reset, confirmation, e-mail change): it must send those links to the Kaspchem
-// dashboard and must do NOTHING for any other visit. The home page is requested as /index.html (the dev server has no directory index).
+// The home page's small handler for Netlify Identity links (invite, password reset, confirmation, e-mail change): it must send those links to the content
+// administration (/admin/, the only part that still signs in with Netlify Identity) and must do NOTHING for any other visit. The home page is requested as /index.html (the dev server has no directory index).
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 
 const TYPES = ['invite', 'recovery', 'confirmation', 'email_change'];
+// the content administration loads its widget and editor from outside: nothing leaves the machine here
+test.beforeEach(async ({ page }) => { await page.route(/identity.netlify.com|unpkg.com/, (route) => route.abort()); });
 
-for (const type of TYPES) {
-  test(`a ${type} link on the home page goes to the dashboard sign-in with the token kept`, async ({ page }) => {
-    const hash = '#' + type + '_token=FAKEFAKEFAKE0123456789';
-    await page.goto('/index.html' + hash, { waitUntil: 'domcontentloaded' });
-    await page.waitForURL('**/admin/kaspchem/**', { timeout: 10000 });
-    expect(new URL(page.url()).pathname).toBe('/admin/kaspchem/');
-    // the dashboard page consumes an invite token (it removes it from the address once it has read it); the other types stay in the address
-    const left = new URL(page.url()).hash; expect(left === hash || (type === 'invite' && left === '')).toBe(true);
-    await expect(page).toHaveTitle(/ניהול כספכם/);
-    await expect(page.locator('body')).not.toBeEmpty();
-    expect(await page.locator('input, button').count()).toBeGreaterThan(0); // a sign-in or set-password form is on screen, not a blank page
-  });
+for (const [where, name] of [['/index.html', 'the home page'], ['/kaspchem/index.html', 'the Kaspchem landing page (the home page of kaspchem.com)']]) {
+  for (const type of TYPES) {
+    test(`a ${type} link on ${name} goes to the content administration with the token kept`, async ({ page }) => {
+      const hash = '#' + type + '_token=FAKEFAKEFAKE0123456789';
+      await page.goto(where + hash, { waitUntil: 'domcontentloaded' });
+      await page.waitForURL((u) => u.pathname === '/admin/', { timeout: 10000 });
+      expect(new URL(page.url()).hash).toBe(hash);
+      await expect(page).toHaveTitle(/ממשק ניהול תוכן/);
+    });
+  }
 }
 
-// kaspchem.com serves the Kaspchem landing page as its home page: the same links must work there too (Codex review of PR #10).
-for (const type of TYPES) {
-  test(`a ${type} link on the Kaspchem landing page (the home page of kaspchem.com) goes to the dashboard sign-in with the token kept`, async ({ page }) => {
-    const hash = '#' + type + '_token=FAKEFAKEFAKE0123456789';
-    await page.goto('/kaspchem/index.html' + hash, { waitUntil: 'domcontentloaded' });
-    await page.waitForURL('**/admin/kaspchem/**', { timeout: 10000 });
-    expect(new URL(page.url()).pathname).toBe('/admin/kaspchem/');
-    const left = new URL(page.url()).hash; expect(left === hash || (type === 'invite' && left === '')).toBe(true);
-  });
-}
 test('the Kaspchem landing page without a token stays where it is', async ({ page }) => {
   await page.goto('/kaspchem/index.html#main'); await page.waitForTimeout(800);
   expect(new URL(page.url()).pathname).toBe('/kaspchem/index.html');
 });
 
-test('a fake invite link on the dashboard page shows a form and does not crash; a fake reset link falls back to the sign-in form', async ({ page }) => {
-  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/admin/kaspchem/#invite_token=FAKEFAKEFAKE0123456789');
-  await page.waitForTimeout(2500);
-  expect(await page.locator('form, #lf, input[type=password]').count()).toBeGreaterThan(0);
-  await page.goto('/admin/kaspchem/#recovery_token=FAKEFAKEFAKE0123456789');
-  await page.waitForTimeout(2500);
-  expect(await page.locator('input[type=password]').count()).toBeGreaterThan(0);
+test('an old invite or reset link opened on the Kaspchem dashboard shows only the Google button and breaks nothing', async ({ page }) => {
+  const errors = []; page.on('pageerror', (x) => errors.push(x.message));
+  for (const hash of ['#invite_token=FAKEFAKEFAKE0123456789', '#recovery_token=FAKEFAKEFAKE0123456789']) {
+    await page.goto('/admin/kaspchem/' + hash);
+    await expect(page.locator('#glogin')).toBeVisible();
+    await expect(page.locator('input')).toHaveCount(0);
+  }
   expect(errors, 'no uncaught error on the dashboard page').toEqual([]);
 });
 

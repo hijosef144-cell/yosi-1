@@ -9,7 +9,7 @@ const db = require('../netlify/functions/_kaspchem/db');
 const fakeDns = require('./fake-dns');   // no test asks the real DNS about an address
 
 const ROOT = path.join(__dirname, '..');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const FUNCS = { config: 'kaspchem-config', lead: 'kaspchem-lead', impact: 'kaspchem-impact' };
 
 // TEST-ONLY: opts.degradeDeep serves the deep route WITHOUT its `requires`, so the check runs (reduced) against the ten published topics. Production code never does this.
@@ -48,7 +48,7 @@ async function start(port, opts) {
         if (b.approval) await put('private.impact_baseline_approval', { at: '2026-11-03T10:00:00.000Z', by: 'test', fp: 'test', rows: 1 });
         res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"ok":true}');
       }
-      const m = p.match(/^\/api\/kaspchem\/(config|lead|impact|admin)(\/.*)?$/);
+      const m = p.match(/^\/api\/kaspchem\/(config|lead|impact|admin|auth)(\/.*)?$/);
       if (m) {
         const chunks = []; for await (const c of req) chunks.push(c);
         const user = req.headers['x-test-user'];
@@ -58,6 +58,11 @@ async function start(port, opts) {
           queryStringParameters: Object.fromEntries(url.searchParams), isBase64Encoded: false
         };
         const context = { clientContext: user ? { user: { email, app_metadata: { roles: roles ? roles.split(',') : [] } } } : {} };
+        if (m[1] === 'auth') {   // the Google sign-in routes; with no Google values in the environment (the default here) they answer "not configured"
+          const out = await require('../netlify/functions/_kaspchem/google-auth.js').handle(new Request('http://' + req.headers.host + req.url, { method: req.method, headers: req.headers }));
+          const h = Object.fromEntries(out.headers); const set = out.headers.getSetCookie(); if (set.length) h['set-cookie'] = set;
+          res.writeHead(out.status, h); return res.end(await out.text());
+        }
         if (m[1] === 'admin') {
           const r = new Request('http://' + req.headers.host + req.url, { method: req.method, headers: req.headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : event.body });
           const out = await require('../netlify/functions/_kaspchem/admin-entry.js').run(r, async () => (user ? { email, roles: roles ? roles.split(',') : [] } : null));
@@ -69,7 +74,9 @@ async function start(port, opts) {
       if (/^\/kaspchem\/check\/[a-z-]+\/?$/.test(p)) p = '/kaspchem/check.html';
       else if (p === '/kaspchem' || p === '/kaspchem/') p = '/kaspchem/index.html';
       else if (p === '/kaspchem/station') p = '/kaspchem/station.html'; // the stand's start screen (Netlify serves it without .html)
+      else if (/^\/kaspchem\/guides\/[a-z-]+$/.test(p)) p += '.html'; // the guides (Netlify serves them without .html)
       else if (p === '/admin/kaspchem' || p === '/admin/kaspchem/') p = '/admin/kaspchem/index.html';
+      else if (p === '/admin/' ) p = '/admin/index.html';   // the content administration (Netlify Identity links land here)
       const file = path.normalize(path.join(ROOT, p));
       if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('not found'); }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });

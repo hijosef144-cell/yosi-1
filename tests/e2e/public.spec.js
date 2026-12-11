@@ -7,7 +7,7 @@ const shot = async (page, testInfo, name) => {
 };
 const pick = async (page, label) => {
   const prev = await page.locator(".q h1").first().textContent();
-  await page.getByRole("radio", { name: label, exact: true }).first().click();
+  if (label === "דלג על השאלה") await page.locator("#dp-skip").click(); else await page.getByRole("radio", { name: label, exact: true }).first().click();
   await page.waitForFunction((p) => { const h = document.querySelector(".q h1"); return !h || h.textContent !== p; }, prev);
 };
 const noHScroll = async (page) => {
@@ -27,10 +27,10 @@ const noHelpOffer = async (page) => {
   expect((await other.boundingBox()).height).toBeGreaterThanOrEqual(44);
 };
 
-test('landing: five tiles, RTL, no horizontal scroll', async ({ page }, ti) => {
+test('landing: ten topics, RTL, no horizontal scroll', async ({ page }, ti) => {
   await page.goto('/kaspchem');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.locator('.tile')).toHaveCount(5);
+  await expect(page.locator('.tile')).toHaveCount(9);
   await noHScroll(page);
   await shot(page, ti, 'landing');
 });
@@ -38,7 +38,7 @@ test('landing: five tiles, RTL, no horizontal scroll', async ({ page }, ti) => {
 test('landing: reduced motion keeps tiles static', async ({ browser, baseURL }, ti) => {
   const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: ti.project.use.viewport });
   const page = await ctx.newPage(); await page.goto(baseURL + '/kaspchem');
-  await expect(page.locator('.tile')).toHaveCount(5);
+  await expect(page.locator('.tile')).toHaveCount(9);
   await expect(page.locator('#tiles')).not.toHaveClass(/reveal/);
   await expect(page.locator('#tiles > li').last()).toHaveCSS('opacity', '1');
   await ctx.close();
@@ -48,16 +48,16 @@ test('wizard: found result, back/forward, branching; the result has no help butt
   await page.goto('/kaspchem/check/mortgage');
   await expect(page.locator('h1')).toContainText('משכנתה');
   await expect(page.locator('.pmeta')).toContainText('שאלה 1');
-  await pick(page, 'כן, יש לי משכנתה');
-  await expect(page.locator('h1')).toContainText('מתי נלקחה');
+  await pick(page, 'יש לנו');
+  await expect(page.locator('h1')).toContainText('מתי לקחתם');
   await page.waitForTimeout(500);
   await shot(page, ti, 'question');
   await page.getByRole('button', { name: 'חזרה לשאלה הקודמת' }).click();
-  await expect(page.locator('h1')).toContainText('האם יש לכם משכנתה');
-  await pick(page, 'כן, יש לי משכנתה');
+  await expect(page.locator('h1')).toHaveText('משכנתה');
+  await pick(page, 'יש לנו');
   await pick(page, 'לפני יותר מחמש שנים');
-  await pick(page, 'לא');
-  await pick(page, 'כן'); // know tracks
+  await pick(page, 'עוד לא בדקנו');
+  await pick(page, 'אנחנו יודעים מה יש לנו'); // know tracks
   await expect(page.locator('#result h1')).toContainText('נושא אחד', { timeout: 8000 });
   await expect(page.locator('.find')).toHaveCount(1);
   await page.waitForTimeout(1500);
@@ -68,9 +68,9 @@ test('wizard: found result, back/forward, branching; the result has no help butt
 
 test('wizard: insufficient and none outcomes', async ({ page }) => {
   await page.goto('/kaspchem/check/household');
-  await pick(page, 'מעולם לא');
-  await pick(page, 'לא בטוח/ה');
-  await pick(page, 'כן');
+  await pick(page, 'אף פעם');
+  await pick(page, 'דלג על השאלה');
+  await pick(page, 'השווינו להצעות אחרות');
   await pick(page, 'לא');
   await expect(page.locator('#result h1')).toBeVisible({ timeout: 8000 });
   // first answer 'never' already yields a finding, so this path must be 'found'
@@ -81,19 +81,19 @@ test('wizard: insufficient and none outcomes', async ({ page }) => {
   await page.evaluate(() => sessionStorage.clear());
   await page.reload();
   await pick(page, 'מקום אחד');
-  await pick(page, 'לא');
-  await pick(page, 'לא');
-  await pick(page, 'לא');
+  await pick(page, 'הכול ידוע לנו');
+  await pick(page, 'אין כזה דבר');
+  await pick(page, 'סגרנו הכול');
   await expect(page.locator('#result h1')).toContainText('לא זיהינו', { timeout: 8000 });
   await noHelpOffer(page);
 
   await page.goto('/kaspchem/check/lost-funds');
   await page.evaluate(() => sessionStorage.clear());
   await page.reload();
-  await pick(page, 'לא זוכר/ת');
-  await pick(page, 'לא');
-  await pick(page, 'לא');
-  await pick(page, 'לא');
+  await pick(page, 'דלג על השאלה');
+  await pick(page, 'הכול ידוע לנו');
+  await pick(page, 'אין כזה דבר');
+  await pick(page, 'סגרנו הכול');
   await expect(page.locator('#result h1')).toContainText('חסר לנו מידע', { timeout: 8000 });
   await noHelpOffer(page);
 });
@@ -121,22 +121,23 @@ test('branding: Kaspchem is a charity organization with Matzpen Kalkali as the p
     expect(text, url).toContain('מצפן כלכלי');
   }
   await page.goto('/kaspchem');
-  await expect(page.locator('#about')).toContainText('הבדיקה הראשונית חינמית');
-  await expect(page.locator('#about')).toContainText('עשויים להיות בתשלום');
+  await expect(page.locator('#free .pay-free')).toContainText('הבדיקה והשאלונים');
+  await expect(page.locator('#free .pay-paid')).toContainText('בתשלום, רק אם תבחר');
+  await expect(page.locator('#free .pay-paid')).toContainText('מה מחיר החסד של כספכם');
   await expect(page.locator('#org-details')).toBeHidden(); // nothing about legal form is asserted until an admin fills it
 });
 
 test('result: never a big zero; gold moment only when something was identified; no scattering effects', async ({ page }) => {
   const pick = async (label) => { const prev = await page.locator('.q h1').first().textContent(); await page.getByRole('radio', { name: label, exact: true }).first().click(); await page.waitForFunction((x) => { const h = document.querySelector('.q h1'); return !h || h.textContent !== x; }, prev); };
   await page.goto('/kaspchem/check/lost-funds');
-  await pick('מקום אחד'); await pick('לא'); await pick('לא'); await pick('לא');
+  await pick('מקום אחד'); await pick('הכול ידוע לנו'); await pick('אין כזה דבר'); await pick('סגרנו הכול');
   await expect(page.locator('#result h1')).toContainText('לא זיהינו', { timeout: 8000 });
   await expect(page.locator('#num')).toHaveCount(0);
   await expect(page.locator('#result.found')).toHaveCount(0);
   await expect(page.locator('#result')).not.toContainText(/(^|s)0(s|$)/);
   await page.evaluate(() => sessionStorage.clear());
   await page.goto('/kaspchem/check/mortgage');
-  await pick('כן, יש לי משכנתה'); await pick('לפני יותר מחמש שנים'); await pick('לא'); await pick('כן');
+  await pick('יש לנו'); await pick('לפני יותר מחמש שנים'); await pick('עוד לא בדקנו'); await pick('אנחנו יודעים מה יש לנו');
   await expect(page.locator('#result.found')).toHaveCount(1, { timeout: 8000 });
   await expect(page.locator('#result .goldline')).toHaveCount(1);
   await expect(page.locator('#result .burst, #result .coin')).toHaveCount(0);

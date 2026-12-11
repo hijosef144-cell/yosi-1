@@ -17,11 +17,11 @@ const goodLead = (over) => Object.assign({
 test.before(async () => { srv = await start(0); base = 'http://localhost:' + srv.server.address().port; });
 test.after(async () => { srv.server.close(); });
 
-test('public config serves the 10 published topics plus the quick check (kind "router")', async () => {
+test('public config serves the 11 published topics plus the quick check (kind "router")', async () => {
   const r = await call('GET', '/api/kaspchem/config');
-  // stage 4: the config API now returns 11 entries: the ten topics (unchanged) and "quick", the router that sends people to one of the ten
-  assert.equal(r.body.topics.length, 11);
-  assert.equal(r.body.topics.filter((t) => t.kind !== 'router').length, 10);
+  // the ten topics, savings and investment (11.12), and "quick", the router that sends people to one of the ten
+  assert.equal(r.body.topics.length, 12);
+  assert.equal(r.body.topics.filter((t) => t.kind !== 'router').length, 11);
   assert.deepEqual(r.body.topics.filter((t) => t.kind === 'router').map((t) => t.id), ['quick']);
   assert.ok(r.body.topics.every((t) => t.questions.length >= 3));
 });
@@ -126,8 +126,13 @@ test('questionnaire: draft is private, publish goes live, lint blocks bad conten
   assert.equal(pub.body.ok, false); assert.ok(pub.body.errors.length);
   await call('POST', '/api/kaspchem/admin/questionnaires/household/discard', {}, ADMIN);
   const v = await call('GET', '/api/kaspchem/admin/questionnaires', null, ADMIN);
-  const archived = v.body.topics.find((t) => t.id === 'household').versions;
-  assert.equal(archived.length, 1);
+  const versions = v.body.topics.find((t) => t.id === 'household').versions;
+  // the first publication keeps the built-in questionnaire as version 0, so there is a way back
+  assert.deepEqual(versions.map((x) => [x.version, x.status]), [[1, 'published'], [0, 'archived']]);
+  assert.equal((await call('POST', '/api/kaspchem/admin/questionnaires/household/rollback', { id: versions[1].id }, ADMIN)).body.ok, true);
+  assert.equal(await pubText(), live.questions[0].text, 'rolling back returns the site to what it showed before the first publication');
+  assert.equal((await call('POST', '/api/kaspchem/admin/questionnaires/household/rollback', { id: versions[0].id }, ADMIN)).body.ok, true);
+  assert.ok((await pubText()).includes('נוסח חדש'));
 });
 
 test('lead: rate limit after 5 per hour', async () => {

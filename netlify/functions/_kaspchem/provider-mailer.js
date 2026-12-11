@@ -16,6 +16,7 @@
 //            nothing is built, nothing is sent; the caller records the referral as "held".
 // The mode is decided here, not by the caller, and every caller goes through send(). Tests replace the live transport (setLiveTransportFactory) and read the sink; no other file may create a transport.
 const { logError } = require('./http');
+const { withLogo } = require('./mail-logo');
 
 const PRODUCTION_HOSTS = ['kaspchem.com', 'www.kaspchem.com', 'matzpenkalkali.com', 'www.matzpenkalkali.com'];
 const NON_LIVE_CONTEXTS = ['deploy-preview', 'branch-deploy', 'dev'];
@@ -72,12 +73,13 @@ async function send(msg, ctx) {
   if (d.mode === 'blocked') throw Object.assign(new Error('mail blocked: ' + d.reason), { code: 'mail_blocked', reason: d.reason });
   const m = msg || {};
   if (!m.to || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/.test(String(m.to))) throw Object.assign(new Error('bad recipient'), { code: 'mail_bad_recipient', delivery: 'not_sent' });   // exactly one address
+  const html = m.html ? withLogo(m.html) : m.html;   // every message that leaves here ends with the logo
   if (d.mode === 'sink') {
     const nodemailer = require('nodemailer');
     const t = nodemailer.createTransport({ jsonTransport: true });   // builds the full message, has no network
-    const info = await t.sendMail({ from: 'כספכם (תיבת בדיקות) <sink@kaspchem.invalid>', to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html: m.html, headers: m.headers });
+    const info = await t.sendMail({ from: 'כספכם (תיבת בדיקות) <sink@kaspchem.invalid>', to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html, headers: m.headers });
     const parsed = JSON.parse(info.message); const s = ensureSink();
-    const rec = { id: s.box.length + 1, at: new Date().toISOString(), mode: 'sink', intended_to: m.to, replyTo: m.replyTo || null, subject: m.subject, text: m.text, html: m.html, from: parsed.from || null, headers: parsed.headers || null, messageId: info.messageId || (parsed.messageId || null) };
+    const rec = { id: s.box.length + 1, at: new Date().toISOString(), mode: 'sink', intended_to: m.to, replyTo: m.replyTo || null, subject: m.subject, text: m.text, html, from: parsed.from || null, headers: parsed.headers || null, messageId: info.messageId || (parsed.messageId || null) };
     s.box.push(rec);
     if (s.dir) { try { const fs = require('fs'), path = require('path'); fs.mkdirSync(s.dir, { recursive: true }); fs.writeFileSync(path.join(s.dir, String(rec.id).padStart(4, '0') + '.json'), JSON.stringify(rec, null, 1)); } catch (e) { logError('mail-sink', e); } }
     return { mode: 'sink', messageId: rec.messageId || ('sink-' + rec.id) };
@@ -87,7 +89,7 @@ async function send(msg, ctx) {
   try { transport = liveFactory ? liveFactory() : require('nodemailer').createTransport({ service: 'gmail', auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD }, connectionTimeout: 4000, greetingTimeout: 4000, socketTimeout: 5000 }); }
   catch (e) { throw Object.assign(new Error('mail transport failed'), { code: 'mail_failed', cause: e, delivery: 'not_sent' }); }
   try {
-    const info = await withTimeout(transport.sendMail({ from: { name: 'כספכם', address: process.env.GMAIL_USER }, to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html: m.html, headers: m.headers }), SEND_TIMEOUT_MS());
+    const info = await withTimeout(transport.sendMail({ from: { name: 'כספכם', address: process.env.GMAIL_USER }, to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html, headers: m.headers }), SEND_TIMEOUT_MS());
     return { mode: 'live', messageId: (info && info.messageId) || null };
   } catch (e) { throw Object.assign(new Error('mail failed'), { code: 'mail_failed', cause: e, delivery: delivery(e) }); }
 }

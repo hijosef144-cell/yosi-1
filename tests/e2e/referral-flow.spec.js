@@ -1,6 +1,7 @@
 // The family path of the automatic referral (3.12), in a real browser, on the local referral demo (tests/referral-demo-server.js): invented data, a mail SINK as the only mailbox, nothing leaves the machine.
 // First question to the "e-mail" the provider would get: result, the service chooser, the form with its one consent box (the lawyer, 4.12), the success message with the request number, and what the administration shows.
 const { test, expect } = require('@playwright/test');
+const { openScreen } = require('./admin-nav');
 const { startReferralDemo } = require('../referral-demo-server');
 
 const PORT = 4362, BASE = 'http://localhost:' + PORT;
@@ -10,10 +11,10 @@ test.afterAll(async () => { await demo.close(); });
 test.beforeEach(async ({ request }) => { await request.get(BASE + '/__demo/switch?open=1'); });
 
 const FAMILY = { name: 'דנה לוי', phone: '0501234567', email: 'dana.levi@example.test' };
-const TAX = ['עבדתי חלק מהשנה', 'כן', 'לא', 'לא', 'לא'];
+const TAX = ['שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)', 'יותר ממעסיק אחד באותה שנה', /^(לא הוגש ולא קיבלנו|לא - תעזרו לי לבדוק)$/, 'לא היה שינוי', 'לא'];
 async function toResult(page, answers, opts) {
   await page.goto(BASE + '/kaspchem/check/tax-refunds');
-  for (const a of answers) { await page.locator('button', { hasText: new RegExp('^\\s*' + a + '\\s*$') }).first().click(); await page.waitForTimeout(150); }
+  for (const a of answers) { await page.getByRole('radio', { name: a, exact: true }).first().click(); await page.waitForTimeout(150); }
   await page.waitForSelector('.paths');
   if (!(opts && opts.closed)) { const wb = page.locator('#wb-pro'); if (await wb.count()) await wb.click(); }   // the way "I want help from a professional" opens the services
 }
@@ -63,7 +64,7 @@ test('the stop: with the switch closed the family is not offered a choice (the e
 test('the administration shows the referral: state, attempts, the stop switch with its confirmation, and the request page', async ({ page, request }) => {
   await toResult(page, TAX); await page.locator('label.svc', { hasText: 'תיאום מס' }).click(); await page.locator('#cta').click(); await page.waitForSelector('#lead');
   await page.fill('#f-name', FAMILY.name); await page.fill('#f-phone', '0509876543'); await page.fill('#f-email', FAMILY.email); await page.check('#c-consent'); await page.click('#send'); await page.waitForSelector('#done');
-  await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await page.getByRole('button', { name: 'הפניות לספקים', exact: true }).click(); await page.waitForSelector('#refstate');
+  await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await openScreen(page, 'referrals'); await page.waitForSelector('#refstate');
   await expect(page.locator('#refstate')).toContainText('פתוחה'); await expect(page.locator('#refstate')).toContainText('תיבת בדיקות בלבד');
   await expect(page.locator('#reftbl tbody tr').first()).toContainText('נשמרה בתיבת בדיקות'); await expect(page.locator('#reftbl tbody tr').first()).toContainText('1 מתוך 3');
   // the intended recipient is shown to the administrators; date and time on two lines, left to right
@@ -96,9 +97,9 @@ test('the result is short: what came up, then two ways on; nothing long is shown
   if (page.viewportSize().width < 700) { const h = (await page.locator('#result').boundingBox()).height; expect(h).toBeLessThan(1150); }   // the closed result block was about 2800 px tall on a phone before the short layout
   // the first way: every next step and every official link, as one simple action each
   await page.locator('#wb-self').click(); await expect(page.locator('#wb-self')).toHaveAttribute('aria-expanded', 'true'); await expect(page.locator('#way-self')).toBeVisible(); await expect(page.locator('#way-pro')).toBeHidden();
-  await expect(page.locator('#way-self')).toContainText('הצעד הבא'); const go = page.locator('#way-self .go-official').first(); await expect(go).toBeVisible(); await expect(go).toHaveText(/^לבדיקה באתר /); await expect(go).toHaveAttribute('href', /^https:\/\//);
+  await expect(page.locator('#way-self')).toContainText('מה עושים'); const go = page.locator('#way-self .go-official').first(); await expect(go).toBeVisible(); await expect(go).toHaveText(/^לבדיקה באתר /); await expect(go).toHaveAttribute('href', /^https:\/\//);
   // the long label with the form number and the date the link was checked are kept, one tap away
-  const more = page.locator('#way-self .links-more').first(); await expect(more).toHaveJSProperty('open', false); await more.locator('summary').click(); await expect(more).toContainText('הקישור נבדק');
+  const more = page.locator('#way-self .rs-more').first(); await expect(more).toHaveJSProperty('open', false); await more.locator('summary').click(); await expect(more).toContainText('הקישור נבדק');
   // the second way: the services, the prices, the way to the form; the first closes
   await page.locator('#wb-pro').click(); await expect(page.locator('#way-pro')).toBeVisible(); await expect(page.locator('#way-self')).toBeHidden(); await expect(page.locator('label.svc')).toHaveCount(2); await expect(page.locator('#cta')).toBeVisible();
   await page.locator('#wb-pro').click(); await expect(page.locator('#way-pro')).toBeHidden();   // pressing the open one closes it
@@ -125,9 +126,9 @@ test('a general finding is not a service: the choice is the family\'s own, nothi
 test('the progress bar: a check inside each finished step and a visible percentage, on a phone too, nothing clipped', async ({ page }) => {
   await page.goto(BASE + '/kaspchem/check/tax-refunds');
   await expect(page.locator('.pmeta .pct b')).toHaveText('0%'); await expect(page.locator('.progress.segs span .ck')).toHaveCount(0);
-  await page.locator('button', { hasText: /^\s*עבדתי חלק מהשנה\s*$/ }).first().click(); await expect(page.locator('.progress.segs span.done .ck')).toHaveCount(1);
+  await page.getByRole('radio', { name: 'שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)', exact: true }).first().click(); await expect(page.locator('.progress.segs span.done .ck')).toHaveCount(1);
   const pct = page.locator('.pmeta .pct b'); await expect(pct).toHaveText(/^[1-9]\d?%$/);
-  await page.locator('button', { hasText: /^\s*כן\s*$/ }).first().click(); await expect(page.locator('.progress.segs span.done .ck')).toHaveCount(2);
+  await page.getByRole('radio', { name: 'יותר ממעסיק אחד באותה שנה', exact: true }).first().click(); await expect(page.locator('.progress.segs span.done .ck')).toHaveCount(2);
   // the percentage is inside the screen and not cut; the step line ("question X of Y") is for screen readers only, so it does not repeat the bar
   const vw = page.viewportSize().width; const box = await pct.boundingBox(); expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(vw);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vw + 1);
@@ -230,7 +231,7 @@ test('the administration explains a referral held for different contact details 
   const row = (rid, why) => JSON.stringify({ v: 1, request_id: rid, applicant_id: 1, service_id: 502, service_name: '[דמו] תיאום מס', pricing_id: 602, price: 80, professional_id: 701, provider_name: '[דמו] נותן שירות לדוגמה', recipient: 'demo-provider@example.test', consent_version: 'x', consent_at: new Date().toISOString(), fields_sent: [], status: 'held', attempts: 0, last_error: why, created_at: new Date().toISOString() });
   for (const [rid, why] of [[9001, 'contact_changed'], [9002, 'contact_unverified'], [9003, 'mail_blocked:stop_switch_closed']]) await demo.pg.query("INSERT INTO settings (key, value, updated_by) VALUES ($1, $2::jsonb, 'test')", ['private.referral.' + rid + '.502', row(rid, why)]);
   try {
-    await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await page.getByRole('button', { name: 'הפניות לספקים', exact: true }).click(); await page.waitForSelector('#reftbl');
+    await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin'); await openScreen(page, 'referrals'); await page.waitForSelector('#reftbl');
     const tr = (rid) => page.locator('#reftbl tbody tr', { has: page.locator('button[data-open="' + rid + '"]') });
     await expect(tr(9001)).toContainText('לא נשלחה: פרטי הפונה ברשומה (שם או דוא״ל) שונים מהפרטים שהפונה אישר'); await expect(tr(9001).locator('button[data-retry]')).toHaveCount(0);
     await expect(tr(9002)).toContainText('לא נשלחה: אי אפשר לאמת שפרטי הפונה ברשומה הם אלה שאושרו'); await expect(tr(9002).locator('button[data-retry]')).toHaveCount(0);

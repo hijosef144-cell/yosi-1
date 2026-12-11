@@ -11,6 +11,7 @@
     'banking-loans': '<path d="M5 18L24 7l19 11z"/><path d="M10 22v16M19 22v16M29 22v16M38 22v16"/><path class="a" d="M5 43h38"/>',
     'household': '<path d="M24 5a12 12 0 0 0-6.5 22v6h13v-6A12 12 0 0 0 24 5z"/><path d="M19 38h10M21 43h6"/><path class="a" d="M21 27l3-7 3 7"/>',
     'education-work': '<path d="M3 18L24 7l21 11-21 11z"/><path d="M12 23.5v9c0 3 5.5 6 12 6s12-3 12-6v-9"/><path class="a" d="M45 18v12"/>',
+    'savings-investment': '<ellipse cx="24" cy="36" rx="13" ry="5"/><path d="M11 36v5c0 2.8 5.8 4 13 4s13-1.2 13-4v-5"/><path class="a" d="M24 28V12M24 18c-3-7-11-7-12-7 0 5 4 9 12 9M24 14c3-7 11-7 12-7 0 5-4 9-12 9"/>',
     // the quick check: a signpost (it points you to the right topic)
     // the deep check: stacked layers (it goes below the surface)
     'deep': '<path d="M24 5l19 9.5L24 24 5 14.5z"/><path d="M5 24l19 9.5L43 24"/><path class="a" d="M5 33.5L24 43l19-9.5"/>',
