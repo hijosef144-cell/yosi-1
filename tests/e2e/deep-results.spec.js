@@ -206,23 +206,25 @@ test.describe('the extended check result as a view (real V6 content)', () => {
     await expect(visibleHigh(page).first().locator('.dl-pro')).toHaveCount(1);
     const own = await page.locator('.rs-filter, .dl-sub, .dl-pro, .dp-because').evaluateAll((els) => els.map((e) => e.textContent).join(' '));
     expect(own.length).toBeGreaterThan(50); expect(own).not.toMatch(/נחזור|נעזור|נטפל|אנחנו נ|להשאיר פרטים/); // the view's own wording promises no help (the finding texts are the content's, scanned elsewhere)
+    await expect(page.locator('#ask')).toHaveCount(0); // a field that came up has a provider: its own way on stands, no plain request beside it
     await noHScroll(page);
   });
 
-  test('no professional lane when: the gate is closed; there is no price; the price is for another topic', async ({ browser }) => {
+  test('no professional lane when: the gate is closed; there is no price; the price is for another topic (with the gate open a plain request is offered instead)', async ({ browser }) => {
     const T = hit.tagTopic, price = { id: 11, topic: T, label: 'ש', price: 1, provider: 'ס', service_id: 5, referral: true };
     const cases = [
-      ['gate closed, price present', (j) => { j.settings = Object.assign({}, j.settings, { legal_approved: false }); j.prices = [price]; }],
-      ['gate open, no price', (j) => { j.settings = Object.assign({}, j.settings, { legal_approved: true }); j.prices = []; }],
-      ['gate open, price of another topic', (j) => { j.settings = Object.assign({}, j.settings, { legal_approved: true }); j.prices = [Object.assign({}, price, { topic: 'no-such-topic' })]; }],
-      ['gate "true" as text', (j) => { j.settings = Object.assign({}, j.settings, { legal_approved: 'true' }); j.prices = [price]; }]
+      ['gate closed, price present', (j) => { j.settings = Object.assign({}, j.settings, { legal_approved: false }); j.prices = [price]; }, 0],
+      ['gate open, no price', (j) => { j.settings = Object.assign({}, j.settings, { legal_approved: true }); j.prices = []; }, 1],
+      ['gate open, price of another topic', (j) => { j.settings = Object.assign({}, j.settings, { legal_approved: true }); j.prices = [Object.assign({}, price, { topic: 'no-such-topic' })]; }, 1],
+      ['gate "true" as text', (j) => { j.settings = Object.assign({}, j.settings, { legal_approved: 'true' }); j.prices = [price]; }, 0]
     ];
-    for (const [name, patch] of cases) {
+    for (const [name, patch, asks] of cases) {
       const ctx = await browser.newContext(), page = await ctx.newPage();
       await withConfig(page, patch); await seed(page, hit.answers); await page.goto(base + '/kaspchem/check/deep');
       await page.locator('#result .head').waitFor({ timeout: 10000 });
       await expect(page.locator('.dl-lane[data-lane="pro"]'), name).toHaveCount(0); await expect(page.locator('.dl-pro'), name).toHaveCount(0);
       await expect(page.locator('#result'), name).not.toContainText('לבעל מקצוע');
+      await expect(page.locator('#ask'), name).toHaveCount(asks);
       await ctx.close();
     }
   });
@@ -235,6 +237,7 @@ test.describe('the extended check result as a view (real V6 content)', () => {
     await expect(page.locator('.dl-lane[data-lane="pro"]')).toHaveCount(0); await expect(page.locator('#result')).not.toContainText('לבעל מקצוע');
     await expect(page.locator('.rs-chip .dp-n')).toHaveCount(0);
     await expect(page.locator('#rs-print')).toBeHidden(); // the stand prints its own sheet
+    await expect(page.locator('#ask')).toHaveCount(0);
     const S = require(path.join(ROOT, 'kaspchem', 'assets', 'station.js'));
     const personal = hit.res.highCards.filter((c) => S.cardSensitive(cfg, c));
     const onlyPersonal = [...new Set(personal.map((c) => c.topicId))].filter((t) => !hit.res.highCards.some((c) => c.topicId === t && !S.cardSensitive(cfg, c)));

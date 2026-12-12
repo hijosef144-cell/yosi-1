@@ -835,7 +835,7 @@ h4.rs-h { font-size: .95rem; }
 html.kst #rs-print { display: none; }   /* the stand has its own printed sheet */
 @media print {
   html:not(.kst) .wz-bar, html:not(.kst) .wz-stage .side, html:not(.kst) .crumb, html:not(.kst) .dp-phases, html:not(.kst) .progress { display: none !important; }
-  html:not(.kst) .result .cta-row, html:not(.kst) .rs-filter, html:not(.kst) .dl-lanes, html:not(.kst) .dp-tog-row, html:not(.kst) .rs-tog-row, html:not(.kst) .result .dp-fill, html:not(.kst) .rs-caret, html:not(.kst) #lead-slot, html:not(.kst) .ms-box { display: none !important; }
+  html:not(.kst) .result .cta-row, html:not(.kst) .rs-filter, html:not(.kst) .dl-lanes, html:not(.kst) .dp-tog-row, html:not(.kst) .rs-tog-row, html:not(.kst) .result .dp-fill, html:not(.kst) .rs-caret, html:not(.kst) #lead-slot, html:not(.kst) .ms-box, html:not(.kst) .ask-way { display: none !important; }
   html:not(.kst) .result { background: #fff !important; color: #000 !important; box-shadow: none !important; padding: 0 !important; }
   html:not(.kst) .result h1, html:not(.kst) .result .dp-resultsub span, html:not(.kst) .rs-big, html:not(.kst) .rs-caveat, html:not(.kst) .rs-counts span, html:not(.kst) .result .prelim, html:not(.kst) .result .brand-sign, html:not(.kst) .result .bigcap, html:not(.kst) .result .big, html:not(.kst) .result .sub { color: #000 !important; }
   html:not(.kst) .rs-sheet { margin: 1rem 0 0; padding: 0; background: #fff; }

@@ -27,6 +27,10 @@ const noHelpOffer = async (page) => {
   expect((await other.boundingBox()).height).toBeGreaterThanOrEqual(44);
 };
 
+// The two tests that use noHelpOffer are about the self-help screen as it is while requests are closed. Since 12.12 an open gate adds a plain request where a field has no provider
+// (tests/e2e/inquiry-no-provider.spec.js), so the page's configuration is answered here with the gate closed.
+const closeGate = (page) => page.route('**/api/kaspchem/config', async (route) => { const res = await route.fetch({ maxRetries: 3 }); const j = await res.json(); await route.fulfill({ response: res, json: { ...j, settings: { ...j.settings, legal_approved: false } } }); });
+
 test('landing: ten topics, RTL, no horizontal scroll', async ({ page }, ti) => {
   await page.goto('/kaspchem');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
@@ -44,7 +48,8 @@ test('landing: reduced motion keeps tiles static', async ({ browser, baseURL }, 
   await ctx.close();
 });
 
-test('wizard: found result, back/forward, branching; the result has no help button, contact form or thank-you panel', async ({ page }, ti) => {
+test('wizard: found result, back/forward, branching; while requests are closed the result has no help button, contact form or thank-you panel', async ({ page }, ti) => {
+  await closeGate(page);
   await page.goto('/kaspchem/check/mortgage');
   await expect(page.locator('h1')).toContainText('משכנתה');
   await expect(page.locator('.pmeta')).toContainText('שאלה 1');
@@ -67,6 +72,7 @@ test('wizard: found result, back/forward, branching; the result has no help butt
 });
 
 test('wizard: insufficient and none outcomes', async ({ page }) => {
+  await closeGate(page);
   await page.goto('/kaspchem/check/household');
   await pick(page, 'אף פעם');
   await pick(page, 'דלג על השאלה');

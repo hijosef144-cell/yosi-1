@@ -13,10 +13,9 @@ const configArrived = (page) => page.waitForResponse('**/api/kaspchem/config').t
 const arriveAll = async (page) => { await page.evaluate(async () => { for (let y = 0; y <= document.documentElement.scrollHeight; y += 300) { window.scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 60)); } window.scrollTo({ top: 0, behavior: 'instant' }); }); await page.waitForTimeout(1100); };
 
 test('requests closed: the page promises nothing; the truthful sentences are shown', async ({ page }) => {
-  test.slow();   // six page loads
-  // the last three: approved, with a price that no question screen would offer (a general price, one of the quick check, one of a check that is not served)
-  for (const [settings, prices] of [[{}, []], [{ legal_approved: true }, []], [{ legal_approved: false }, [{ topic: 'tax-refunds', id: 1 }]],
-    [{ legal_approved: true }, [{ topic: null, id: 1 }]], [{ legal_approved: true }, [{ topic: 'quick', id: 1 }]], [{ legal_approved: true }, [{ topic: 'no-such-check', id: 1 }]]]) {
+  test.slow();   // four page loads
+  // without the legal approval nothing is open, with or without a price (a text "true" is not an approval)
+  for (const [settings, prices] of [[{}, []], [{ legal_approved: false }, []], [{ legal_approved: false }, [{ topic: 'tax-refunds', id: 1 }]], [{ legal_approved: 'true' }, [{ topic: 'tax-refunds', id: 1 }]]]) {
     await page.unrouteAll(); await fakeConfig(page, settings, prices);
     const got = configArrived(page); await page.goto('/kaspchem'); await got;
     await openQuestions(page);
@@ -40,6 +39,19 @@ test('requests open (legal approval and a price with an active provider): the ga
   await expect(page.locator('#prov-list li')).toContainText('250.5 ₪');
   await expect(page.locator('#prov-list li')).toContainText('נותן שירות עצמאי שמשתף איתנו פעולה');
   await noHScroll(page);
+});
+
+test('requests open and no provider offered yet: a request can be left, so the open sentences are shown, and no provider is named', async ({ page }) => {
+  test.slow();   // four page loads
+  // nothing offered at all, or only prices that no question screen would offer (a general price, one of the quick check, one of a check that is not served)
+  for (const prices of [[], [{ topic: null, id: 1, provider: 'ס' }], [{ topic: 'quick', id: 1, provider: 'ס' }], [{ topic: 'no-such-check', id: 1, provider: 'ס' }]]) {
+    await page.unrouteAll(); await fakeConfig(page, { legal_approved: true }, prices);
+    const got = configArrived(page); await page.goto('/kaspchem'); await got;
+    await openQuestions(page);
+    for (const n of [0, 1]) await expect(page.locator('.when-open').nth(n)).toBeVisible();
+    for (const n of [0, 1]) await expect(page.locator('.faq .when-closed').nth(n)).toBeHidden();
+    await expect(page.locator('#prov-list')).toBeHidden();
+  }
 });
 
 test('the address: shown large, copied with one press, and the mail link opens a message to it', async ({ page, context }) => {

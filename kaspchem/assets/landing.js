@@ -61,12 +61,11 @@
   fetch('/api/kaspchem/config').then(function (r) { return r.ok ? r.json() : null; })
     .then(function (c) {
       if (!c) return;
-      // Requests are really open only when some check would actually offer one: the legal approval AND an offered price (approved, public, backed by an active provider: what the config returns)
-      // that belongs to one of the regular checks served now. The same rule as the question screens (referralReady in wizard.js): a general price, or one of a route that offers no request, opens nothing.
-      // Only then do the sentences that speak of leaving a request or being connected appear; otherwise the page keeps the sentences that are true today.
+      // Requests are open once the legal approval is in: every regular check then offers one, a provider's service where there is an offered price and otherwise a plain request to Kaspchem
+      // (referralReady and askReady in wizard.js). Only then do the sentences that speak of leaving a request appear; otherwise the page keeps the sentences that are true today.
+      // A provider is named only where the config offers its price for a regular check.
       var checks = (c.topics || []).filter(function (t) { return t.kind !== 'router' && t.kind !== 'deep'; }).map(function (t) { return t.id; });
-      var offered = (c.prices || []).some(function (p) { return !!p && checks.indexOf(p.topic) !== -1; });
-      var open = !!(c.settings && c.settings.legal_approved === true) && offered;
+      var open = !!(c.settings && c.settings.legal_approved === true);
       document.documentElement.classList.toggle('kasp-open', open);
       if (open) providers(c, checks);
       // The extended check (stage 5) is offered only when the config says it is switched on and can run.

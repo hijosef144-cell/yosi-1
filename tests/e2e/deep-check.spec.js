@@ -95,13 +95,16 @@ async function drive(page, cfg, policy, opt) {
 const cardsIn = (page, tier) => page.locator('#result .dp-' + tier + ' .dp-card');
 async function counts(page) { return { high: await cardsIn(page, 'high').count(), missing: await cardsIn(page, 'missing').count(), low: await cardsIn(page, 'low').count() }; }
 const phone = () => '0505' + String(Math.floor(Math.random() * 900000) + 100000);
-// Version 1.0: a result screen has no call to action and no contact form; the only way on is the link "לבדוק תחום אחר" (at least 44px tall).
+// A result has no call to action of its own and no open form. Since 12.12 (owner) a family is offered one plain request where no field that came up has an active provider (here none has):
+// one button, nothing about a provider being given the details. Besides it, the only way on is the link "לבדוק תחום אחר" (at least 44px tall).
 const noHelpOffer = async (page) => {
   for (const sel of ['#cta', '#lead', '#lead-slot', '#send', '#f-name', '#f-phone', '#f-email', '#c-contact', '#c-mkt', '#done', '#result .more']) await expect(page.locator(sel), sel).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'אני רוצה עזרה בבדיקה' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'אני רוצה עזרה בבדיקה' })).toHaveCount(0);
-  const text = await page.locator('#app').innerText();
-  expect(text).not.toContain('נחזור'); expect(text).not.toContain('השארת פרטים');
+  await expect(page.locator('#ask')).toHaveCount(1); await expect(page.locator('#ask-slot')).toBeEmpty();
+  await expect(page.locator('.ask-way')).toContainText('הפרטים לא יועברו לנותן שירות בלי אישורכם.');
+  const text = await page.locator('#app').innerText(), own = await page.locator('.ask-way').innerText();
+  expect(text.split('נחזור').length, 'a call back is mentioned only by the plain request').toBe(own.split('נחזור').length); expect(text).not.toContain('השארת פרטים');
   const other = page.getByRole('link', { name: 'לבדוק תחום אחר', exact: true });
   await expect(other).toBeVisible();
   await expect(other).toHaveAttribute('href', '/kaspchem');
@@ -144,7 +147,7 @@ test.describe('deep check on the published ten', () => {
     await expect(page.locator('.crumb')).toContainText('בדיקה מעמיקה');
   });
 
-  test('flow on the published ten: phases, progress that never goes down, the profile once, a result with no help button or contact form, a request of topic deep stored through the API', async ({ page, request }) => {
+  test('flow on the published ten: phases, progress that never goes down, the profile once, a result with one plain request and no open form, a request of topic deep stored through the API and from the screen', async ({ page, request }) => {
     const { cfg } = await configOf();
     await recordProgress(page);
     await openDeep(page);
@@ -182,6 +185,12 @@ test.describe('deep check on the published ten', () => {
     expect(list.length).toBe(1); expect(list[0].topic).toBe('deep');
     const d = (await adminGet('/requests/' + list[0].id)).request;
     expect(d.findings).toEqual(E.deepFindingIds(res));
+    // the same from the screen: the plain request, with the contact consent only, accepted by the server
+    await page.locator('#ask').click();
+    await page.fill('#f-name', 'בדיקת כפתור'); await page.fill('#f-phone', phone()); await page.fill('#f-email', 'family@example.test'); await page.check('#c-contact');
+    await page.locator('#send').click();
+    await expect(page.locator('#ask-slot #done')).toContainText('מספר פנייה', { timeout: 10000 });
+    expect((await adminGet('/requests?topic=deep')).requests.length).toBe(2);
   });
 
   test('back goes to the previous question and may lower the progress; a reload resumes where the visitor was; stale saved answers are dropped', async ({ page }) => {
