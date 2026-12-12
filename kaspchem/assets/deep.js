@@ -300,6 +300,8 @@
     if (C.wirePrint) C.wirePrint(box);
     // 1.1 item 16: several services together, the fields that came up as likely first (nothing happens while the switch is off)
     if (n && C.offerServices) C.offerServices(box, box.querySelector('.dp-cta'), hi.map(function (c) { return c.topicId; }), { title: 'בתחומים שעלו בבדיקה' });
+    // where no field that came up has an active provider, the family may still ask to be called back
+    if ((n || mi.length) && C.offerAsk) C.offerAsk(box.querySelector('.dp-cta'), hi.map(function (c) { return c.topicId; }));
     [].forEach.call(box.querySelectorAll('.dp-tog'), function (tog) {
       tog.addEventListener('click', function () {
         var more = document.getElementById(tog.getAttribute('aria-controls')), open = tog.getAttribute('aria-expanded') === 'true';

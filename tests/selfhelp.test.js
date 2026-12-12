@@ -93,7 +93,10 @@ test('the professional option and the form exist only behind the lead gate AND a
   assert.ok(wiz.includes('function multiOn() { return leadOpen() && settings.multi_service_enabled === true && !STATION && offered().length > 1 && topicPrices().every(referable); }'));
   assert.ok(wiz.includes('function offered() { return prices.filter(function (p) { return referable(p) && p.topic; }); }'));
   assert.ok(wiz.includes("return prices.filter(function (p) { return p && p.topic === topic.id; });"), "only prices of this topic (the config returns approved AND public rows only)");
-  assert.equal(wiz.split('leadOpen()').length - 1, 4, 'the gate is tested in three places (referralReady, multiOn and the offer of help written on an answer), besides its definition');
+  // 12.12 (owner): where no provider is active in the field, a plain request to Kaspchem, behind the same gate and never on the stand
+  assert.ok(wiz.includes("function askReady() { return leadOpen() && !STATION && topic.kind !== 'router' && topic.kind !== 'deep' && topicPrices().length === 0; }"));
+  assert.ok(wiz.includes('if (!leadOpen() || STATION || !before || ids.some('), 'the extended check: the same gate, never on the stand');
+  assert.equal(wiz.split('leadOpen()').length - 1, 6, 'the gate is tested in five places (referralReady, multiOn, askReady, offerAsk and the offer of help written on an answer), besides its definition');
   // 1.1: "... and help me get it" is written on an answer only when the gate is open AND there is an approved public price for the subject; never at the stand
   assert.ok(wiz.includes('if (!o.helpLabel || STATION || !leadOpen()) return o.label;'));
   assert.ok(wiz.includes('return prices.some(function (p) { return p && subjects.indexOf(p.topic) !== -1; }) ? o.helpLabel : o.label;'));

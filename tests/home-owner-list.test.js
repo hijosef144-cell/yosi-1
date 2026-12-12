@@ -43,7 +43,7 @@ test('"yesh lekha she\'ela": exactly the owner\'s three questions, with the owne
 test('what speaks of leaving a request is hidden unless requests are really open, and a truthful sentence stands in its place', () => {
   const css = read('kaspchem/assets/kaspchem.css'), landing = read('kaspchem/assets/landing.js');
   assert.match(css, /^\.when-open \{ display: none; \}$/m);
-  assert.ok(landing.includes('var open = !!(c.settings && c.settings.legal_approved === true) && offered;') && landing.includes("document.documentElement.classList.toggle('kasp-open', open);"));
+  assert.ok(landing.includes('var open = !!(c.settings && c.settings.legal_approved === true);') && landing.includes("document.documentElement.classList.toggle('kasp-open', open);"));
   assert.ok(landing.includes('if (open) providers(c, checks);'), 'providers are listed only while requests are open');
   assert.ok(landing.includes("var checks = (c.topics || []).filter(function (t) { return t.kind !== 'router' && t.kind !== 'deep'; })"), 'only a price of a regular check counts');
   assert.equal(landing.split('kasp-open').length - 1, 1, 'nothing else switches it on, and nothing remembers it');
