@@ -30,15 +30,17 @@ async function serve(ti, slot, set, flag, degrade) {
   if (origSeed === null) { const rt = content.routes.topics.find((t) => t.kind === 'deep'); REAL_READY = { unverified: rt.unverified, approved: rt.approved }; origSeed = content.seed; REAL_REQUIRES = JSON.parse(fs.readFileSync(path.join(ROOT, 'kaspchem', 'content', 'routes.json'), 'utf8')).topics.find((t) => t.kind === 'deep').requires; }
   content.setSeed(origSeed); // the published ten, unless the dev server swaps in the V6 draft below
   const { start } = require(path.join(ROOT, 'tests', 'dev-server'));
-  setReady(true); // TEST FIXTURE: the real route is not approved and lists unverified rules; the readiness gate is tested on its own below
+  setReady(true); // TEST FIXTURE; the readiness gate is tested on its own below
   srv = await start(PORT0[ti.project.name] + slot, { degradeDeep: !!degrade });
   base = 'http://localhost:' + srv.server.address().port;
   delete process.env.TOPICS_FILE;
   if (flag !== undefined) await setFlag(flag);
 }
 const realMode = (on) => { const r = content.routes.topics.find((t) => t.kind === 'deep'); r.requires = on ? REAL_REQUIRES : []; };
-const setReady = (on) => { const r = content.routes.topics.find((t) => t.kind === 'deep'); r.unverified = on ? [] : REAL_READY.unverified; r.approved = on ? true : REAL_READY.approved; };
-async function stop() { if (content && REAL_READY) setReady(false); if (srv) { srv.server.close(); srv = null; } if (content && origSeed) content.setSeed(origSeed); delete process.env.TOPICS_FILE; }
+const NOT_READY = [{ id: 'tax-refunds.tx-grant-2024' }, { id: 'tax-refunds.tx-grant-2025' }];   // TEST FIXTURE: the real route has nothing unread
+const setReady = (on) => { const r = content.routes.topics.find((t) => t.kind === 'deep'); r.unverified = on ? [] : NOT_READY; r.approved = !!on; };
+const restoreReady = () => { const r = content.routes.topics.find((t) => t.kind === 'deep'); r.unverified = REAL_READY.unverified; r.approved = REAL_READY.approved; };
+async function stop() { if (content && REAL_READY) restoreReady(); if (srv) { srv.server.close(); srv = null; } if (content && origSeed) content.setSeed(origSeed); delete process.env.TOPICS_FILE; }
 const setFlag = async (v) => { const r = await fetch(base + '/api/kaspchem/admin/settings', { method: 'PUT', headers: ADM, body: JSON.stringify({ key: 'public.deep_enabled', value: v }) }); expect(r.ok).toBe(true); };
 const adminGet = async (p) => (await fetch(base + '/api/kaspchem/admin' + p, { headers: ADM })).json();
 const configOf = async () => { const j = await (await fetch(base + '/api/kaspchem/config')).json(); const route = j.topics.find((t) => t.kind === 'deep'); return { json: j, route, cfg: route ? E.buildDeep(route, j.topics) : null }; };
@@ -734,7 +736,7 @@ test.describe('dashboard readiness gate', () => {
   const AS_ADMIN = () => base + '/admin/kaspchem/?test=' + encodeURIComponent('yosi@example.test|admin');
   const openSettings = async (page) => { await page.goto(AS_ADMIN()); await openScreen(page, 'deep'); await page.locator('#dp-panel').waitFor(); };
 
-  test('not ready (the real route: wording approved by the owner, the two work-grant rules not yet read by a person): a checklist, the switch is disabled with the explanation, the server refuses with the unmet reasons and writes nothing; nothing leaks to visitors', async ({ page }) => {
+  test('not ready (fixture: two rules not yet read by a person, wording not approved): a checklist, the switch is disabled with the explanation, the server refuses with the unmet reasons and writes nothing; nothing leaks to visitors', async ({ page }) => {
     setReady(false);
     await openSettings(page);
     const panel = page.locator('#dp-panel');
@@ -743,7 +745,7 @@ test.describe('dashboard readiness gate', () => {
     await expect(items).toHaveCount(3);
     await expect(items.nth(0)).toContainText('תוכן V6 מפורסם והתחומים הנדרשים זמינים'); await expect(items.nth(0)).toContainText('מתקיים');
     await expect(items.nth(1)).toContainText('כל כללי V6 הרלוונטיים אומתו מקצועית'); await expect(items.nth(1)).toContainText('לא מתקיים'); await expect(items.nth(1)).toContainText('2 כללים');
-    await expect(items.nth(2)).toContainText('נוסח הבדיקה אושר על ידי הבעלים'); await expect(items.nth(2)).not.toContainText('לא מתקיים');
+    await expect(items.nth(2)).toContainText('נוסח הבדיקה אושר על ידי הבעלים'); await expect(items.nth(2)).toContainText('לא מתקיים');
     await expect(panel.locator('#dp-state')).toHaveText('כבוי');
     await expect(panel.locator('#dpe')).toBeDisabled();
     // nothing of the panel itself sticks out (the admin tab bar scrolls sideways by design, so the whole page is not measured)
@@ -752,7 +754,7 @@ test.describe('dashboard readiness gate', () => {
     const put = (v) => fetch(base + '/api/kaspchem/admin/settings', { method: 'PUT', headers: ADM, body: JSON.stringify({ key: 'public.deep_enabled', value: v }) });
     const r = await put(true);
     expect(r.status).toBe(409); const j = await r.json(); expect(j.error).toBe('deep_not_ready');
-    expect(j.message).toContain('הבדיקה המעמיקה אינה מוכנה להפעלה'); expect(j.message).toContain('כל כללי V6 הרלוונטיים אומתו מקצועית'); expect(j.message).not.toContain('נוסח הבדיקה אושר על ידי הבעלים');
+    expect(j.message).toContain('הבדיקה המעמיקה אינה מוכנה להפעלה'); expect(j.message).toContain('כל כללי V6 הרלוונטיים אומתו מקצועית'); expect(j.message).toContain('נוסח הבדיקה אושר על ידי הבעלים');
     const st = (await adminGet('/settings')).settings.filter((x) => x.key === 'public.deep_enabled'); expect(st.length).toBe(0);
     const cfgj = await (await fetch(base + '/api/kaspchem/config')).json();
     expect(cfgj.topics.some((t) => t.kind === 'deep')).toBe(false); expect('deep_enabled' in cfgj.settings).toBe(false);

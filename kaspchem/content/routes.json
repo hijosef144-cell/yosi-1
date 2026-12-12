@@ -2375,14 +2375,7 @@
         "payslip-rights.emp#past",
         "tax-refunds.events#reserve"
       ],
-      "unverified": [
-        {
-          "id": "tax-refunds.tx-grant-2024"
-        },
-        {
-          "id": "tax-refunds.tx-grant-2025"
-        }
-      ],
+      "unverified": [],
       "approved": true,
       "maxPath": 90,
       "lanes": {

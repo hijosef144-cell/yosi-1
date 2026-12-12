@@ -16,9 +16,10 @@ const origSeed = content.seed;
 // The real route requires V6 shapes. The published ten run it only in the TEST-ONLY reduced mode (the dev server serves the route without `requires`); `realMode(true)` switches back.
 const ROUTE_DEEP = content.routes.topics.find((t) => t.kind === 'deep'), REAL_REQUIRES = JSON.parse(JSON.stringify(ROUTE_DEEP.requires));
 const realMode = (on) => { ROUTE_DEEP.requires = on ? REAL_REQUIRES : []; };
-// The real route is NOT ready (14 unverified rules: the 13 older ones and the spouse module's tax rule tx-jobs-sp, wording not approved). The tests switch it on with a fixture; `setReady(false)` restores the real state.
+// The real route is ready (nothing unread, wording approved). `setReady(false)` puts an invented unread list on it, so the gate itself stays tested.
 const READY0 = { unverified: ROUTE_DEEP.unverified, approved: ROUTE_DEEP.approved };
-const setReady = (on) => { ROUTE_DEEP.unverified = on ? [] : READY0.unverified; ROUTE_DEEP.approved = on ? true : READY0.approved; };
+const NOT_READY = [{ id: 'tax-refunds.tx-grant-2024' }, { id: 'tax-refunds.tx-grant-2025' }];   // TEST FIXTURE: the real route has nothing unread
+const setReady = (on) => { ROUTE_DEEP.unverified = on ? [] : NOT_READY; ROUTE_DEEP.approved = on ? true : READY0.approved; };
 let srv, base; const sent = [];
 const ADMIN = { 'x-test-user': 'yosi@example.test|admin', 'x-kaspchem': '1' };
 const A = '/api/kaspchem/admin';
@@ -83,7 +84,8 @@ test('readiness gate: not ready (rules nobody has read yet) → the checklist sa
     const rd = (await call('GET', A + '/deep/readiness', null, ADMIN)).body;
     assert.equal(rd.ready, false); assert.equal(rd.on, false);
     assert.deepEqual(rd.items.map((i) => [i.id, i.ok]), [['content', true], ['verified', false], ['approved', true]]); // degraded test content satisfies the content item; the other two are real
-    assert.equal(rd.items[1].detail.length, 2);   // 1.1: only the two work-grant cards still wait for a person to read them assert.ok(rd.items[1].label === 'כל כללי V6 הרלוונטיים אומתו מקצועית');
+    assert.equal(rd.items[1].detail.length, 2);   // the two invented unread cards of the fixture
+    assert.ok(rd.items[1].label === 'כל כללי V6 הרלוונטיים אומתו מקצועית');
     const flagRow = async () => (await srv.pg.query("SELECT value FROM settings WHERE key = 'public.deep_enabled'")).rows.map((x) => JSON.stringify(x.value));
     const stored0 = await flagRow();
     const r = await setFlag(true);

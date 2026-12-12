@@ -1,9 +1,6 @@
 {
   "about": "Working notes of the deep check: why a rule is still unverified, and why each rule is about the person it is classified for. Read by the server and by the tests only.",
-  "unverified": {
-    "tax-refunds.tx-grant-2024": "הנוסח תוקן ונבדק מול מדריך רשות המסים (1.1, 7.12). עדיין לא קרא אותו אדם: בעל הארגון או רואה חשבון.",
-    "tax-refunds.tx-grant-2025": "הנוסח תוקן ונבדק מול מדריך רשות המסים (1.1, 7.12). עדיין לא קרא אותו אדם: בעל הארגון או רואה חשבון."
-  },
+  "unverified": {},
   "classes": {
     "lost-funds.lf-savings": "כספים ופוליסות על שם המשיב/ה (מקומות עבודה, חשבונות, הצעות שקיבל/ה). אין בשאלת המשפחה אירוע שמזין אותם לבן משפחה אחר.",
     "lost-funds.lf-bank": "כספים ופוליסות על שם המשיב/ה (מקומות עבודה, חשבונות, הצעות שקיבל/ה). אין בשאלת המשפחה אירוע שמזין אותם לבן משפחה אחר.",

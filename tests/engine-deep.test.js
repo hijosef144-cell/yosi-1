@@ -680,9 +680,9 @@ test('per-person expansion (engine, toy content): copies are made from the origi
   assert.ok(L.lintDeep(mkRoute(['t.leaky']), topics, { noStats: true }).errors.some((e) => /נשען על תשובה של המשיב/.test(e)));
 });
 
-test('route: only the two work-grant cards are still unverified (no person has read them yet); they exist and are flagged; everything checked or switched off left the list; the owner approved the route (11.12)', { skip: SKIP_V6 }, () => {
+test('route: nothing is unverified (the owner read and approved the two work-grant cards, 12.12); everything checked or switched off left the list; the owner approved the route (11.12)', { skip: SKIP_V6 }, () => {
   assert.equal(ROUTE.approved, true);   // the owner, 11.12: all the questionnaires, the extended one included, may be opened
-  assert.deepEqual(ROUTE.unverified.map((u) => u.id).sort(), ['tax-refunds.tx-grant-2024', 'tax-refunds.tx-grant-2025']);
+  assert.deepEqual(ROUTE.unverified, []);
   // a rule that left the list without being read against its source is a rule that is switched off
   ['housing.hs-daycare', 'education-work.ed-haredi-employment'].forEach((id) => { const [t, r] = id.split('.'); assert.equal(V6.find((x) => x.id === t).rules.find((x) => x.id === r).status, 'inactive', id); });
   // the reasons live in the server's own notes, not in the file the site serves
@@ -691,7 +691,8 @@ test('route: only the two work-grant cards are still unverified (no person has r
   Object.keys(ROUTE.persons.classes).forEach((id) => { assert.ok(!('why' in ROUTE.persons.classes[id]), id); assert.ok(notes.classes[id] && notes.classes[id].length > 10, id); });
   const cfg = E.buildDeep(ROUTE, V6);
   const g = E.evaluateDeep(cfg, walkV6(cfg, Object.assign({}, BASE, { 'tax-refunds.grantfam': ['kids12'], 'tax-refunds.grantyrs': ['y25'], 'tax-refunds.inc': 'i1' })));
-  assert.ok(g.high.find((f) => f.base === 'tax-refunds.tx-grant-2025').unverified);
+  const grant = g.high.find((f) => f.base === 'tax-refunds.tx-grant-2025');
+  assert.ok(grant && !grant.unverified);
   const o = E.evaluateDeep(cfg, walkV6(cfg, WHO2('retire', ['me'], { 'national-insurance.retirefacts': ['onlypension'] })));
   assert.ok(!o.high.find((f) => f.base === 'national-insurance.ni-supplement').unverified);
   assert.deepEqual(L.lintDeep(ROUTE, V6, { noStats: true }).errors, []);
@@ -784,7 +785,7 @@ test('wording: every deep string (route, screens, tile, load/unavailable/coming-
 test('wording, V6 finding texts (not ours): the fields that use the word eligibility or "approved" are listed so a new one is noticed; they say "worth checking", none claims a granted entitlement', { skip: SKIP_V6 }, () => {
   const BAD = /מגיע(ים|ות)? לכם|(?<![א-ת])(זכאים|זכאית|זכאי|זכאות)(?![א-ת])|(?<![א-ת])(מאושר|אושר)(?![א-ת])|זכיתם|הוענק|בוודאות|בטוח שיש|מובטח|תקבלו/, out = [];
   V6.forEach((t) => t.rules.filter((r) => r.status !== 'inactive').forEach((r) => ['title', 'why', 'step', 'refer', 'section'].forEach((k) => { if (BAD.test((r.finding || {})[k] || '')) out.push(t.id + '.' + r.id + '.' + k); })));
-  assert.deepEqual(out.sort(), ["banking-loans.bk-credit-overview.why","housing.hs-disc.title","housing.hs-rentaid.title","housing.hs-rentaid.why","lost-funds.lf-inherit-open.why","lost-funds.lf-inherit-search.step","national-insurance.ni-child-disabled.title","national-insurance.ni-child-disabled.why","national-insurance.ni-disability.title","national-insurance.ni-disability.why","national-insurance.ni-ltc.title","national-insurance.ni-ltc.why","national-insurance.ni-selfclosed.title","national-insurance.ni-selfclosed.why","national-insurance.ni-survivors.title","national-insurance.ni-unemp.why","payslip-rights.ps-pen-sp.why","payslip-rights.ps-pen.why","tax-refunds.tx-grant-2024.step","tax-refunds.tx-grant-2024.title","tax-refunds.tx-grant-2025.step","tax-refunds.tx-grant-2025.title"]);
+  assert.deepEqual(out.sort(), ["banking-loans.bk-credit-overview.why","housing.hs-disc.title","housing.hs-rentaid.title","housing.hs-rentaid.why","lost-funds.lf-inherit-open.why","lost-funds.lf-inherit-search.step","national-insurance.ni-child-disabled.title","national-insurance.ni-child-disabled.why","national-insurance.ni-disability.title","national-insurance.ni-disability.why","national-insurance.ni-ltc.title","national-insurance.ni-ltc.why","national-insurance.ni-selfclosed.title","national-insurance.ni-selfclosed.why","national-insurance.ni-survivors.title","national-insurance.ni-unemp.why","payslip-rights.ps-pen-sp.why","payslip-rights.ps-pen.why","tax-refunds.tx-grant-2024.step","tax-refunds.tx-grant-2024.title","tax-refunds.tx-grant-2024.why","tax-refunds.tx-grant-2025.step","tax-refunds.tx-grant-2025.title","tax-refunds.tx-grant-2025.why"]);
   // the 5 neutral "מאושר" uses of the previous round are among them or have been rephrased by the strict word-boundary check: no entitlement is ever granted in these texts, they all start from "כדאי לבדוק"
   V6.forEach((t) => t.rules.filter((r) => r.status !== 'inactive').forEach((r) => assert.match(r.finding.title, /^(כדאי|גם אחרי|הצעה)/)));
 });
