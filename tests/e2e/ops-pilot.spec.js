@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openScreen } = require('./admin-nav');
 // 2.12 (owner brief): in the browser, on the local test server (in-memory database, invented data):
 //   the admin: "cancelled" / "not relevant" need a written reason; the reason shows with the request and the list shows the new status
 const ADMIN_H = { 'x-test-user': 'yosi@example.test|admin', 'x-kaspchem': '1' };
@@ -12,7 +13,7 @@ test('admin: a request is cancelled or marked not relevant only with a written r
   expect(lead.ok(), await lead.text()).toBe(true);
   await page.goto(AS_ADMIN);
   await expect(page.getByRole('heading', { name: 'סקירה' })).toBeVisible();   // the application is up (a click before that can be lost)
-  await page.getByRole('button', { name: 'בקשות טיפול' }).click();
+  await openScreen(page, 'requests');
   await page.locator('tr.click', { hasText: 'משפחת סגירה ' + ti.project.name }).first().click();
   const dr = page.locator('.drawer');
   await expect(dr.locator('#dreasonw')).toBeHidden();

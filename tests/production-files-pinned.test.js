@@ -27,11 +27,15 @@ const read = (f) => norm(fs.readFileSync(path.join(ROOT, f)));
 // 4.12 (the lawyer's answers of 04.12.2026): kaspchem-lead.js accepts only the current wording version of the one consent box (consentVersion, otherwise consent_outdated, nothing stored) and verifies the e-mail address right before anything is stored or sent (question 17, email-check.js: form and mail domain, no message to anyone). netlify.toml: on the kaspchem.com host only, the Matzpen pages that load analytics are moved to matzpenkalkali.com (the Kaspchem privacy policy says no analytics). Pins updated in the same commit; tests/referral.test.js, tests/email-check.test.js and tests/kaspchem-domain-analytics.test.js prove the behavior.
 // 4.12 (same day): netlify.toml writes the Hebrew addresses of those rules percent-encoded; Netlify had dropped the twelve rules that held other characters. Pin updated in the same commit; tests/kaspchem-domain-analytics.test.js proves it.
 // 6.12 (owner, basic SEO, branch seo-basics): netlify.toml gains only additions: eight rules that match only the kaspchem.com host (privacy, terms, accessibility, the internal instruction file, favicon.ico) and a noindex header for /admin/*. No existing rule, header, gate, API or admin path changed. Pin updated in the same commit; tests/seo-basics.test.js proves it.
+// 4.12 (owner, issue 22, alternative A, isolated branch): admin-entry.js also accepts our own Google session (google-auth.js, a signed cookie) before asking Netlify Identity, and does not ask Identity at all once KASPCHEM_ADMIN_AUTH=google is set. authorizeAdmin and the allow-list (auth.js) are unchanged and decide for both doors. Pin updated in the same commit; tests/admin-google-signin.test.js proves the behaviour.
+// 7.12 (owner, 1.1 item 15): Google is the only way into the administration. kaspchem-admin.mjs passes no other identity to admin-entry.js, which reads only our signed session; auth.js and its allow-list are unchanged.
+// 7.12 (owner, 1.1 item 16): kaspchem-lead.js accepts a list of chosen services (items) and hands them to multi-service.js, which is closed unless public.multi_service_enabled; a request with one service or none runs as before. tests/multi-service.test.js proves it.
+// 11.12 (owner: the logo under every message the site sends): ops-alert.js adds an HTML part with the same words and the logo; who gets an alert, when, and its text are unchanged (tests/mail-logo.test.js).
 const IDENTICAL = {
   'kaspchem/assets/engine.js': '9b5f172b8c945717', 'netlify.toml': '8558d9a4c60aa974',
-  'netlify/functions/_kaspchem/admin-entry.js': '6fcac9a291a5ba53', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '847d6dcd0e23412d',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
-  'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': 'd5784b3bb3596db4', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
-  'netlify/functions/kaspchem-admin.mjs': '7da5363373286015', 'netlify/functions/kaspchem-config.js': '2cce4be0d08b8aad', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'ef4b552366e63e49', 'netlify/functions/send-results.js': 'a28bff58bfae355a',
+  'netlify/functions/_kaspchem/admin-entry.js': '87ce56ef4c139a49', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '9ee1ef3b28cdc040',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
+  'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': '2ccd25a91174e997', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
+  'netlify/functions/kaspchem-admin.mjs': 'b24dfa402760754a', 'netlify/functions/kaspchem-config.js': 'c11bede96d1bc769', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'ec57af0dfc820844', 'netlify/functions/send-results.js': 'a28bff58bfae355a',
 };
 
 test('authentication, the allow-list, the public configuration, the lead and impact functions, the questionnaires, the alerts and the Netlify settings are exactly as they went live', () => {
@@ -41,6 +45,17 @@ test('authentication, the allow-list, the public configuration, the lead and imp
 // The older PATCH /pricing/:id as it went live (P1, owner-approved, replaces it with the guarded version below): the test puts it back in place of the guarded block before comparing everything else.
 const PRICING_LIVE = ["on('PATCH', '/pricing/(\\\\d+)', async (c, id) => {", '  await assertCompensationAllowed(c.body);', "  await db.query('UPDATE pricing SET service_id=$1, professional_id=$2, label=$3, price=$4, cost=$5, commission=$6, notes=$7, approved=false, approved_by=NULL, approved_at=NULL, public=false WHERE id=$8',",
   '    priceFields(c.body).concat([idOf(id)]));', "  await audit(c.me.email, 'pricing.update', 'pricing', id, {});", '  return { ok: true };', '});'].join('\n');
+const STATS_LIVE = [
+  "on('GET', '/stats', async () => {",
+  "  const [byStatus, byTopic, money] = await Promise.all([",
+  "    db.query('SELECT ' + closure.SHOWN_STATUS('r') + ' AS status, count(*)::int AS n FROM treatment_requests r GROUP BY 1'),",
+  "    db.query('SELECT topic, count(*)::int AS n FROM treatment_requests GROUP BY topic ORDER BY n DESC'),",
+  "    db.query(\"SELECT coalesce(sum(amount),0) AS revenue, coalesce(sum(cost),0) AS cost, count(*)::int AS n FROM revenues WHERE status = 'approved'\")",
+  "  ]);",
+  "  const m = money[0];",
+  "  return { byStatus, byTopic, approved: { revenue: Number(m.revenue), cost: Number(m.cost), profit: Number(m.revenue) - Number(m.cost), count: m.n } };",
+  "});", ""].join('\n');
+
 test('admin-router.js differs from the live version in exactly these places: the catalog hook, the service-guard require, the PATCH /services handler (the owner-approved block), the PATCH /pricing handler (P1, the owner-approved guard, with the mapping of the database rule of migration 003) and the catalog lock (the list of older write routes, the check before them, the refusal of the catalog switches at the start of the settings route) and the four older write handlers (each carries, inside its own statement, the condition that closes the window of opening the catalog switch)', () => {
   let src = read('netlify/functions/_kaspchem/admin-router.js');
   const p1s = src.indexOf('// P1: a price that the provider catalog links'), p1h = src.indexOf("on('PATCH', '/pricing/(\\\\d+)'", p1s), p1e = src.indexOf('\n});\n', p1h) + 5;
@@ -58,6 +73,36 @@ test('admin-router.js differs from the live version in exactly these places: the
   const ap = src.slice(aps, ape); src = src.slice(0, aps) + APPROVE_LIVE + src.slice(ape);
   assert.match(ap, /const afterAssessment = c\.body\.after_assessment === true;/); assert.match(ap, /WHERE id = \$3 AND \(price IS NOT NULL OR \$4::boolean\) RETURNING id/); assert.match(ap, /throw new HttpError\(400, 'price_required'\)/);
   assert.equal(sha(ap), sha(ap), 'pinned below by content checks: an approval without a number needs the explicit flag; everything else as before');
+  // 1.1 (7.12): a questionnaire is checked by content.contentErrors (the topic check on its own, plus the deep check for deep-only items), and the first publication of a topic keeps the built-in
+  // questionnaire as version 0, so there is a way back. The live lines are put back before comparing; the new block is pinned here (tests/backend.test.js and tests/deep-only-content.test.js prove it).
+  const zs = src.indexOf('  // The first publication of a topic:'), ze = src.indexOf('c.me.email]);\n', zs) + 'c.me.email]);\n'.length;
+  assert.ok(zs > 0 && ze > zs, 'the version-0 block is there');
+  const zero = src.slice(zs, ze); src = src.slice(0, zs) + src.slice(ze);
+  assert.equal(sha(zero), '7675be7cf8bfaf38', 'the version-0 block is pinned');
+  assert.equal(src.split('await content.contentErrors(topic, ').length - 1, 2);
+  src = src.replace('const errors = await content.contentErrors(topic, cfg);', 'const errors = engine.lint(cfg);').replace('const errors = await content.contentErrors(topic, d.content);', 'const errors = engine.lint(d.content);');
+  // 1.1 item 16 (owner, 7.12): the request view also lists the family's other requests, and the switch for choosing several services is a boolean whose change is announced. Taken out and pinned here;
+  // tests/multi-service.test.js proves the behavior.
+  const fs0 = src.indexOf('  // >>> 1.1 item 16\n'), fe = src.indexOf('  // <<< 1.1 item 16\n', fs0) + '  // <<< 1.1 item 16\n'.length;
+  assert.ok(fs0 > 0 && fe > fs0, 'the family block is there');
+  const family = src.slice(fs0, fe); src = src.slice(0, fs0) + src.slice(fe);
+  const own = src.split('\n').filter((l) => l.endsWith('// 1.1 item 16'));
+  src = src.split('\n').filter((l) => !l.endsWith('// 1.1 item 16')).join('\n');
+  assert.equal(own.length, 2); assert.equal(sha(family + own.join('\n')), '7717be0439bac3e2');
+  // 1.1 item 5 (owner, 7.12, the administration screens): the numbers of the overview (completed this month, requests by week, what waits for approval), the filter by provider, the time of the last change in
+  // the list, and the settings route no longer hands out the ledger of the referrals; the two read-only routes live in admin-overview-routes.js. The live lines are put back before comparing and the new
+  // blocks are pinned here; tests/admin-overview.test.js proves the behavior.
+  const five = [];
+  src = src.replace(/^[ \t]*\/\/ >>> 1\.1 item 5 \(([a-z ]+)\)[^\n]*\n[\s\S]*?^[ \t]*\/\/ <<< 1\.1 item 5 \(\1\)\n/gm, (all, name) => {
+    five.push(all);
+    if (name === 'stats') return STATS_LIVE;
+    if (name === 'settings') return "  const rows = await db.query('SELECT key, value, updated_by, updated_at FROM settings ORDER BY key');\n";
+    return '';
+  });
+  assert.equal(five.length, 4, 'the four item 5 blocks are there'); assert.equal(sha(five.join('')), '1219c1766535c753', 'the item 5 blocks are pinned');
+  const wired = src.split('\n').filter((l) => /^const overview = require\('\.\/admin-overview-routes'\);|^overview\.register\(on\);$/.test(l));
+  assert.equal(wired.length, 2, 'the read-only routes are registered once');
+  src = src.split('\n').filter((l) => !wired.includes(l)).join('\n').replace('r.created_at, r.updated_at, r.consent_marketing', 'r.created_at, r.consent_marketing');
   let lines = src.split('\n');
   // the four older write handlers are taken out FIRST and pinned one by one (below); everything else must be as it went live
   const take = (start) => { const a = lines.findIndex((l) => l.startsWith(start)); assert.ok(a > 0, start); let b = a; while (lines[b] !== '});') b++; return lines.splice(a, b - a + 1).join('\n'); };

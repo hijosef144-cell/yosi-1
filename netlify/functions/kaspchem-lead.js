@@ -6,8 +6,10 @@ const content = require('./_kaspchem/content');
 const db = require('./_kaspchem/db');
 const { opsAlert } = require('./_kaspchem/ops-alert');
 const referral = require('./_kaspchem/referral');   // 3.12: the automatic referral of the request to the provider of the chosen service (see referral.js)
+const multiService = require('./_kaspchem/multi-service');   // 1.1 item 16: several services at once, one request and one referral each (closed unless public.multi_service_enabled)
 const referralGuard = require('./_kaspchem/referral-guard');   // 3.12 hardening (audit F2): the same person asking for the same service again within 24 hours creates no second request or message
 const contactNote = require('./_kaspchem/contact-note');   // a shared phone: the details this requester confirmed are kept on the request when the applicant record holds others
+const ackMail = require('./_kaspchem/ack-mail');   // 1.1 item 2: the acknowledgement to the family. Built off: nothing is sent unless private.ack_email_enabled is true
 const emailCheck = require('./_kaspchem/email-check');   // 4.12 (the lawyer, question 17): the address is verified behind the scenes before anything is stored or sent
 const engine = require('../../kaspchem/assets/engine.js');
 
@@ -30,8 +32,9 @@ exports.handler = async (event) => {
     const gate = await db.query("SELECT value FROM settings WHERE key = 'public.legal_approved'");
     if (!gate.length || gate[0].value !== true) throw new HttpError(403, 'not_open', 'השארת פרטים תיפתח בקרוב.');
 
-    const topic = await content.loadTopic(String(b.topic || ''));
+    let topic = await content.loadTopic(String(b.topic || ''));
     if (!topic) throw new HttpError(400, 'bad_topic');
+    topic = content.standalone(topic); // a topic check is judged without the deep-only questions and rules
     // The deep check is accepted only while it is switched on (public.deep_enabled). Switched off, it is an unknown topic: visitors cannot use it.
     let deep = null;
     if (topic.kind === 'deep') {
@@ -50,8 +53,9 @@ exports.handler = async (event) => {
     // 3.12: the family chose one service (pricingId) and confirmed that its details go to THAT provider. Since the lawyer's answers of 04.12.2026 the page shows ONE box for both; it also says which wording
     // it showed, and a request made under another wording (a page left open across an update) is refused, so the recorded consent is always the text the family saw. Everything is checked before anything
     // is stored: an offer that is gone (the stop switch, a paused provider, a price that changed) is refused with nothing saved, so a consent is never recorded for a transfer that cannot happen.
-    let offer = null, rctx = null;
-    if (b.pricingId !== undefined && b.pricingId !== null) {
+    let offer = null, rctx = null, several = null;
+    if (b.items !== undefined) several = await multiService.precheck(event, b);   // several services: the same checks for each one, before anything is stored
+    else if (b.pricingId !== undefined && b.pricingId !== null) {
       if (b.consentTransfer !== true) throw new HttpError(400, 'transfer_consent_required', 'כדי להעביר את הפנייה לנותן השירות יש לאשר את תיבת ההסכמה להעברה');
       if (b.consentVersion !== referral.CONSENT_VERSION) throw new HttpError(409, 'consent_outdated', 'נוסח ההסכמה באתר התעדכן. רעננו את הדף ושלחו שוב.');
       if (topic.kind === 'deep' || topic.kind === 'router') throw new HttpError(400, 'bad_topic');
@@ -92,6 +96,11 @@ exports.handler = async (event) => {
     if (!mailbox.ok) throw new HttpError(400, mailbox.reason === 'unverified' ? 'email_unverified' : 'bad_email', mailbox.message);
 
     const typed = { name, phone, email };
+    if (several) {
+      const sent = await multiService.submit({ chosen: several, typed, topic, versionLabel: deep ? deep.versionLabel : topic.versionLabel, answers, outcome, findingIds, ipHash: hash });
+      await ackMail.acknowledge(event, email, sent.multi.map((x) => x.ref).filter(Boolean));
+      return json(200, sent);
+    }
     const fingerprint = offer ? referral.contactHash(typed) : null;   // who is asking: the typed details, never the phone number alone
     const base = [name, phone, email, topic.id, topic.questionnaireId, deep ? deep.versionLabel : topic.versionLabel, JSON.stringify(answers), outcome,
       JSON.stringify(findingIds), false, offer ? referral.CONSENT_VERSION : CONSENT_VERSION, hash, offer ? offer.service_id : null, offer ? offer.professional_id : null]; // no marketing consent is asked or recorded (decision 2); the column stays false
@@ -123,6 +132,7 @@ exports.handler = async (event) => {
     // 3.12: the referral itself. It never throws (the request is stored); the answer says only what the family may know: the state in words and the names it already saw.
     let referred = null;
     if (offer) referred = await referral.refer({ rid: rows[0].id, applicantId: rows[0].applicant_id, offer, applicant: { name, phone, email }, topic, findingIds, ipHash: hash, ctx: rctx });
+    await ackMail.acknowledge(event, email, [Number(rows[0].id)]);
     return json(200, referred ? { ok: true, ref: Number(rows[0].id), referral: referred } : { ok: true, ref: Number(rows[0].id) });
   } catch (e) {
     if (e instanceof HttpError) return fail(e.status, e.code, e.userMessage);

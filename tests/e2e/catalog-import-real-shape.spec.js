@@ -1,6 +1,7 @@
 // The import screen with a file in the STRUCTURE of the owners' real sheet (tests/fixtures/catalog-sheet-real-shape.csv: invented data, the same 24 headers, title rows above the header, placeholder rows,
 // phones as numbers without the zero, shekel and percent formats, a sheet topic the system does not have) and with providers that are paused or archived. Local demo server, in-memory database, no network.
 const fs = require('fs');
+const { openScreen } = require('./admin-nav');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
 const { startDemo } = require('../catalog-demo-server');
@@ -13,7 +14,7 @@ test.afterAll(async () => { await new Promise((r) => demo.server.close(r)); awai
 const ready = (page) => page.waitForFunction(() => document.querySelector('#ct-root') && !document.querySelector('.ct-loading'));
 async function open(page) {
   await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin');
-  await page.getByRole('button', { name: 'קטלוג ספקים' }).click(); await ready(page);
+  await openScreen(page, 'catalog'); await ready(page);
   await page.locator('.ct-nav button', { hasText: 'ייבוא מהגיליון' }).click(); await ready(page);
 }
 const dlg = (page) => page.locator('.ce-modal');

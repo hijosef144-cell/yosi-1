@@ -44,18 +44,65 @@ test('the sheet: title, date, number, disclaimer, grouped findings with official
   assert.ok(html.includes(S.T.sheetTitle) && html.includes(S.T.sheetDisc) && html.includes(S.T.sheetFoot));
   assert.ok(html.includes('&lt;b&gt;לבדוק&lt;/b&gt;'), 'the title is escaped');
   assert.equal((html.match(/kst-sh-box/g) || []).length, 1, 'one tick box, for the one full finding');
-  assert.ok(html.includes('harb.cma.gov.il')); assert.equal((html.match(/<h2>/g) || []).length, 2, 'one group heading + "what now"; the empty group is not printed');
+  assert.ok(html.includes('harb.cma.gov.il')); assert.equal((html.match(/<h2>/g) || []).length, 1, 'one card, headed by its title; the empty group prints nothing');
+  assert.ok(html.includes(S.T.sheetFirst) && !html.includes(S.T.sheetRest), 'one finding: no second page');
+  assert.ok(!html.includes('ריק'), 'the name of an empty group is not printed');
+  // the owner's sheet of 7.12: the official logo on a drawn dark band, the number of topics, the preliminary wording and the signature
+  assert.match(html, /<svg class="kst-sh-band"[^>]*><rect[^>]*fill="#0e3b41"/); assert.ok(html.includes('src="/kaspchem/assets/brand/03-transparent.png"'));
+  assert.match(html, /<p class="kst-sh-count"><b>1<\/b>/); assert.ok(html.includes('כספכם – אל תוותרו על שלכם.') && html.includes('kaspchem.com'));
+  assert.ok(html.includes(S.T.sheetDo) && html.includes('למה אחת') && html.includes('צעד אחד'));
+  assert.doesNotMatch(html, /assets\/logos\/|<button|<a /, 'no logo of a public body, no buttons or links of the web page');
   assert.ok(html.includes('kst-sh-priv') && html.includes(S.T.sheetPrivItem));
   assert.ok(html.includes('kst-qrsvg') && html.includes(S.T.sheetNext2));
   const noQr = S.sheetHtml({ date: 'x', no: 'K-AAAA', groups: [], qr: null });
   assert.doesNotMatch(noQr, /kst-qrsvg/); assert.ok(!noQr.includes(S.T.sheetNext2), 'no QR, no sentence about scanning it');
 });
 
-test('the sheet leaves out the long explanation by default, and decodes percent-codes of Hebrew letters in an address for reading', () => {
-  const m = { date: 'x', no: 'K-AAAA', groups: [{ name: 'g', items: [{ kind: 'full', title: 'T1', why: ['LONGWHY'], step: ['S1'], url: 'https://boi.org.il/%D7%90' }] }], qr: null };
-  const short = S.sheetHtml(m); assert.doesNotMatch(short, /LONGWHY/); assert.match(short, /S1/);
-  assert.match(S.sheetHtml(Object.assign({ withWhy: true }, m)), /LONGWHY/);
-  assert.ok(short.includes('boi.org.il/א')); assert.equal(S.shownUrl('https://x/%E0%A4%A'), 'https://x/%E0%A4%A', 'a broken code is left as it is');
+test('without a short text of its own, a finding is printed with one sentence of explanation, and an address that can be typed (the site, and what to look for on it)', () => {
+  const m = { date: 'x', no: 'K-AAAA', groups: [{ name: 'g', items: [{ kind: 'full', title: 'T1', why: ['LONGWHY'], step: ['S1'], url: 'https://boi.org.il/information/very/long/path/', label: 'קו המשווה להלוואות (בנק ישראל)' }] }], qr: null };
+  const short = S.sheetHtml(m); assert.match(short, /LONGWHY/); assert.match(short, /S1/);   // every card says in a sentence why it came up, and what to do
+  assert.match(S.sheetHtml({ date: 'x', no: 'K-AAAA', qr: null, groups: [{ name: 'g', items: [{ kind: 'full', title: 'T', why: ['משפט ראשון. משפט שני.'], step: [], url: '' }] }] }), /<p class="kst-sh-why">משפט ראשון\.<\/p>/);
+  // 1.1: only the first sentence of every line of the next step, and the address without its prefix
+  assert.deepEqual(S.firstSentences(['שכירים: בדקו באתר. אחר כך הגישו.\nעצמאים: בדקו דוח שנתי (טופס 1301). ועוד משפט.', 'בלי נקודה']), ['שכירים: בדקו באתר.', 'עצמאים: בדקו דוח שנתי (טופס 1301).', 'בלי נקודה']);
+  assert.equal(S.where('https://www.btl.gov.il/benefits/Pages/%D7%90.aspx', 'דמי לידה: תנאי הזכאות (ביטוח לאומי)'), 'btl.gov.il · לחפש ״דמי לידה: תנאי הזכאות״');
+  assert.equal(S.where('https://www.nevo.co.il/law_html/law00/70305.htm', 'חוק'), '', 'a page of law text is no address for a family');
+  assert.equal(S.where('https://www.btl.gov.il/Laws1/00_0082_000000.pdf', 'חוק'), '', 'nor is a document');
+  assert.equal(S.where('kaspchem.com/kaspchem/check/mortgage', 'משכנתאות'), 'kaspchem.com · בוחרים ״משכנתאות״', 'the quick check sends to our own site');
+  assert.ok(short.includes('<bdi dir="ltr">boi.org.il</bdi> · לחפש ״קו המשווה להלוואות״') && !short.includes('very/long/path'), 'no long address on paper');
+  const aside = 'במצבים כאלה (' + 'עבודה אצל כמה מעסיקים, '.repeat(3) + 'ועוד) המס שנוכה לא תמיד תואם את המצב בפועל, ולכן כדאי לבדוק את זה מול רשות המסים לפני שמוותרים על החזר.';
+  assert.equal(S.brief(aside + ' משפט שני.'), 'במצבים כאלה המס שנוכה לא תמיד תואם את המצב בפועל, ולכן כדאי לבדוק את זה מול רשות המסים לפני שמוותרים על החזר.');
+  assert.equal(S.shownUrl('https://x/%E0%A4%A'), 'https://x/%E0%A4%A', 'a broken code is left as it is');
+});
+
+test('the short text of the content: it replaces the screen text, a folded card joins its rules, and a title is written as a line of a list', () => {
+  const one = S.paper({ title: 'כדאי לבדוק דבר', why: ['ארוך'], step: ['ארוך'], url: 'https://x.gov.il/a', print: [{ why: 'קצר', do: 'עושים', at: 'gov.il · לחפש ״א״' }] });
+  assert.deepEqual(one, { title: 'לבדוק דבר', why: 'קצר', act: ['עושים'], at: 'gov.il · לחפש ״א״' });
+  const two = S.paper({ title: 'כדאי לבדוק מענק', print: [{ why: 'לשנת א.', do: 'מגישים.', at: 'gov.il' }, { why: 'לשנת ב.', do: 'מגישים.', at: 'gov.il' }] });
+  assert.deepEqual(two, { title: 'לבדוק מענק', why: 'לשנת א. לשנת ב.', act: ['מגישים.'], at: 'gov.il' });
+  assert.equal(S.paper({ title: 'T', why: ['מן המסך.'], step: ['צעד.'], url: '', print: [{ why: 'a', do: 'b', at: 'c' }, null] }).why, 'מן המסך.', 'a card whose rules do not all have one keeps the screen text');
+  assert.equal(S.paper({ title: 'כדאי לבדוק', print: [{ title: 'כותרת קצרה', why: 'a', do: 'b', at: 'c' }] }).title, 'כותרת קצרה');
+});
+
+test('the order of the screen is kept: five findings with room on the first page, the others after them, and no steps there when they are very many', () => {
+  const sheet = (n) => S.sheetHtml({ date: 'x', no: 'K-AAAA', qr: null, groups: Array.from({ length: n }, (_, i) => ({ name: 'תחום', items: [{ kind: 'full', title: 'ממצא ' + i, why: ['למה ' + i + '.'], step: ['צעד ' + i + '.'], url: '' }] })) });
+  const seven = sheet(7);
+  assert.ok(seven.includes(S.T.sheetRest) && seven.indexOf('ממצא 4') < seven.indexOf(S.T.sheetRest) && seven.indexOf('ממצא 5') > seven.indexOf(S.T.sheetRest));
+  assert.equal((seven.match(/kst-sh-why/g) || []).length, 5, 'the explanation is on the first page only');
+  assert.ok(seven.includes('צעד 6.'));
+  assert.ok(!sheet(21).includes('צעד 20.') && sheet(21).includes('ממצא 20'), 'very many: the others keep title and address, in letters of the same size');
+  assert.doesNotMatch(sheet(21), /kst-many|kst-few/);
+});
+
+test('on the private V6 content: every active finding has its short text, and no text of the pension check sends to Har HaKesef for deposits', { skip: SKIP_V6 }, () => {
+  const V6 = JSON.parse(fs.readFileSync(V6F, 'utf8')).topics;
+  V6.forEach((t) => t.rules.filter((r) => r.status !== 'inactive').forEach((r) => {
+    const p = r.finding.print;
+    assert.ok(p && p.why && p.do && p.at, r.id + ' has a short text');
+    assert.ok(p.why.length <= 100 && p.do.length <= 110 && p.at.length <= 70, r.id + ' is short: ' + [p.why.length, p.do.length, p.at.length].join('/'));
+    assert.doesNotMatch(JSON.stringify(p), /https?:|\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+/, r.id + ' has no long address');
+  }));
+  const pay = V6.find((t) => t.id === 'payslip-rights');
+  pay.rules.concat([{ id: 'messages', finding: { step: JSON.stringify(pay.messages) } }]).forEach((r) => assert.doesNotMatch((r.finding.step || '') + ((r.finding.print || {}).do || ''), /\(או ב(ה)?הר הכסף\)|ובהר הכסף/, r.id));
 });
 
 test('a private item prints no title, no reason and no address', () => {

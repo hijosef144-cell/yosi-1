@@ -24,15 +24,15 @@ const strings = (x, out, p) => {
   return out;
 };
 
-test('all 40 rules: a next step in plain Hebrew and an official https link on a government or Bank of Israel domain, with the date it was checked', () => {
-  assert.equal(rules.length, 40);
+test('all 48 rules (the two renewals of 1.1 and the savings and investment questionnaire of 11.12 included): a next step in plain Hebrew and an official https link on a government or Bank of Israel domain, with the date it was checked', () => {
+  assert.equal(rules.length, 48);
   const checkLink = (id, o) => {
     assert.ok(o && typeof o === 'object', id + ' official');
     const u = new URL(o.url);
     assert.equal(u.protocol, 'https:', id + ' https');
     assert.ok(HOST_OK(u.hostname), id + ' host ' + u.hostname);
     assert.ok(typeof o.label === 'string' && o.label.length >= 6 && o.label.length <= 110, id + ' label');
-    assert.match(o.checked, /^2026-11-\d\d$/, id + ' checked date');
+    assert.match(o.checked, /^2026-1[12]-\d\d$/, id + ' checked date');
   };
   rules.forEach(({ id, f }) => {
     assert.equal(typeof f.step, 'string', id + ' step');
@@ -55,7 +55,7 @@ function withoutGatedHome(html) {
   const rest = html.replace(/<(p|span) class="when-open">[\s\S]*?<\/\1>/g, '');
   assert.ok(!rest.includes('class="when-open"'), 'every gated sentence is a closed element');
   assert.match(read('kaspchem/assets/kaspchem.css'), /^\.when-open \{ display: none; \}\r?$/m, 'hidden by default');
-  return rest;
+  return rest.replace('אנחנו נשמח לשמוע ממך הערות והארות.', '');   // the owner's own words (11.12): an invitation to comment, not an offer of help
 }
 
 test('no text on the public pages promises help, a call back or personal advice from Kaspchem', () => {
@@ -80,7 +80,7 @@ test('no finding asserts an entitlement or promises a result', () => {
 // The rest of the result code still carries no help button, form or call-back wording.
 function withoutGatedReferral(src) {
   const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); assert.ok(a > 0 && b > a, 'gated block not found: ' + from); return s.slice(0, a) + s.slice(b); };
-  const SLOT = "if (referralReady() && res.outcome === 'found') html += '<div id=\"lead-slot\"></div>';";
+  const SLOT = "if (referralReady() && outcome === 'found') html += '<div id=\"lead-slot\"></div>';";   // 1.1: `outcome` is res.outcome after findings whose last day passed are left out
   const WIRE = "var cta = document.getElementById('cta'); if (cta) cta.addEventListener('click', openForm);";   // acts only when the gated block put a #cta on the screen
   assert.ok(src.includes(SLOT), 'the form slot is guarded'); assert.ok(src.includes(WIRE));
   return cut(cut(src.replace(SLOT, '').replace(WIRE, ''),'/* ---- the way on from a result', '/* ---- the quick check'), '/* ---------- the request form', '  function countUp');
@@ -88,9 +88,15 @@ function withoutGatedReferral(src) {
 test('the professional option and the form exist only behind the lead gate AND an approved public price for the topic', () => {
   const wiz = read('kaspchem/assets/wizard.js');
   assert.ok(wiz.includes('function leadOpen() { return settings.legal_approved === true; }'));
-  assert.ok(wiz.includes('function referralReady() { return leadOpen() && topicPrices().length > 0; }'));
+  assert.ok(wiz.includes('function referralReady() { return !multiOn() && leadOpen() && topicPrices().length > 0; }'));
+  // 1.1 item 16: the list of several services is behind the same gate, and behind its own switch (the boolean true only), with offers from the approved and public rows
+  assert.ok(wiz.includes('function multiOn() { return leadOpen() && settings.multi_service_enabled === true && !STATION && offered().length > 1 && topicPrices().every(referable); }'));
+  assert.ok(wiz.includes('function offered() { return prices.filter(function (p) { return referable(p) && p.topic; }); }'));
   assert.ok(wiz.includes("return prices.filter(function (p) { return p && p.topic === topic.id; });"), "only prices of this topic (the config returns approved AND public rows only)");
-  assert.equal(wiz.split('leadOpen()').length - 1, 2, 'the gate is tested in one place (referralReady), besides its definition');
+  assert.equal(wiz.split('leadOpen()').length - 1, 4, 'the gate is tested in three places (referralReady, multiOn and the offer of help written on an answer), besides its definition');
+  // 1.1: "... and help me get it" is written on an answer only when the gate is open AND there is an approved public price for the subject; never at the stand
+  assert.ok(wiz.includes('if (!o.helpLabel || STATION || !leadOpen()) return o.label;'));
+  assert.ok(wiz.includes('return prices.some(function (p) { return p && subjects.indexOf(p.topic) !== -1; }) ? o.helpLabel : o.label;'));
   assert.equal(wiz.split('pathsHtml()').length - 1, 2, 'the block is rendered in one place only, besides its definition');
   assert.ok(!wiz.includes('c-mkt') && !/consentMarketing/.test(wiz), 'no marketing consent box and nothing sent for marketing');
 });

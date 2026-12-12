@@ -1,6 +1,7 @@
 'use strict';
 const { json, fail, logError } = require('./_kaspchem/http');
 const content = require('./_kaspchem/content');
+const { publicTopics } = require('./_kaspchem/public-content');   // only what the browser needs leaves the server
 const db = require('./_kaspchem/db');
 const offers = require('./_kaspchem/catalog-engagement-check');   // which approved, public prices a family may see (an active, authorized provider is required)
 
@@ -24,7 +25,9 @@ exports.handler = async (event) => {
     // Switched on but not runnable (a part the route requires is not served): the same as off for visitors, nothing about it is revealed.
     let deepOn = settings.deep_enabled === true;
     if (deepOn) { try { const d = await content.loadDeepConfig(); deepOn = !!d && !d.unavailable; } catch (e) { deepOn = false; } }
+    // which findings are filed as a claim (ids only): the result cards say so, whether or not the extended check is switched on
+    const route = topics.find((t) => t.kind === 'deep'), claim = (route && route.lanes && route.lanes.claim) || [];
     if (!deepOn) { topics = topics.filter((t) => t.kind !== 'deep'); delete settings.deep_enabled; }
-    return json(200, { ok: true, topics, settings, prices }, { 'Cache-Control': 'public, max-age=60' });
+    return json(200, { ok: true, topics: publicTopics(topics), settings, prices, claim }, { 'Cache-Control': 'public, max-age=60' });
   } catch (e) { logError('config', e); return fail(500, 'server_error'); }
 };

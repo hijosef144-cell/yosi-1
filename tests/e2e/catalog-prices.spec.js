@@ -1,6 +1,7 @@
 // Catalog admin screens, stage 5b-3 (the PRICES: the layers of an engagement, the link of an approved price, and the screen of all the prices), in a real browser (the four projects of playwright.config.js).
 // The server is the local demo (tests/catalog-demo-server.js): the real admin page and the real function code on an in-memory Postgres with invented "[דמו]" data. Nothing here touches Neon or any network.
 const fs = require('fs');
+const { openScreen } = require('./admin-nav');
 const { test, expect } = require('@playwright/test');
 const { startDemo } = require('../catalog-demo-server');
 
@@ -15,7 +16,7 @@ async function open(page) {
   const writes = [];
   page.on('request', (r) => { if (r.url().includes('/api/') && r.method() !== 'GET') { const u = new URL(r.url()); writes.push({ method: r.method(), path: u.pathname.replace('/api/kaspchem/admin', ''), body: r.postData() ? JSON.parse(r.postData()) : null, csrf: r.headers()['x-kaspchem'] }); } });
   await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin');
-  await page.getByRole('button', { name: 'קטלוג ספקים' }).click(); await ready(page);
+  await openScreen(page, 'catalog'); await ready(page);
   return writes;
 }
 async function nav(page, screen) { await page.locator('.ct-nav button', { hasText: screen }).click(); await ready(page); }
@@ -166,7 +167,7 @@ test('a price that the older pricing screen moved: the screen of the prices and 
   await open(page); await q('UPDATE pricing SET service_id = 2 WHERE id = 2'); await nav(page, 'מחירים'); await page.locator('#cp-f').selectOption('linked_problem');
   const table = body(page).locator('table'); await expect(table.locator('tbody tr')).toHaveCount(2); await expect(table).toContainText('אינו מתאים להתקשרות');
   await openEngagement(page, 15, 1); await expect(body(page)).toContainText('מאושר ויש לו סכום, אך אינו שייך לשירות הזה או לנותן השירות הזה'); await expect(page.locator('.ct-price-approved')).toContainText('מאושר, אך אינו מתאים להתקשרות');
-  await demo.setMode('big'); await page.reload(); await page.getByRole('button', { name: 'קטלוג ספקים' }).click(); await ready(page); await nav(page, 'מחירים');
+  await demo.setMode('big'); await page.reload(); await openScreen(page, 'catalog'); await ready(page); await nav(page, 'מחירים');
   await expect(body(page).locator('table tbody tr')).toHaveCount(50); await expect(page.locator('.ct-pager')).toContainText('1–50 מתוך 260'); await page.locator('[data-cpp="1"]').click(); await expect(page.locator('.ct-pager')).toContainText('51–100 מתוך 260'); await page.locator('[data-cpp="-1"]').click(); await expect(page.locator('.ct-pager')).toContainText('1–50 מתוך 260');
 });
 

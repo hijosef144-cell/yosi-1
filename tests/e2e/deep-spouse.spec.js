@@ -38,8 +38,15 @@ const noHScroll = async (page) => expect(await page.evaluate(() => document.docu
 const nothingSticksOut = async (page) => expect(await page.evaluate(() => { const vw = document.documentElement.clientWidth; return [].filter.call(document.querySelectorAll('body *'), (e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 2.5 || r.left < -2.5) && !e.closest('#kp-defs') && !e.closest('.hp') && !e.closest('.qk-coin'); }).map((e) => e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className)); })).toEqual([]);
 const plain = (q) => q.options.filter((o) => !o.unknown);
 function nonePick(q) { const ex = q.options.filter((o) => o.exclusive && !o.unknown)[0]; return q.multi ? [(ex || plain(q)[0]).id] : plain(q)[0].id; }
+// "Skip" and "prefer not to answer" are the link "דלג על השאלה", not cards; a rarer situation sits under "עוד מצבים".
 async function answerOne(page, q, val) {
-  for (const id of [].concat(val)) await page.getByRole(q.multi ? 'checkbox' : 'radio', { name: q.options.find((o) => o.id === id).label, exact: true }).click();
+  for (const id of [].concat(val)) {
+    const o = q.options.find((x) => x.id === id);
+    if (o.skip || o.pna) { await page.locator('#dp-skip').click(); return; }
+    const card = page.getByRole(q.multi ? 'checkbox' : 'radio', { name: o.label, exact: true });
+    if (!(await card.isVisible())) await page.locator('.opts-more summary').click();
+    await card.click();
+  }
   if (q.multi) await page.locator('#mgo').click();
 }
 async function open(page, station) {
@@ -82,7 +89,7 @@ test.describe('the spouse module on the V6 draft', () => {
     const run = await drive(page, cfg, Object.assign({}, WORKS, WIFE), async (q) => {
       if (q.id === 'profile.spouseworks') {
         await expect(page.locator('.q .help')).toContainText('בן/בת זוג עצמאי/ת אינו נבדק בשלב זה');
-        await expect(page.getByRole('radio')).toHaveText(['שכיר/ה כיום', 'היה/הייתה שכיר/ה בשש השנים האחרונות, אבל לא כיום', 'אחר: עצמאי/ת, לא עובד/ת, או שאין בן/בת זוג']);
+        await expect(page.getByRole('radio')).toHaveText(['אברך כולל, בלי עבודה כשכיר בשנים האלה', 'שכיר/ה היום', 'היה/הייתה שכיר/ה, אבל לא היום', 'אחר: עצמאי/ת, לא עובד/ת, או שאין בן/בת זוג']);
         await shot(page, ti, 'q-spouseworks');
       }
       if (isSp(q.id)) {
@@ -104,6 +111,28 @@ test.describe('the spouse module on the V6 draft', () => {
     expect(new Set(sp.map(titleOf)).size).toBe(2);                                                       // two different cards, never the same one twice
     await nothingSticksOut(page); await noHScroll(page);
     await shot(page, ti, 'result-couple', '#dp-sec-high .dp-card-for');
+  });
+
+  test('the same finding for both spouses is one card, "for you and your spouse", with the spouse\'s own wording folded inside', async ({ page }, ti) => {
+    const cfg = await configOf();
+    await open(page);
+    const BOTH = Object.assign({}, WORKS, WIFE, { 'tax-refunds.events': ['jobs'], 'tax-refunds.letters': 'never' });
+    const run = await drive(page, cfg, BOTH, async (q) => { if (q.id === 'tax-refunds.events_sp') await expect(page.locator('.q details.explain summary')).toHaveText('מה הכוונה?'); });
+    const res = E.evaluateDeep(cfg, run.answers);
+    const mine = res.highCards.find((c) => c.id === 'tax-refunds.tx-jobs'), theirs = res.highCards.find((c) => c.id === 'tax-refunds.tx-jobs-sp');
+    expect(!!mine && !!theirs).toBe(true);
+    await expandHigh(page);
+    const card = page.locator('#dp-sec-high .dp-card[data-cid="tax-refunds.tx-jobs"]');
+    await expect(card).toHaveCount(1);
+    await expect(page.locator('#dp-sec-high .dp-card[data-cid="tax-refunds.tx-jobs-sp"]')).toHaveCount(0);
+    await expect(card.locator('summary .dp-chip')).toHaveText('לך ולבן/בת הזוג');
+    await expect(card.locator('.dp-subjnote')).toHaveCount(0);
+    if (!(await card.locator('details.rs-det').getAttribute('open') !== null)) await card.locator('summary.rs-sum').click();
+    await card.locator('details.rs-also summary').click();
+    await expect(card.locator('details.rs-also')).toContainText(theirs.why.slice(0, 40));
+    await expect(page.locator('#result .rs-big')).toHaveText(String(res.highCards.length - 1));   // counted once
+    await nothingSticksOut(page); await noHScroll(page);
+    await shot(page, ti, 'result-both', '#dp-sec-high .dp-card[data-cid="tax-refunds.tx-jobs"]');
   });
 
   test('single earner: one extra question ("does your spouse work?"), "other" asks nothing more about a spouse and shows nothing for one', async ({ page }, ti) => {

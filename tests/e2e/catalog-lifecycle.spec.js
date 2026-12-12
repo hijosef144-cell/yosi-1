@@ -2,6 +2,7 @@
 // The server is the local demo (tests/catalog-demo-server.js): the real admin page and the real function code on an in-memory Postgres with invented "[דמו]" data. Nothing here touches Neon or any network.
 // What the demo cannot produce (a busy server, a cut connection, a gateway page, a refusal with reasons) is put in by intercepting the request.
 const fs = require('fs');
+const { openScreen } = require('./admin-nav');
 const { test, expect } = require('@playwright/test');
 const { startDemo } = require('../catalog-demo-server');
 
@@ -16,7 +17,7 @@ async function open(page) {
   const writes = [];
   page.on('request', (r) => { if (r.url().includes('/api/') && r.method() !== 'GET') { const u = new URL(r.url()); writes.push({ method: r.method(), path: u.pathname.replace('/api/kaspchem/admin', ''), body: r.postData() ? JSON.parse(r.postData()) : null, csrf: r.headers()['x-kaspchem'] }); } });
   await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin');
-  await page.getByRole('button', { name: 'קטלוג ספקים' }).click(); await ready(page);
+  await openScreen(page, 'catalog'); await ready(page);
   return writes;
 }
 async function nav(page, screen) { await page.locator('.ct-nav button', { hasText: screen }).click(); await ready(page); }

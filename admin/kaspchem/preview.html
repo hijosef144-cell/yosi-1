@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>תצוגת בדיקה – ניהול כספכם</title>
+<link rel="icon" href="/kaspchem/favicon-48.png" type="image/png" sizes="48x48">
+<link rel="stylesheet" href="/kaspchem/assets/fonts.css">
+<link rel="stylesheet" href="/kaspchem/assets/kaspchem.css">
+<style>
+  .pv-bar { position: sticky; top: 0; z-index: 60; background: #e3b04b; color: #08262b; text-align: center; font-weight: 700; padding: .35rem .8rem; line-height: 1.45; }
+  .pv-bar a { color: #08262b; }
+  .pv-list { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+  .pv-list a { display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; color: inherit; background: #fff; }
+  .pv-list small { display: block; opacity: .75; }
+  .pv-opts label { display: block; margin: .35rem 0; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">דלג לתוכן הראשי</a>
+<p class="pv-bar" role="note">תצוגת בדיקה: שום דבר לא נשלח ולא נשמר. <a id="pv-home" href="/admin/kaspchem/preview.html">לרשימת הבדיקות</a></p>
+<div class="wz">
+  <header class="wz-bar on-dark">
+    <div class="wrap">
+      <a class="brand" href="/admin/kaspchem/preview.html" aria-label="כספכם – תצוגת בדיקה">
+        <img class="brand-logo" src="/kaspchem/assets/logo-header.webp" width="152" height="33" alt="" decoding="async">
+      </a>
+      <a href="/admin/kaspchem/preview.html" id="all-topics">כל הבדיקות</a>
+    </div>
+  </header>
+  <main class="wz-main" id="main" tabindex="-1">
+    <div class="wz-stage">
+      <aside class="side side-ring" id="kp-ring" aria-hidden="true"></aside>
+      <div class="card" id="app" aria-live="polite"><p>בודקים הרשאה…</p></div>
+      <aside class="side side-jar" id="kp-jar" aria-hidden="true"></aside>
+    </div>
+  </main>
+</div>
+<script src="/kaspchem/assets/icons.js"></script>
+<script src="/kaspchem/assets/engine.js"></script>
+<script src="/kaspchem/assets/progress.js"></script>
+<script src="/kaspchem/assets/deep-art.js"></script>
+<script src="/kaspchem/assets/results-view.js"></script>
+<script src="/admin/kaspchem/preview.js"></script>
+</body>
+</html>

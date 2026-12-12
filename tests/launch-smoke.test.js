@@ -16,7 +16,7 @@ test('the new build (ten topics + quick): every check passes, no information lin
 });
 
 test('the current preview (ten topics, no quick): no failure, one informational line', async () => {
-  const topics = (await content.loadTopics()).filter((t) => t.id !== 'quick' && t.kind !== 'deep'); // an older build has neither
+  const topics = (await content.loadTopics()).filter((t) => !['quick', 'savings-investment'].includes(t.id) && t.kind !== 'deep'); // an older build has none of these
   assert.equal(topics.length, 10);
   const cs = configChecks({ ok: true, topics });
   assert.deepEqual(fails(cs), []); assert.equal(infos(cs).length, 1); assert.match(infos(cs)[0], /not in this deployment/);

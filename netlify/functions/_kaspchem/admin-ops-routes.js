@@ -7,6 +7,7 @@ const db = require('./db');
 const content = require('./content');
 const contactNote = require('./contact-note');
 const engagement = require('./catalog-engagement-check');
+const referral = require('./referral');
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TRANSFER_CONSENT_VERSION = 'admin-confirmed-2026-12';   // the family's agreement is confirmed by the administrator who hands the request over; the lawyer's wording replaces this label
@@ -29,10 +30,16 @@ async function findingTitles(r) {
   return (r.findings || []).map((fid) => { const f = ((topic.rules.find((x) => x.id === fid) || {}).finding) || {}; const t = f.title || fid; return topic.kind === 'router' && f.groupTitle ? f.groupTitle + ': ' + t : t; });
 }
 
+// What a provider is told about the check: when the service belongs to a field other than the check's (a request that was one of several), only what is of the service's own field (referral.js).
+async function handoffTitles(r) {
+  if (r.service_topic && r.service_topic !== r.topic) return referral.titlesForService(r.topic, r.findings, r.service_topic);
+  return findingTitles(r);
+}
+
 // Everything that must hold before a request may be handed over. Returns the list of what is missing (an empty list = ready) plus the names involved.
 async function readiness(rid) {
   const [r] = await db.query(
-    `SELECT r.id, r.topic, r.status, r.findings, r.consent_contact, r.service_id, r.professional_id, a.name, a.phone, a.email, s.name AS service_name, p.name AS professional_name, ${contactNote.FLAG('r')} AS other_contact
+    `SELECT r.id, r.topic, r.status, r.findings, r.consent_contact, r.service_id, r.professional_id, a.name, a.phone, a.email, s.name AS service_name, s.topic AS service_topic, p.name AS professional_name, ${contactNote.FLAG('r')} AS other_contact
      FROM treatment_requests r JOIN applicants a ON a.id = r.applicant_id LEFT JOIN services s ON s.id = r.service_id LEFT JOIN professionals p ON p.id = r.professional_id WHERE r.id = $1`, [rid]);
   if (!r) throw new HttpError(404, 'not_found');
   const missing = [];
@@ -101,7 +108,7 @@ function register(on, deps) {
     if (!Number.isInteger(Number(c.body.professional_id)) || !Number.isInteger(Number(c.body.service_id))) throw new HttpError(400, 'confirm_target_required', 'יש לאשר מול נותן השירות והשירות שהוצגו');
     if (Number(c.body.professional_id) !== Number(r.professional_id) || Number(c.body.service_id) !== Number(r.service_id)) throw new HttpError(409, 'assignment_changed', 'השיוך השתנה מאז שהוצג. בדקו שוב ואשרו מחדש');
     if (missing.length) throw new HttpError(409, 'handoff_not_ready', missing.map((k) => REASONS[k]).join('; '));
-    const titles = await findingTitles(r);
+    const titles = await handoffTitles(r);
     const message = [
       'פנייה מכספכם (מספר ' + r.id + ')',
       'לכבוד ' + r.professional_name,

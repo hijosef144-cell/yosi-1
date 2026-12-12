@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openScreen } = require('./admin-nav');
 
 const AS_ADMIN = '/admin/kaspchem/?test=' + encodeURIComponent('yosi@example.test|admin');
 test.beforeEach(({}, ti) => { test.skip(!process.env.ALL_WIDTHS && !/desktop|mobile-390/.test(ti.project.name), 'admin checked on desktop and one phone width'); });
@@ -12,11 +13,13 @@ test('admin: export an applicant\'s data, correct their details, and a referral 
   expect((await (await request.post('/api/kaspchem/lead', { data: { topic: 'household', answers: { bills: 'old', subs: 'no', homeins: 'yes', mobile: 'no' }, name: 'פונה אחר ' + ti.project.name, phone: otherPhone, email: 'family@example.test', consentContact: true } })).json()).ok).toBe(true);
 
   await page.goto(AS_ADMIN);
-  await page.getByRole('button', { name: 'בקשות טיפול' }).click();
+  await openScreen(page, 'requests');
   await page.locator('tr.click', { hasText: 'בדיקת תיקון ' + ti.project.name }).first().click();
   const drawer = page.locator('.drawer');
   await expect(drawer).toContainText('עיון ותיקון פרטים');
 
+  // export and correction sit under "more details" of the request (issue 23)
+  await drawer.locator('#dmore > summary').click();
   // export downloads a JSON file with the applicant's own data
   const [dl] = await Promise.all([page.waitForEvent('download'), drawer.locator('#aexp').click()]);
   expect(dl.suggestedFilename()).toMatch(/^applicant-\d+\.json$/);
@@ -40,8 +43,8 @@ test('admin: export an applicant\'s data, correct their details, and a referral 
   await page.keyboard.press('Escape');
 
   // a commission is refused, with a readable message and WITHOUT being kicked back to the login gate
-  await page.getByRole('button', { name: 'שירותים' }).click();
-  await page.getByRole('button', { name: 'תמחור' }).click();
+  await openScreen(page, 'services');
+  await openScreen(page, 'pricing');
   await expect(page.locator('.warn').nth(1)).toContainText('חסומה כברירת מחדל');
   await page.locator('#xl').fill('בדיקת עמלה');
   await page.locator('#xm').fill('50');

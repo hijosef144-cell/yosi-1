@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openScreen } = require('./admin-nav');
 const fs = require('fs');
 
 const AS_ADMIN = '/admin/kaspchem/?test=' + encodeURIComponent('yosi@example.test|admin');
@@ -25,7 +26,7 @@ test('admin: submit a lead publicly, handle it, edit a questionnaire and publish
   await page.goto(AS_ADMIN);
   await expect(page.locator('h1')).toContainText('סקירה');
   await shot(page, ti, 'dash');
-  await page.getByRole('button', { name: 'בקשות טיפול' }).click();
+  await openScreen(page, 'requests');
   await page.locator('tr.click').first().click();
   await expect(page.locator('.drawer')).toContainText('הסכמות');
   await expect(page.locator('.drawer')).toContainText('אושר');
@@ -39,7 +40,7 @@ test('admin: submit a lead publicly, handle it, edit a questionnaire and publish
   await page.keyboard.press('Escape');
   await expect(page.locator('.drawer')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'שאלונים' }).click();
+  await openScreen(page, 'forms');
   await page.locator('[data-e="household"]').click();
   const q0 = page.locator('textarea[data-f="text"]').first();
   await q0.fill('נוסח ערוך מהדשבורד?');
@@ -57,7 +58,7 @@ test('admin: submit a lead publicly, handle it, edit a questionnaire and publish
 
 test('admin: editing an invalid rule blocks publishing', async ({ page }) => {
   await page.goto(AS_ADMIN);
-  await page.getByRole('button', { name: 'שאלונים' }).click();
+  await openScreen(page, 'forms');
   await page.locator('[data-e="tax-refunds"]').click();
   await page.locator('input[data-f="rtitle"]').first().fill('');
   page.once('dialog', (d) => d.accept());
@@ -67,7 +68,7 @@ test('admin: editing an invalid rule blocks publishing', async ({ page }) => {
 
 test('admin: pricing is manual, unapproved, and never public until approved', async ({ page, request }, ti) => {
   await page.goto(AS_ADMIN);
-  await page.getByRole('button', { name: 'תמחור' }).click();
+  await openScreen(page, 'pricing');
   await page.locator('#xl').fill('בדיקת מחיר ' + ti.project.name);
   await page.locator('#xp').fill('199');
   await page.locator('#xf button').click();

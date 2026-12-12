@@ -55,6 +55,7 @@ function spouseQuestion(orig, id, spec, map, optionFix, noGate) {
   if (noGate) c.noGate = true; // about someone else: the topic gate on the respondent's own status (g-payslip) must not hide it (the engine's own flag for person copies)
   c.id = id; c.subject = 'spouse'; c.deepOnly = true; c.text = spec.text;
   if (spec.help) c.help = spec.help; else delete c.help;
+  if (spec.explain) c.explain = spec.explain; else delete c.explain; // never the respondent's explanation on a question about the spouse
   c.options = c.options.filter((o) => spec.optionLabels[o.id] !== undefined).map((o) => Object.assign({}, o, { label: spec.optionLabels[o.id] }));
   c.showIf = mapCond(orig.showIf, map, optionFix);
   if (!c.showIf) delete c.showIf;
@@ -79,7 +80,9 @@ function stripModule(doc) {
 }
 
 function addModule(doc) {
-  const { Q, TX_WHY, TX_STEP, PEN_WHY, PEN_STEP, TX_TITLE, TX_NOTE, PEN_TITLE, PEN_NOTE } = texts();
+  const { Q, TX_WHY, TX_STEP, PEN_WHY, PEN_STEP, TX_TITLE, TX_NOTE, PEN_TITLE, PEN_NOTE, TX_PRINT, PEN_PRINT } = texts();
+  // the short text of the printed summary: the copy never keeps the original's, which speaks to the respondent
+  const printAs = (r, p) => { if (p) r.finding.print = clone(p); else delete r.finding.print; };
   stripModule(doc);
   // ---------- tax-refunds ----------
   {
@@ -97,7 +100,7 @@ function addModule(doc) {
     const o = find(t.rules, 'tx-jobs', 'rule'), r = clone(o);
     r.id = 'tx-jobs-sp'; r.subject = 'spouse'; r.deepOnly = true; r.when = mapCond(o.when, map, fix);
     r.finding.title = TX_TITLE;
-    r.finding.why = TX_WHY; r.finding.step = TX_STEP;
+    r.finding.why = TX_WHY; r.finding.step = TX_STEP; printAs(r, TX_PRINT);
     r.adminNote = TX_NOTE;
     delete r.mergedFrom;
     t.rules.push(r);
@@ -116,7 +119,7 @@ function addModule(doc) {
     const o = find(t.rules, 'ps-pen', 'rule'), r = clone(o);
     r.id = 'ps-pen-sp'; r.subject = 'spouse'; r.deepOnly = true; r.when = mapCond(o.when, map, null);
     r.finding.title = PEN_TITLE;
-    r.finding.why = PEN_WHY; r.finding.step = PEN_STEP;
+    r.finding.why = PEN_WHY; r.finding.step = PEN_STEP; printAs(r, PEN_PRINT);
     r.adminNote = PEN_NOTE;
     t.rules.push(r);
   }

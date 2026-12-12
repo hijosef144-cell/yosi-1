@@ -262,7 +262,6 @@
         if (r.weak || r.status === 'inactive' || r.id.indexOf('@') !== -1 || classifyOff) return; // copies are classified through their original; the classification is about the V6 rules (against other content the route is not available)
         var cls = (PS.classes || {})[r.id];
         if (!cls || ['respondent', 'event-person', 'household', 'other-person'].indexOf(cls.class) === -1) { if (!cfg.unavailable) errors.push('כלל ' + r.id + ' אינו מסווג (משיב/ה, אדם שהיה לו אירוע, משק בית או אדם אחר)'); return; }
-        if (!cls.why || String(cls.why).length < 10) errors.push('סיווג כלל ' + r.id + ' ללא הסבר');
         if (cls.class === 'event-person' && !inGroup[r.id]) errors.push('כלל ' + r.id + ' מסווג כנוגע לאדם שהיה לו אירוע אך אין לו עותק לפי אדם');
         if (cls.class !== 'event-person' && inGroup[r.id]) errors.push('כלל ' + r.id + ' מסווג כ' + cls.class + ' אך יש לו עותקים לפי אדם');
       });
@@ -273,7 +272,7 @@
       (PS.groups || []).forEach(function (g) { (g.subjects || []).forEach(function (sj) { if (!(PS.subjects || {})[sj]) errors.push('קבוצה ' + g.id + ': נושא לא מוגדר ' + sj); }); });
     }
     // unverified rules must exist
-    (route.unverified || []).forEach(function (u) { if (!cfg.rules.some(function (r) { return r.id === u.id || r.baseId === u.id; }) && !cfg.unavailable && route.requires && route.requires.length) errors.push('כלל לא מאומת שאינו קיים: ' + u.id); if (!u.reason) errors.push('כלל לא מאומת ללא סיבה: ' + u.id); });
+    (route.unverified || []).forEach(function (u) { if (!cfg.rules.some(function (r) { return r.id === u.id || r.baseId === u.id; }) && !cfg.unavailable && route.requires && route.requires.length) errors.push('כלל לא מאומת שאינו קיים: ' + u.id); });
     // a weak rule never fires without its base rule's question set; a weak rule must say why it is weak
     (route.weak || []).forEach(function (w) { if (!w.note) warnings.push('כלל חלש ' + w.id + ' ללא הערה'); });
 

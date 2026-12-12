@@ -2,6 +2,7 @@
 // The server is the local demo (tests/catalog-demo-server.js): the real admin page, the real import engine and the real function code on an in-memory Postgres with invented "[דמו]" data, and a demo sheet in the
 // format of the owners' sheet (tests/fixtures/catalog-sheet-demo.csv). Nothing here touches Neon or any network; the real sheet is not imported.
 const fs = require('fs');
+const { openScreen } = require('./admin-nav');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
 const { startDemo } = require('../catalog-demo-server');
@@ -18,7 +19,7 @@ async function open(page) {
   const writes = [];
   page.on('request', (r) => { if (r.url().includes('/api/') && r.method() !== 'GET') { const u = new URL(r.url()); writes.push({ method: r.method(), path: u.pathname.replace('/api/kaspchem/admin', ''), body: r.postData() ? JSON.parse(r.postData()) : null, csrf: r.headers()['x-kaspchem'] }); } });
   await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin');
-  await page.getByRole('button', { name: 'קטלוג ספקים' }).click(); await ready(page);
+  await openScreen(page, 'catalog'); await ready(page);
   await page.locator('.ct-nav button', { hasText: 'ייבוא מהגיליון' }).click(); await ready(page);
   return writes;
 }

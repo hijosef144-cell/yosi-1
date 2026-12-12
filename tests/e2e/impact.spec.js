@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openScreen } = require('./admin-nav');
 const fs = require('fs');
 
 // The simple impact counter: the home page shows two figures (families, shekels); the dashboard tab "השפעה" has exactly three controls and a preview;
@@ -24,7 +25,7 @@ async function lead(request, phone, name) {
 const adm = async (request, method, url, data) => { const r = await request[method](A + url, { headers: ADM, data }); expect(r.ok(), method + ' ' + url).toBe(true); return r.json(); };
 const impactApi = async (request) => (await request.get(A + '/impact', { headers: ADM })).json();
 const shot = async (page, ti, n) => { fs.mkdirSync('tests/shots', { recursive: true }); await page.screenshot({ path: `tests/shots/${ti.project.name}-impact-${n}.png`, fullPage: true }); };
-const openTab = async (page) => { await page.goto(AS_ADMIN); await page.getByRole('button', { name: 'השפעה' }).click(); await expect(page.locator('h1')).toHaveText('השפעה'); await expect(page.locator('#ia-fam')).toBeVisible(); };
+const openTab = async (page) => { await page.goto(AS_ADMIN); await openScreen(page, 'impact'); await expect(page.locator('h1')).toHaveText('השפעה'); await expect(page.locator('#ia-fam')).toBeVisible(); };
 
 // a routed request bypasses the browser's HTTP cache (the endpoint itself is no-store anyway)
 test.beforeEach(async ({ page, request }) => { await page.route('**/api/kaspchem/impact', (route) => route.continue()); await seed(request, OFF); });
@@ -61,8 +62,8 @@ test('counter: shows exactly two figures, families and shekels (agorot only when
   await expect(sec.locator('[data-kind], .imp-kind, .imp-kinds, .imp-lab')).toHaveCount(0);   // the three kind boxes are gone
   expect(await sec.locator('.imp-v').first().getAttribute('aria-hidden')).toBe('true');         // the animated copy is decoration; the real text is read once
   await expect(sec).toHaveAttribute('aria-labelledby', 'imp-h');
-  await expect(sec.locator('.imp-fine')).toContainText('אין בנתונים הבטחה');
-  const air = await page.evaluate(() => { const s = document.getElementById('providers'); return s.querySelector('h2').getBoundingClientRect().top - s.getBoundingClientRect().top; });
+  await expect(sec.locator('.imp-fine')).toHaveCount(0);                                    // the line under the figures was removed by the owner (11.12)
+  const air = await page.evaluate(() => document.getElementById('about-h').getBoundingClientRect().top - document.getElementById('impact').getBoundingClientRect().bottom);
   expect(air).toBeGreaterThanOrEqual(40);                                                        // the heading after the dark band is not glued to it
   await noHScroll(page); await nothingSticksOut(page);
   await sec.scrollIntoViewIfNeeded(); await page.waitForTimeout(1800);
@@ -151,13 +152,15 @@ test('counter: a failing endpoint leaves the page exactly as before', async ({ p
   await page.goto('/kaspchem'); await page.waitForTimeout(900);
   await expect(page.locator('#impact')).toBeHidden();
   await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
-  await expect(page.locator('.tile')).toHaveCount(5);
+  await expect(page.locator('.tile')).toHaveCount(9);
 });
 
 // ---------------- dashboard tab ----------------
 test("the tab opens on the owner's existing numbers (6 families, 201,653, switch on) WITHOUT writing anything, and has exactly three controls and a preview", async ({ page, request }, ti) => {
   await seed(request, { baseline: { kind: 'ongoing_saving', amount: '201653.00', family_count: 6 }, cutoff: '2026-11-03', flag: true, approval: true });
-  const logBefore = (await (await request.get(A + '/audit', { headers: ADM })).json()).audit.length;
+  // the newest journal line that is a change. 'request.list' is left out: the overview the administration opens on reads the request list (it shows names) and the server journals that view, as it always did for the list
+  const lastWrite = async () => JSON.stringify((await (await request.get(A + '/audit', { headers: ADM })).json()).audit.filter((x) => x.action !== 'request.list')[0] || null);
+  const logBefore = await lastWrite();
   await openTab(page);
   await expect(page.locator('#ia-fam')).toHaveValue('6');
   await expect(page.locator('#ia-amt')).toHaveValue('201,653.00');
@@ -182,7 +185,7 @@ test("the tab opens on the owner's existing numbers (6 families, 201,653, switch
   for (const gone of ['חיסכון שנתי', 'החזרים', 'כספים שאותרו', 'חיתוך', 'אישור פרסום', 'אימות', 'סטטוס', 'בוטל', 'הושלמו ללא סכום', 'משוער', 'מתועד', 'אסמכתא']) expect(txt).not.toContain(gone);
   await shot(page, ti, 'tab-owner-state');
   // loading wrote nothing: no audit entry, the public counter shows exactly the owner's numbers
-  expect((await (await request.get(A + '/audit', { headers: ADM })).json()).audit.length).toBe(logBefore);
+  expect(await lastWrite()).toBe(logBefore);
   const pub = await (await request.get('/api/kaspchem/impact')).json();
   expect([pub.enabled, pub.families, pub.amount]).toEqual([true, 6, 201653]);
   const g = await impactApi(request); expect(g.start).toEqual({ families: 6, amount: 201653, split: false });
@@ -281,7 +284,7 @@ test('marking a request done opens a small dialog with ONE money field; saving a
   await seed(request, fake({ baseline: { amount: '1000', family_count: 2 } }));
   const id = await lead(request, phoneFor(ti), 'בדיקת השלמה');
   await page.goto(AS_ADMIN);
-  await page.getByRole('button', { name: 'בקשות טיפול' }).click();
+  await openScreen(page, 'requests');
   await page.locator('tr.click', { hasText: 'בדיקת השלמה' }).first().click();
   await expect(page.locator('.drawer')).toContainText('אפשר לרשום סכום כשהבקשה בסטטוס ״הושלם״');
   await page.locator('#ds').selectOption('done'); await page.locator('#dsave').click();
@@ -314,7 +317,7 @@ test('marking a request done opens a small dialog with ONE money field; saving a
   pub = await (await request.get('/api/kaspchem/impact')).json(); expect([pub.families, pub.amount]).toEqual([2, 1000]);
   // and the tab's quiet line follows
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'השפעה' }).click();
+  await openScreen(page, 'impact');
   await expect(page.locator('#ia-quiet')).toContainText('0 משפחות, 0 ₪');
   expect((await impactApi(request)).total).toEqual({ families: 2, amount: 1000 });
 });
@@ -323,7 +326,7 @@ test('closing the dialog with "ללא סכום" keeps the status, counts nothing
   await seed(request, fake({ baseline: { amount: '1000', family_count: 2 } }));
   const id = await lead(request, phoneFor(ti), 'בדיקת דילוג');
   await page.goto(AS_ADMIN);
-  await page.getByRole('button', { name: 'בקשות טיפול' }).click();
+  await openScreen(page, 'requests');
   await page.locator('tr.click', { hasText: 'בדיקת דילוג' }).first().click();
   await page.locator('#ds').selectOption('done'); await page.locator('#dsave').click();
   const dlg = page.getByRole('dialog', { name: /הושלמה/ });
@@ -339,7 +342,7 @@ test('closing the dialog with "ללא סכום" keeps the status, counts nothing
   const d2 = page.getByRole('dialog', { name: 'סכום שנחסך או הושג' }); await expect(d2).toBeVisible(); await page.keyboard.press('Escape'); await expect(d2).toHaveCount(0);
   await expect(page.locator('.drawer #ds')).toHaveValue('done');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'השפעה' }).click();
+  await openScreen(page, 'impact');
   await expect(page.locator('#view')).not.toContainText('הושלמו ללא סכום');                    // no flag, no list
   await expect(page.locator('#view table')).toHaveCount(0);
 });
@@ -353,7 +356,7 @@ test('a request that leaves "done" drops out of the counter at once; a recorded 
   pub = await (await request.get('/api/kaspchem/impact')).json(); expect([pub.families, pub.amount]).toEqual([2, 1000]);
   const r = await request.put(A + `/requests/${id}/outcome`, { headers: ADM, data: { amount: '5' } });
   expect(r.status()).toBe(409); expect((await r.json()).error).toBe('request_not_done');
-  await page.goto(AS_ADMIN); await page.getByRole('button', { name: 'בקשות טיפול' }).click();
+  await page.goto(AS_ADMIN); await openScreen(page, 'requests');
   await page.locator('tr.click').first().click();
   await expect(page.locator('.drawer')).toContainText('סכום שנחסך או הושג');
 });
@@ -361,14 +364,14 @@ test('a request that leaves "done" drops out of the counter at once; a recorded 
 test('nothing about the old applicant erase has returned (no button, route still refuses)', async ({ page, request }, ti) => {
   const id = await lead(request, phoneFor(ti), 'בדיקת פונה');
   await page.goto(AS_ADMIN);
-  await page.getByRole('button', { name: 'בקשות טיפול' }).click();
+  await openScreen(page, 'requests');
   await page.locator('tr.click', { hasText: 'בדיקת פונה' }).first().click();
   const drawer = page.locator('.drawer');
   await expect(drawer).toContainText('עיון ותיקון פרטים');
   expect(await drawer.innerText()).not.toMatch(/מחיקת|מחיקה|ERASE|למחוק/);
   await expect(drawer.locator('[id*=erase i], [data-erase]')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'השפעה' }).click();
+  await openScreen(page, 'impact');
   expect(await page.locator('#view').innerText()).not.toMatch(/ERASE|מחיקת פונה/);
   const applicant = (await (await request.get(A + '/requests/' + id, { headers: ADM })).json()).request.applicant_id;
   const r = await request.post(A + `/applicants/${applicant}/erase`, { headers: ADM, data: { confirm: 'ERASE' } });
@@ -402,7 +405,7 @@ test("SCENARIO from the owner's numbers: two new families complete treatments, t
   await shot(page, ti, 'tab-after-scenario');
 
   // correct one automatic amount from the request
-  await page.getByRole('button', { name: 'בקשות טיפול' }).click();
+  await openScreen(page, 'requests');
   await page.locator('tr.click', { hasText: 'בדיקת תרחיש א' }).first().click();
   await page.locator('.drawer #oedit').click();
   const ed = page.getByRole('dialog', { name: 'סכום שנחסך או הושג' }); await ed.locator('#io-amt').fill('1200'); await ed.getByRole('button', { name: 'שמירה' }).click();
@@ -412,7 +415,7 @@ test("SCENARIO from the owner's numbers: two new families complete treatments, t
   await page.keyboard.press('Escape');
 
   // the switch off: the very next request says so
-  await page.getByRole('button', { name: 'השפעה' }).click();
+  await openScreen(page, 'impact');
   await page.locator('#ia-sw').click(); await expect(page.locator('#toast')).toHaveText('המונה כבוי באתר');
   expect(await publicTotals(request)).toEqual({ ok: true, enabled: false });
   expect(await settingValue(request, 'private.impact_baseline_cutoff')).toBe('2026-01-01');
@@ -429,7 +432,7 @@ test('old data with two amounts on one request: the drawer shows the total with 
   const id = await lead(request, phoneFor(ti), 'בדיקת ישן'); await adm(request, 'patch', '/requests/' + id, { status: 'done' });
   await seed(request, Object.assign(fake({ baseline: { amount: '1000', family_count: 2 } }), { outcomes: [{ request_id: id, kind: 'one_time_refund', amount: '900' }, { request_id: id, kind: 'ongoing_saving', amount: '250.5' }] }));
   expect(await publicTotals(request)).toEqual([3, 2150.5]);
-  await page.goto(AS_ADMIN); await page.getByRole('button', { name: 'בקשות טיפול' }).click();
+  await page.goto(AS_ADMIN); await openScreen(page, 'requests');
   await page.locator('tr.click', { hasText: 'בדיקת ישן' }).first().click();
   const dr = page.locator('.drawer');
   await expect(dr).toContainText('1,150.50 ₪');

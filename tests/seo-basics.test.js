@@ -114,7 +114,8 @@ test('structured data: a WebSite and an Organization, in the cautious wording, n
   assert.equal(org.description, 'כספכם הוא ארגון חסד הפועל בשיתוף מצפן כלכלי ומסייע למשפחות לזהות כספים, זכויות והוצאות שכדאי לבדוק.'); // the owner's wording, 06.12
   assert.doesNotMatch(org.description, /מבטיח|מובטח|בטוח|בוודאי|חינם|חינמ|תוך |דקות|אחוז|ציון|ייעוץ מקצועי|הצלחה/, 'a plain description, no promise, no time, no score');
   const text = m[0][1];
-  assert.ok(!/FAQPage|Question|telephone|email|logo|sameAs|address|offers|price|aggregateRating|review/i.test(text), 'no rich-result types, no contact details, no logo, no services or prices');
+  assert.equal(org.email, 'A2682426824@gmail.com', 'the one public contact address (1.1 plan, item 6)');
+  assert.ok(!/FAQPage|Question|telephone|logo|sameAs|address|offers|price|aggregateRating|review/i.test(text.replace(/"email"\s*:/, '')), 'no rich-result types, no other contact details, no logo, no services or prices');
   assert.ok(!/matzpenkalkali/.test(text), 'nothing of the parent site');
   assert.ok(m[0][1].length < 700, 'small');
 });
@@ -140,9 +141,9 @@ test('administration screens are never indexed: the Kaspchem ones as before, and
   assert.ok(!/X-Robots-Tag/.test(read('kaspchem/robots.txt')));
 });
 
-test('the sitemap still names only the home page and its date is a real date that is not older than the last change of the home page', () => {
+test('the sitemap names the home page and the five guides, and the date of the home page is a real date that is not older than the last change of the home page', () => {
   const xml = read('kaspchem/sitemap.xml');
-  assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]), ['https://kaspchem.com/']);
+  assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]).filter((u) => !/\/kaspchem\/guides\/[a-z-]+$/.test(u)), ['https://kaspchem.com/']);   // 1.1 item 6: and the guides (tests/guides.test.js)
   const d = /<lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/.exec(xml);
   assert.ok(d && !Number.isNaN(Date.parse(d[1])));
   assert.ok(d[1] >= '2026-12-06', 'the head of the home page changed on 6.12');

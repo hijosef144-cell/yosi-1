@@ -2,6 +2,7 @@
 // The server is the local demo (tests/catalog-demo-server.js): the real admin page and the real function code on an in-memory Postgres with invented "[דמו]" data.
 // Nothing here touches Neon or any network. Answers of the server that cannot be produced by the demo (busy, timeout, a cut connection, a gateway page) are put in by intercepting the request.
 const { test, expect } = require('@playwright/test');
+const { openScreen } = require('./admin-nav');
 const { startDemo } = require('../catalog-demo-server');
 
 const PORT = 4183, BASE = 'http://localhost:' + PORT, API = '**/api/kaspchem/admin/catalog/';
@@ -15,7 +16,7 @@ async function open(page, screen, user) {
   const writes = [];
   page.on('request', (r) => { if (r.url().includes('/api/') && r.method() !== 'GET') { const u = new URL(r.url()); writes.push({ method: r.method(), path: u.pathname.replace('/api/kaspchem/admin', ''), body: r.postData() ? JSON.parse(r.postData()) : null, csrf: r.headers()['x-kaspchem'] }); } });
   await page.goto(BASE + '/admin/kaspchem/?test=' + (user || 'yosi@example.test') + '|admin');
-  await page.getByRole('button', { name: 'קטלוג ספקים' }).click(); await ready(page);
+  await openScreen(page, 'catalog'); await ready(page);
   if (screen) await nav(page, screen);
   return writes;
 }
@@ -347,7 +348,7 @@ test('an expired sign-in during a save sends the person to the sign-in screen, n
   await open(page);
   await page.route(API + 'providers/11', (route) => route.request().method() === 'PATCH' ? route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'unauthenticated' }) }) : route.continue());
   await openProvider(page, 11); await bar(page, 'edit').click(); await page.locator('#ce-internal_notes').fill('x'); await submit(page).click();
-  await expect(dlg(page)).toHaveCount(0); await expect(page.locator('#lf')).toBeVisible();
+  await expect(dlg(page)).toHaveCount(0); await expect(page.locator('#glogin')).toBeVisible();
 });
 
 test('the words of the server are never shown: a validation answer with a technical sentence is replaced by plain Hebrew', async ({ page }) => {

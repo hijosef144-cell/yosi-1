@@ -2,8 +2,9 @@
 // The questionnaire revision of 3.12.2026 (the owner's review of the visual simulation), for tax-refunds and national-insurance ONLY:
 // plainer wording, "לא יודע/ת" instead of "לא בטוח/ה", an explanation behind "מה הכוונה?", and one new answer to the employment question: "גם שכיר/ה וגם עצמאי/ת" (id both).
 // What this file proves: nothing that existed before changed its meaning. Every answer path that was possible before still validates and gives EXACTLY the same result as before
-// (fixture published-pre-2026-12.content.json = topics.json at commit 51a2251, before the revision), the other eight topics are identical, answer and question ids are stable, and
-// the new answer behaves as an employee who is also self-employed. The new wording itself is a draft for the owner's accountant (docs/research/raw/KASPCHEM-QUESTIONNAIRE-UX-CHANGES-2026-12-03.md).
+// (fixture published-pre-2026-12.content.json = topics.json at commit 51a2251, before the revision), answer and question ids are stable, and
+// the new answer behaves as an employee who is also self-employed. 1.1 (7.12.2026) added on top: short titles, a "skip" way past every question, the kollel answers and the renewal
+// answers; so what is proven here is MEANING (every older answer set reads the same), not identity of the file. The new wording itself is a draft for the owner's accountant (docs/research/raw/KASPCHEM-QUESTIONNAIRE-UX-CHANGES-2026-12-03.md).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'); const path = require('path');
@@ -12,19 +13,27 @@ const L = require('../kaspchem/assets/engine-deep-lint.js');
 const GM = require('../scripts/golden-master.js');
 
 const root = path.join(__dirname, '..');
-const OLD = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'golden', 'published-pre-2026-12.content.json'), 'utf8'));
+const OLD = require('./fixtures/removed-1.1.js').withoutRemoved(JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'golden', 'published-pre-2026-12.content.json'), 'utf8')));
 const NEW = JSON.parse(fs.readFileSync(path.join(root, 'kaspchem', 'content', 'topics.json'), 'utf8'));
 const REVISED = ['tax-refunds', 'national-insurance'];
 const byId = (c, id) => c.topics.find((t) => t.id === id);
 const paths = (t, accept) => { const out = []; (function go(ans) { const q = E.nextQuestion(t, ans); if (!q) { out.push(ans); return; } GM.choices(q).forEach((c) => go(Object.assign({}, ans, { [q.id]: c }))); })({}); return out; };
 
-test('the other eight topics are exactly as they were before the revision', () => {
-  OLD.topics.filter((t) => REVISED.indexOf(t.id) === -1).forEach((t) => assert.deepEqual(byId(NEW, t.id), t, t.id));
-  assert.deepEqual(NEW.topics.map((t) => t.id), OLD.topics.map((t) => t.id));
+// what a family could have seen before: the firm part of a result
+const firm = (r) => ({ outcome: r.outcome, ids: r.findings.map((f) => f.id), count: r.count, unknown: r.unknown });
+
+test('the other eight topics: every answer set from before still validates and gives the same findings', () => {
+  // savings and investment was added on 11.12 (tests/savings-investment.test.js): it had no answers "from before"
+  assert.deepEqual(NEW.topics.map((t) => t.id), OLD.topics.map((t) => t.id).concat(['savings-investment']));
+  let n = 0;
+  OLD.topics.filter((t) => REVISED.indexOf(t.id) === -1).forEach((o) => {
+    const t = byId(NEW, o.id);
+    paths(o).forEach((ans) => { n++; assert.ok(E.validateAnswers(t, E.pruneAnswers(t, ans)), o.id + ' ' + JSON.stringify(ans)); assert.deepEqual(firm(E.evaluate(t, E.pruneAnswers(t, ans))), firm(E.evaluate(o, ans)), o.id + ' ' + JSON.stringify(ans)); });
+  });
+  assert.ok(n > 400, String(n));
 });
 
 test('every answer path that existed before still validates and gives exactly the same result (findings, steps, links, cards, unknown questions)', () => {
-  const counts = {};
   REVISED.forEach((id) => {
     const o = byId(OLD, id), n = byId(NEW, id), old = paths(o);
     old.forEach((ans) => {
@@ -32,11 +41,8 @@ test('every answer path that existed before still validates and gives exactly th
       assert.deepEqual(E.evaluate(n, ans), E.evaluate(o, ans), id + ' ' + JSON.stringify(ans));
       assert.deepEqual(E.visibleQuestions(n, ans).map((q) => q.id), E.visibleQuestions(o, ans).map((q) => q.id), id + ' visible questions ' + JSON.stringify(ans));
     });
-    counts[id] = [old.length, paths(n).length];
+    assert.ok(paths(n).length > old.length);
   });
-  // the only new paths are the ones that use the new answer (tax: work=both opens multi and filed; national insurance: one more answer for work)
-  assert.deepEqual(counts, { 'tax-refunds': [counts['tax-refunds'][0], counts['tax-refunds'][0] + paths(byId(NEW, 'tax-refunds')).filter((a) => a.work === 'both').length], 'national-insurance': [counts['national-insurance'][0], counts['national-insurance'][0] + paths(byId(NEW, 'national-insurance')).filter((a) => a.work === 'both').length] });
-  assert.ok(counts['tax-refunds'][1] > counts['tax-refunds'][0] && counts['national-insurance'][1] > counts['national-insurance'][0]);
 });
 
 test('answers saved by a family before the change (browser storage, stored requests, with "unk") are still accepted and read the same', () => {
@@ -48,26 +54,26 @@ test('answers saved by a family before the change (browser storage, stored reque
   assert.ok(E.validateAnswers(byId(NEW, 'national-insurance'), ni)); assert.deepEqual(E.evaluate(byId(NEW, 'national-insurance'), ni), E.evaluate(byId(OLD, 'national-insurance'), ni));
 });
 
-test('ids are stable: no question, answer or rule id was renamed or removed; the only new answer is "both" on the two employment questions', () => {
+test('ids are stable: no question, answer or rule id was renamed or removed; new answers are only "both", the kollel ones and "skip"', () => {
+  const added = { 'tax-refunds.work': ['kollel', 'both', 'skip'], 'tax-refunds.multi': ['skip'], 'national-insurance.work': ['kollel', 'combo', 'yeshiva', 'both', 'skip'], 'national-insurance.event': ['skip'], 'national-insurance.kids': ['skip'] };
   REVISED.forEach((id) => {
     const o = byId(OLD, id), n = byId(NEW, id);
     assert.deepEqual(n.questions.map((q) => q.id), o.questions.map((q) => q.id)); assert.deepEqual(n.rules.map((r) => r.id), o.rules.map((r) => r.id));
     o.questions.forEach((q, i) => {
       const nq = n.questions[i], newOpts = nq.options.map((x) => x.id).filter((x) => q.options.every((y) => y.id !== x));
-      assert.deepEqual(newOpts, q.id === 'work' ? ['both'] : [], id + '.' + q.id);
+      newOpts.forEach((x) => assert.ok((added[id + '.' + q.id] || []).includes(x), id + '.' + q.id + ' unexpected new answer ' + x));
       q.options.forEach((oo) => { const no = nq.options.find((x) => x.id === oo.id); assert.ok(no, id + '.' + q.id + '.' + oo.id); assert.equal(!!no.unknown, !!oo.unknown, 'the unknown flag stays'); assert.equal(!!no.exclusive, !!oo.exclusive); });
     });
   });
-  assert.equal(OLD.version, 1); assert.equal(NEW.version, 2, 'requests record seed:<version>: version 2 marks what a family saw after the revision');
+  assert.equal(OLD.version, 1); assert.equal(NEW.version, 4, 'requests record seed:<version>: version 2 marked the revision of 3.12, versions 3 and 4 mark 1.1');
 });
 
-test('the unknown answer reads "לא יודע/ת" everywhere in the two topics (messages included); the other topics keep their wording', () => {
+test('the unknown answer is "לא יודע/ת" or the skip link in the two topics (messages included): "לא בטוח/ה" does not come back', () => {
   REVISED.forEach((id) => {
     const t = byId(NEW, id), unknown = [];
-    t.questions.forEach((q) => q.options.forEach((o) => { assert.notEqual(o.label, 'לא בטוח/ה', id + '.' + q.id); if (o.unknown) { unknown.push(q.id); assert.equal(o.label, 'לא יודע/ת'); } }));
-    assert.ok(unknown.length >= 1); assert.ok(t.messages.insufficientBody.includes('ב״לא יודע/ת״') && !t.messages.insufficientBody.includes('לא בטוח/ה'), id + ' insufficientBody');
+    t.questions.forEach((q) => q.options.forEach((o) => { assert.notEqual(o.label, 'לא בטוח/ה', id + '.' + q.id); if (o.unknown) { unknown.push(q.id); assert.ok(['לא יודע/ת', 'דלג על השאלה'].includes(o.label), id + '.' + q.id + ' ' + o.label); assert.equal(o.skip, true, 'shown as the skip link, not as an answer card'); } }));
+    assert.ok(unknown.length >= 1); assert.ok(t.messages.insufficientBody.includes('״לא יודע/ת״') && !t.messages.insufficientBody.includes('לא בטוח/ה'), id + ' insufficientBody');
   });
-  assert.ok(JSON.stringify(NEW.topics.filter((t) => REVISED.indexOf(t.id) === -1)).includes('לא בטוח/ה'), 'the other topics are out of this revision');
 });
 
 test('the new answer "גם שכיר/ה וגם עצמאי/ת" (both) behaves as an employee who is also self-employed, and it is a single answer: contradictory states cannot be selected together', () => {
@@ -93,7 +99,7 @@ test('the new answer "גם שכיר/ה וגם עצמאי/ת" (both) behaves as a
   paths(ni).filter((a) => a.work === 'both').forEach((a) => { assert.ok(E.validateAnswers(ni, a)); assert.deepEqual(E.evaluate(ni, a).findings.map((f) => f.id), E.evaluate(ni, Object.assign({}, a, { work: 'employee' })).findings.map((f) => f.id)); });
   // every path that uses it validates and evaluates without error; every rule list that named an employment value now also names both
   paths(tax).filter((a) => a.work === 'both').forEach((a) => { assert.ok(E.validateAnswers(tax, a)); E.evaluate(tax, a); });
-  assert.deepEqual(tax.rules.find((r) => r.id === 'tx-nofile').when.all[0].in, ['full', 'part', 'self', 'both']);
+  assert.deepEqual(tax.rules.find((r) => r.id === 'tx-nofile').when.all[0].in, ['kollel', 'full', 'part', 'self', 'both']);
 });
 
 test('the new texts: lint accepts the explanation field, every text is short, nothing promises money or states an entitlement, the payslip text assumes no income', () => {
@@ -110,12 +116,16 @@ test('the new texts: lint accepts the explanation field, every text is short, no
   const wm = JSON.stringify([q('work'), q('multi')]); assert.doesNotMatch(wm, /תלוש|תיק עצמאי|הכנסה מדווחת/, 'no payslip or self-employed-file guidance in the employment questions');
   assert.ok(q('work').options.some((o) => o.id === 'both' && o.label === 'גם שכיר/ה וגם עצמאי/ת'), 'the new answer stays');
   assert.match(q('deposits').help, /קרן השתלמות אינה קיימת אצל כולם/); assert.doesNotMatch(q('family').explain + q('family').text, /גיל/, 'no age is mentioned: nothing verified about it');
-  assert.match(q('filed').text, /^האם בשנים האחרונות הוגש עבורכם דוח שנתי/); assert.match(q('family').text, /נולד לכם ילד, התחתנתם, התגרשתם/); assert.match(q('deposits').text, /הפקדתם, או שהופקדו עבורכם/);
+  // 1.1: short titles; the period stays in the title and the substance in the answers
+  assert.match(q('filed').text, /דוח שנתי.*בשנים האחרונות/); assert.match(q('family').text, /בשנים האחרונות/); assert.match(q('family').options[0].label, /ילד, חתונה, גירושין/); assert.match(q('deposits').options[0].label, /בשנה האחרונה/);
 });
 
 test('deep check (published ten): the same seeded answers from before give the same result on the revised content', () => {
   // golden-deep draws complete paths with a seeded generator; the draw is made on the OLD composition (so no answer from the new option appears) and read by BOTH compositions
   const route = JSON.parse(fs.readFileSync(path.join(root, 'kaspchem', 'content', 'routes.json'), 'utf8')).topics.find((t) => t.id === 'deep'); route.requires = [];
+  // a "this general answer IS that topic answer" mapping that needs an answer which did not exist before is left out on BOTH sides, so both ask the same questions
+  const has = (target, v) => { const [t, q] = target.split('.'); const x = (byId(OLD, t) || { questions: [] }).questions.find((y) => y.id === q); return !!x && [].concat(v).every((id) => x.options.some((o) => o.id === id)); };
+  route.facts.forEach((f) => Object.keys(f.map).forEach((k) => { if (Object.keys(f.map[k]).some((target) => /^(housing|mortgage|payslip-rights|national-insurance)\./.test(target) && !has(target, f.map[k][target]))) delete f.map[k]; }));
   const cfgOld = E.buildDeep(route, OLD.topics), cfgNew = E.buildDeep(route, NEW.topics), rand = L.rng(20261203);
   let n = 0;
   for (let i = 0; i < 1500; i++) {

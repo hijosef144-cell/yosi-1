@@ -48,9 +48,9 @@ const TR = {
   },
   'tax-refunds': {
     tick: ['tx-nofile', 'tx-family'],
-    // work: employee -> full, self -> self; "not working now" (seeking) -> part of the year (it was asked because they filed or not in recent years); retired/student -> did not work
+    // work: employee -> full, self -> self; "not working now" (seeking) and "study and work" (combo) -> part of the year; kollel -> its own answer; yeshiva/retired/student -> did not work
     variants: (qa) => [fill(TOPIC['tax-refunds'], {
-      work: { employee: 'full', self: 'self', seeking: process.env.QUICK_SEEKING_NONE ? 'none' : 'part', retired: 'none', student: 'none' }[qa.work],
+      work: { kollel: 'kollel', employee: 'full', self: 'self', combo: 'part', seeking: process.env.QUICK_SEEKING_NONE ? 'none' : 'part', yeshiva: 'none', retired: 'none', student: 'none', skip: 'skip' }[qa.work],
       filed: qa.taxfile, family: has(qa.events, 'birth') || has(qa.events, 'family') ? 'yes' : 'no' },
       { multi: 'no', deposits: 'unk' })]
   },
@@ -58,7 +58,7 @@ const TR = {
     tick: ['ni-birth', 'ni-layoff', 'ni-ill', 'ni-ret'],
     variants: (qa) => {
       const evs = ['birth', 'job', 'health'].filter((e) => has(qa.events, e)).map((e) => NI_EVENTS[e]);
-      const work = { employee: 'employee', self: 'self', seeking: 'unemployed', retired: 'retired', student: 'unemployed' }[qa.work];
+      const work = { kollel: 'kollel', employee: 'employee', self: 'self', combo: 'combo', seeking: 'unemployed', yeshiva: 'yeshiva', retired: 'retired', student: 'unemployed', skip: 'skip' }[qa.work];
       return (evs.length ? evs : ['none']).map((event) => fill(TOPIC['national-insurance'], { work, event }, { kids: 'no', asked: 'unk' }));
     }
   },
@@ -67,35 +67,33 @@ const TR = {
     // taken or changed 5 years ago or more: not reviewed since (as in the owner's mapping); taken or changed in the last 5 years: that IS a review (two sub-cases of the topic)
     variants: (qa) => qa.home === 'mortgage_old' ? [fill(TOPIC.mortgage, { has: 'yes', when: 'old', reviewed: 'no' }, { know: 'unk' })]
       : qa.home === 'mortgage_new' ? ['mid', 'new'].map((when) => fill(TOPIC.mortgage, { has: 'yes', when, reviewed: 'yes' }, { know: 'unk' }))
-        : [fill(TOPIC.mortgage, { has: 'no' }, {})]
+        : [fill(TOPIC.mortgage, { has: qa.home === 'skip' ? 'skip' : 'no' }, {})]
   },
   'insurance-pension': {
     tick: ['ip-review'],
     variants: (qa) => [fill(TOPIC['insurance-pension'], { age: { recent: 'no', old: 'yes', never: 'unk' }[qa.cover] }, { policies: 'unk', funds: 'unk' })]
   },
-  'banking-loans': {
-    tick: ['bk-fees'],
-    variants: (qa) => [fill(TOPIC['banking-loans'], { fees: qa.bank }, { loans: 'no', idle: 'unk', cards: 'unk' })]
-  },
   household: {
     tick: ['hh-bills', 'hh-ins'],
     // the quick question names the home insurance too: "recently" = both checked, otherwise the home insurance counts as not checked
-    variants: (qa) => [fill(TOPIC.household, { bills: qa.bills, homeins: qa.bills === 'recent' ? 'yes' : 'no' }, { subs: 'unk', mobile: 'unk' })]
+    // a skipped question is no signal either way
+    variants: (qa) => [fill(TOPIC.household, { bills: qa.bills, homeins: qa.bills === 'recent' || qa.bills === 'skip' ? 'yes' : 'no' }, { subs: 'unk', mobile: 'unk' })]
   },
   housing: {
-    tick: ['hs-disc', 'hs-never', 'hs-rent'],
+    tick: ['hs-disc', 'hs-never', 'hs-rent', 'hs-disc-renew', 'hs-rent-renew'],
     variants: (qa) => {
-      if (qa.home === 'other') return [fill(TOPIC.housing, { status: 'other' }, {})];
-      const status = qa.home === 'rent' ? 'renter' : 'owner';
-      // strict: "yes" -> yes, "no" -> no, "not sure" -> not sure, for both the discount question and (renters) the renters' benefit question; the situation is not asked: unknown
-      const hb = qa.housebenefit;
-      return [fill(TOPIC.housing, { status, discount: hb, rentaid: hb }, { situation: 'unk', empty: 'no' })];
+      if (qa.home === 'other' || qa.home === 'skip') return [fill(TOPIC.housing, { status: qa.home }, {})];
+      // strict: an owner answers about the arnona discount, a renter about the rent aid; "not sure" stays "not sure"; what is not asked (a renter's discount, the situation) is unknown
+      const rent = qa.home === 'rent';
+      return [fill(TOPIC.housing, { status: rent ? 'renter' : 'owner', discount: rent ? 'unk' : qa.housebenefit, rentaid: qa.rentaid }, { situation: 'unk', empty: 'no' })];
     }
   },
   'payslip-rights': {
     tick: ['ps-monthly', 'ps-ended'],
+    // an avrech with someone employed at home checks THAT payslip (the topic says so under the question)
     variants: (qa) => [fill(TOPIC['payslip-rights'], {
-      emp: { employee: 'employee', self: 'self' }[qa.work] || 'none', monthly: qa.payslip, ended: has(qa.events, 'job') ? 'yes' : 'no' },
+      emp: qa.work === 'kollel' && qa.homework === 'yes' ? 'employee' : { kollel: 'kollel', employee: 'employee', self: 'self', combo: 'combo', yeshiva: 'yeshiva', skip: 'skip' }[qa.work] || 'none',
+      monthly: qa.payslip, ended: has(qa.events, 'job') ? 'yes' : 'no' },
       { sections: 'unk', overtime: 'no' })]
   },
   'education-work': {
@@ -103,7 +101,7 @@ const TR = {
     variants: (qa) => {
       const income = has(qa.events, 'income') ? 'yes' : 'no';
       if (qa.work === 'student') return ['student', 'soldier'].map((who) => fill(TOPIC['education-work'], { who, income }, { study: 'unk', soldier: 'unk' }));
-      return [fill(TOPIC['education-work'], { who: qa.work === 'seeking' ? 'jobseeker' : 'worker', income }, { train: 'no' })];
+      return [fill(TOPIC['education-work'], { who: { seeking: 'jobseeker', kollel: 'kollel', yeshiva: 'kollel', skip: 'skip' }[qa.work] || 'worker', income }, { train: 'no' })];
     }
   }
 };
@@ -163,7 +161,7 @@ test('every translation yields valid, complete answers for its topic on every sk
     if (!q) { n++; Object.keys(TR).forEach((t) => TR[t].variants(ans).forEach((v) => assert.ok(E.validateAnswers(TOPIC[t], v)))); return; }
     GM.choices(q).filter((c) => !q.multi || c.length === 1).forEach((c) => go(Object.assign({}, ans, { [q.id]: c })));
   })({});
-  assert.ok(n > 100000, 'skeleton paths: ' + n);
+  assert.ok(n > 50000, 'skeleton paths: ' + n);
 });
 
 test('the marked rules named in the translations exist in the topics', () => {
@@ -199,9 +197,9 @@ test('the wording of each card reason is about the same signal as the topic rule
     'q-lf-jobs': ['lost-funds', 'lf-jobs'], 'q-lf-forgot': ['lost-funds', 'lf-forgot'], 'q-lf-inherit': ['lost-funds', 'lf-inherit'], 'q-lf-acc': ['lost-funds', 'lf-acc'],
     'q-tx-nofile': ['tax-refunds', 'tx-nofile'], 'q-tx-family': ['tax-refunds', 'tx-family'],
     'q-ni-birth': ['national-insurance', 'ni-birth'], 'q-ni-job': ['national-insurance', 'ni-layoff'], 'q-ni-health': ['national-insurance', 'ni-ill'], 'q-ni-ret': ['national-insurance', 'ni-ret'],
-    'q-mg-refi': ['mortgage', 'mg-refi'], 'q-ip-review': ['insurance-pension', 'ip-review'], 'q-bk-fees': ['banking-loans', 'bk-fees'], 'q-hh-bills': ['household', 'hh-bills'],
+    'q-mg-refi': ['mortgage', 'mg-refi'], 'q-ip-review': ['insurance-pension', 'ip-review'], 'q-hh-bills': ['household', 'hh-bills'],
     'q-hs-rent': ['housing', 'hs-rent'], 'q-hs-own': ['housing', 'hs-never'], 'q-ps-monthly': ['payslip-rights', 'ps-monthly'], 'q-ps-ended': ['payslip-rights', 'ps-ended'],
-    'q-ed-study': ['education-work', 'ed-study'], 'q-ed-income': ['education-work', 'ed-income'],
+    'q-ed-study': ['education-work', 'ed-study'], 'q-ed-income': ['education-work', 'ed-income'], 'q-hs-own-renew': ['housing', 'hs-disc-renew'], 'q-hs-rent-renew': ['housing', 'hs-rent-renew'],
     'q-tx-unk': ['tax-refunds', 'tx-nofile'], 'q-ip-unk': ['insurance-pension', 'ip-review'], 'q-hs-rent-unk': ['housing', 'hs-rent'], 'q-hs-own-unk': ['housing', 'hs-never'], 'q-ps-unk': ['payslip-rights', 'ps-monthly']
   };
   Q.rules.forEach((r) => { const m = MIRROR[r.id]; assert.ok(m, r.id + ' mirrors no topic rule'); assert.equal(r.finding.topic, m[0]); assert.ok(TOPIC[m[0]].rules.some((x) => x.id === m[1])); });

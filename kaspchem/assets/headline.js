@@ -8,10 +8,7 @@
  * Since the counter became two plain totals there is no honest "currently saving" number, so impact.js always reports null and the number sentence
  * stays off; the hook stays so that a future, properly defined number can switch it on.
  *
- * One thing at a time on arrival (owner, 4.12): line 1 is typed and then stays while the coin rolls in and the sentence beside it is written
- * (coin-lead.js marks the page html.mo-ready when that is done; never longer than 8 s). Then the loop goes on as before.
- *
- * Timing: the h1 is always painted at once with sentence 1 (the same text as without JS). Typing starts 300 ms after load, as before. If the page
+ * Timing: the line is always painted at once with sentence 1 (the same text as without JS). Typing starts 300 ms after load, as before. If the page
  * carries impact.js, typing waits for its answer but never longer than 700 ms after load; an answer that comes later is ignored, so the number
  * sentence never appears mid-animation and the reserved height never changes while typing.
  */
@@ -21,7 +18,11 @@
   if (!h) return;
   var S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!', S3 = 'למה לתת להם לקחת?';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('a11y-still');
-  var third = null, started = false, finished = false, timer = null, vis, txt, meas, halt = null;
+  var third = null, started = false, finished = false, timer = null, vis, txt, rest, meas, halt = null;
+  // Where the first sentence breaks on the home page: "money to the bin" stays together. Only the typed copy is glued; the sentences themselves are unchanged.
+  function glue(s) { return s.replace('כסף לפח', 'כסף\u00a0לפח'); }
+  // The typed part is seen and the rest of the sentence holds its place unseen, so a word never jumps to the next line while it is being written.
+  function put(sentence, n) { var all = Array.from(glue(sentence)); txt.textContent = all.slice(0, n).join(''); rest.textContent = all.slice(n).join(''); }
   var minPassed = false, capPassed = false, settled = false;
   function expectsImpact() { return !!document.querySelector('script[src*="/kaspchem/assets/impact.js"]'); }
   // Start (or, with reduced motion, close the window for sentence 3) once the minimum time has passed and impact.js answered or the cap ran out.
@@ -51,7 +52,8 @@
     vis = document.createElement('span'); vis.className = 'tw-vis'; vis.setAttribute('aria-hidden', 'true');
     txt = document.createElement('span'); txt.className = 'tw-t';
     var cur = document.createElement('span'); cur.className = 'tw-cur'; cur.textContent = '_';
-    vis.appendChild(txt); vis.appendChild(cur); h.appendChild(vis);
+    rest = document.createElement('span'); rest.className = 'tw-r';
+    vis.appendChild(txt); vis.appendChild(cur); vis.appendChild(rest); h.appendChild(vis);
     measure();
   }
 
@@ -59,14 +61,14 @@
   function measure() {
     if (!meas) return;
     var max = 0;
-    sentences().forEach(function (s) { meas.textContent = s; max = Math.max(max, meas.offsetHeight); });
+    sentences().forEach(function (s) { meas.textContent = glue(s); max = Math.max(max, meas.offsetHeight); });
     meas.textContent = '';
     h.style.minHeight = max + 'px';
   }
 
   function finish(text) {
     finished = true; clearTimeout(timer);
-    if (txt) txt.textContent = text;
+    if (txt) put(text, Infinity);
     h.classList.add('tw-done');
   }
 
@@ -74,26 +76,24 @@
     if (reduce || started) return;
     started = true;
     var seq = sentences();
-    var rest = S1, si = 0, ci = 0, typing = true, chars = []; // when it stops, the page rests on line 1 (the same text the no-JS page shows)
-    var begun = Date.now(), page = document.documentElement.classList;
-    function afterArrival() { if (finished) return; if (page.contains('mo-on') && !page.contains('mo-ready') && Date.now() - begun < 8000) { timer = setTimeout(afterArrival, 200); return; } tick(); }
+    var home = S1, si = 0, ci = 0, typing = true, chars = []; // when it stops, the page rests on line 1 (the same text the no-JS page shows)
     function stop() { ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (e) { window.removeEventListener(e, onUser, true); }); document.removeEventListener('visibilitychange', onHide); }
-    function onUser() { stop(); finish(rest); }
+    function onUser() { stop(); finish(home); }
     halt = onUser;
-    function onHide() { if (document.hidden) { stop(); finish(rest); } }
+    function onHide() { if (document.hidden) { stop(); finish(home); } }
     ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (e) { window.addEventListener(e, onUser, { capture: true, passive: true }); });
     document.addEventListener('visibilitychange', onHide);
     function tick() {
       if (finished) return;
       if (typing) {
         if (ci === 0) chars = Array.from(seq[si]);
-        ci++; txt.textContent = chars.slice(0, ci).join('');
+        ci++; put(seq[si], ci);
         if (ci >= chars.length) {
-          typing = false; timer = setTimeout(afterArrival, 1400); return; // the line stays long enough to read (on arrival: until the sentence below is written), then the loop goes on
+          typing = false; timer = setTimeout(tick, 1400); return; // the line stays long enough to read, then the loop goes on
         }
         timer = setTimeout(tick, 38);
       } else {
-        ci--; txt.textContent = chars.slice(0, Math.max(ci, 0)).join('');
+        ci--; put(seq[si], Math.max(ci, 0));
         if (ci <= 0) { typing = true; si = (si + 1) % seq.length; ci = 0; timer = setTimeout(tick, 160); return; } // straight into the next line, no pause between cycles
         timer = setTimeout(tick, 14);
       }

@@ -30,77 +30,106 @@ test('every link to Matzpen Kalkali opens in a new tab without a way back into t
 });
 
 test('"yesh lekha she\'ela": exactly the owner\'s three questions, with the owner\'s wording', () => {
-  const faq = home.slice(home.indexOf('<section class="section faq"'), home.indexOf('</section>', home.indexOf('<section class="section faq"')));
-  assert.ok(faq.includes('<h2 id="faq-h">יש לך שאלה?</h2>'));
+  const faq = home.slice(home.indexOf('<section class="section faq"'), home.indexOf('<p class="pay-note">'));   // the contact stands in the tour, the three questions right under it
+  assert.ok(faq.includes('<h3 id="faq-h">יש לך שאלה?</h3>'));
   assert.deepEqual([...faq.matchAll(/<summary>(.*?)<\/summary>/g)].map((m) => m[1]),
     ['האם זה עולה כסף?', 'האם כספכם מבקש פרטים אישיים?', 'אפשר לדבר עם מישהו אנושי, בטלפון או במייל?']);
   assert.ok(faq.includes('<p>אנחנו קודם כול בודקים. לאחר מכן תוכלו לפעול בעצמכם, או לבחור בשירות מקצועי בתשלום. אם יוצע שירות בתשלום, המחיר והתנאים יוצגו מראש, לפני כל התחייבות.</p>'));
   assert.ok(faq.includes('זה בידיים שלכם. תוכלו לבצע את הבדיקה בלי למסור פרטי קשר; בסיום תוכלו לבחור אם להשאיר פרטים לצורך טיפול או פנייה לנותן שירות.'));
-  assert.ok(faq.includes('<p class="when-open">כן, אפשר להשאיר פנייה כאן, ונחזור אליכם בסייעתא דשמיא בהקדם האפשרי.</p>'));
+  assert.ok(faq.includes('<p class="when-open">כן. אפשר להשאיר פנייה כאן, ונחזור אליכם בסייעתא דשמיא בהקדם האפשרי. אפשר גם לכתוב אל A2682426824@gmail.com.</p>'));
+  assert.ok(faq.includes('<p class="when-closed">אפשר לכתוב לנו במייל: A2682426824@gmail.com. נשתדל להשיב בתוך שני ימי עסקים. טופס פנייה באתר עדיין לא פתוח.</p>'));
 });
 
 test('what speaks of leaving a request is hidden unless requests are really open, and a truthful sentence stands in its place', () => {
   const css = read('kaspchem/assets/kaspchem.css'), landing = read('kaspchem/assets/landing.js');
   assert.match(css, /^\.when-open \{ display: none; \}$/m);
-  assert.ok(landing.includes("document.documentElement.classList.toggle('kasp-open', !!(c.settings && c.settings.legal_approved === true) && offered);"));
+  assert.ok(landing.includes('var open = !!(c.settings && c.settings.legal_approved === true) && offered;') && landing.includes("document.documentElement.classList.toggle('kasp-open', open);"));
+  assert.ok(landing.includes('if (open) providers(c, checks);'), 'providers are listed only while requests are open');
   assert.ok(landing.includes("var checks = (c.topics || []).filter(function (t) { return t.kind !== 'router' && t.kind !== 'deep'; })"), 'only a price of a regular check counts');
   assert.equal(landing.split('kasp-open').length - 1, 1, 'nothing else switches it on, and nothing remembers it');
   assert.ok(!/class="[^"]*kasp-open/.test(home), 'the page starts closed');
-  assert.equal((home.match(/class="when-open"/g) || []).length, 3, 'the end of the lead sentence and two answers');
+  assert.equal((home.match(/class="when-open"/g) || []).length, 2, 'two answers');
   assert.equal((home.match(/class="when-closed"/g) || []).length, 2);
   const closed = text(home.replace(/<(p|span) class="when-open">[\s\S]*?<\/\1>/g, ''));
-  assert.doesNotMatch(closed, /ונוכל לחבר|נחזור אליכם|להשאיר פרטים/);
-  assert.ok(closed.includes('כרגע עדיין אי אפשר להשאיר כאן פנייה.'));
+  assert.doesNotMatch(closed, /ונוכל לחבר|נחזור אליכם|להשאיר פרטים|מקבלים הכוונה וטיפול/);
+  assert.ok(closed.includes('טופס פנייה באתר עדיין לא פתוח.') && closed.includes('ואינן נשלחות אלינו.'));
 });
 
-test('the headings, the steps, the providers section and the link to the quick check', () => {
-  assert.ok(home.includes('<h2 id="how-h">מה כספכם עושה? זה מסובך? ממש לא!</h2>'));
-  assert.ok(home.includes('או את <a href="/kaspchem/check/quick">השאלון המהיר שלנו</a>'));
-  assert.ok(home.includes('<li><b>עונים על שאלות ממוקדות</b><span>ובסיום יופיע לכם סיכום ראשוני בלבד.</span></li>'));
-  assert.doesNotMatch(home.slice(home.indexOf('<ol class="steps">'), home.indexOf('</ol>', home.indexOf('<ol class="steps">'))), /ייעוץ/);
-  assert.ok(text(home).includes('היא אינה ייעוץ פיננסי'), 'the longer disclaimer of the page stays');
-  assert.ok(home.includes('<h2 id="prov-h">מי נותני השירות שלנו ואיך נבחרו?</h2>'));
-  const providers = text(home.slice(home.indexOf('<section class="section providers"'), home.indexOf('</section>', home.indexOf('<section class="section providers"'))));
-  assert.ok(providers.includes('שירות מקצועי, כשיוצע דרך כספכם, יינתן על ידי בעל מקצוע עצמאי.') && providers.includes('אנחנו שואפים להתאמה ולאיכות'));
+const section = (start) => home.slice(home.indexOf(start), home.indexOf('</section>', home.indexOf(start)));
+
+// concept A (owner, 10.12): the entrance, what one can start with, the figures, what a family asks before trusting
+test('the entrance: the typed line, one sentence as the page heading, one button and the glass; the page has one main heading', () => {
+  assert.equal((home.match(/<h1\b/g) || []).length, 1);
+  assert.ok(home.includes('<p class="hero-line" id="h">'), 'the typed line is not the heading');
+  assert.ok(home.includes('<h1 class="what-h" id="what-h">כספכם הוא ארגון חסד שעוזר לבדוק כסף וזכויות שאתה מפספס ומפסיד, ואולי גם להרוויח.</h1>'));
+  const hero = home.slice(home.indexOf('<section class="hero hm-hero'), home.indexOf('<section class="hm-topics"'));
+  assert.ok(hero.includes('<a class="qk-tile" href="/kaspchem/check/quick">') && hero.includes('<span class="qk-sub">הבדיקה חינם,</span>'));
+  assert.ok(text(hero).includes('אני רוצה בדיקה מקצועית — תעזרו לי') && text(hero).includes('יש לנו גם שירותים מקצועיים בתשלום.'));
+  assert.ok(hero.includes('<a class="hm-else" href="#topics">אני רוצה לבדוק תחום ספציפי</a>') && home.includes('<section class="hm-topics" id="topics"'));
+  assert.ok(!text(home).includes('זו בדיקה ראשונית'), 'the short line was removed by the owner (11.12); the long disclaimer under the page stays');
+  const at = (x) => { const i = home.indexOf(x); assert.ok(i > -1, x); return i; };
+  assert.ok(at('id="what-h"') < at('id="tiles"') && at('id="tiles"') < at('id="impact"') && at('id="impact"') < at('id="about"'), 'entrance, topics, figures, trust');
+  assert.ok(!home.includes('id="guides"'), 'the guides row waits for approved content');
+});
+
+test('1.1: the foot of the page: who, what is free, who gives a service, how to reach us, and what Kaspchem is not', () => {
+  assert.ok(text(section('<section class="section" id="about"')).includes('כספכם הוא ארגון חסד. במטרה לחסוך ולהרוויח לכל יהודי'));
+  assert.ok(!text(home).includes('עמותה'));
+  const free = text(section('<section class="section" id="free"'));
+  assert.ok(free.includes('כמה זה עולה?') && free.includes('בתשלום, רק אם תבחר') && free.includes('מה מחיר החסד של כספכם'));
+  assert.ok(text(home).includes('היא אינה ייעוץ פיננסי, פנסיוני, ביטוחי, משפטי או מיסויי, ואינה מבטיחה זכאות, החזר או חיסכון.'), 'the longer disclaimer of the page stays');
+  assert.ok(home.includes('<h3 id="prov-h">מי נותני השירות שיעזרו לך?</h3>'));
+  const providers = text(section('<section class="section providers"'));
+  assert.ok(providers.includes('שירות מקצועי, יינתן על ידי בעל מקצוע עצמאי, מהמקצועיים בשוק.') && providers.includes('אנחנו שואפים להתאמה ולאיכות'));
   assert.doesNotMatch(providers, /ניסיון|ותק|מוסמך|הסמכה|נבדק|מומלץ|אחראים/, 'no claim about experience, checks or responsibility that nothing backs yet');
+  const faq = section('<section class="section faq"');
+  assert.ok(faq.includes('<p class="contact-mail" id="contact-mail" dir="ltr">A2682426824@gmail.com</p>') && faq.includes('href="mailto:A2682426824@gmail.com"') && faq.includes('id="contact-copy" hidden>העתקת האימייל</button>'));
+  assert.ok(faq.includes('<p class="contact-fine">אנחנו נשמח לשמוע ממך הערות והארות.</p>'));
+  const foot = home.slice(home.indexOf('<footer'), home.indexOf('</footer>'));
+  assert.ok(foot.includes('לפניות: <a href="mailto:A2682426824@gmail.com">') && foot.includes('כספכם אינו גוף ממשלתי. אין לו שיתוף פעולה, חסות או אישור מרשות המסים') && foot.includes('>הצהרת נגישות (מצפן כלכלי)</a>'));
   assert.equal(text(/<h2 id="imp-h">.*?<\/h2>/.exec(home)[0]), 'כמה עזרנו בס״ד עד היום לכלל ישראל?...', "the owner's heading of 4.12, word for word");
   assert.ok(home.includes('<section class="imp imp-off on-dark" id="impact"'), 'the figures stay hidden until verified data arrives');
-  assert.ok(text(home).includes('רוצים עזרה מהירה ויעילה? מלאו שאלון חכם ודיסקרטי. נבדוק אילו זכויות וכספים כדאי לכם לברר'));
 });
 
-// The five tiles of 4.12, with the owner's corrections of 5.12: the owner's wording, word for word, one person addressed (masculine singular).
-const TILES = [
-  ['mortgage', 'אתה משלם יותר מדי על המשכנתא? לא חבל?', 'ההחזר החודשי חונק אותך? או שאתה בכלל צריך משכנתא בשביל לקנות דירה? בוא נראה מה אפשר לעשות.', 'בוא נבדוק מה אפשר לעשות עם המשכנתא שלך'],
-  ['taxes', 'למה שתשלם למס הכנסה שקל אחד יותר ממה שצריך?', 'אולי מגיע לך החזר מס? אולי פספסת הטבות או נקודות זיכוי? יכול להיות שיש כסף ששווה לך לבדוק!', 'בוא נבדוק אם מגיע לך החזר'],
-  ['insurance', 'כל חודש יורד לך כסף על ביטוחים. אתה בכלל יודע על מה?', 'אולי אתה משלם פעמיים על אותו ביטוח? ומה עם הפנסיה — בדקת שהמעסיק שלך מפריש כמו שצריך? אל תיתן לכסף שלך להיעלם סתם!', 'בוא נעשה סדר בביטוחים ובפנסיה שלך'],
-  ['bureaucracy', 'מס הכנסה? ביטוח לאומי? נמאס לך להסתבך עם הבירוקרטיה הזאת?', 'צריך תיאום מס? קוד אישי? לפתוח אזור אישי בביטוח לאומי? לא חייבים לשבור את הראש לבד!', 'בוא נבדוק איך לסדר את זה'],
-  ['business', 'יש לך עסק? לא פתחת אותו בשביל לרדוף אחרי טפסים!', 'צריך לפתוח תיק עצמאי? הדוח השנתי כבר יושב לך על הראש? מס הכנסה דורש הצהרת הון? אתה תתמקד בעסק שלך — ובוא נראה מה צריך לסדר בניירת.', 'בוא נראה מאיפה מתחילים בעסק שלך'],
+// three wide rows (two each) and a short line of two. The names are the owner's of 11.12; banking and studies were taken off the page on that day (no such service).
+const LINKS = [
+  ['tax-refunds', 'מסים והחזרים'], ['national-insurance', 'ביטוח לאומי'], ['housing', 'סיוע בשכר דירה'], ['mortgage', 'מחזור משכנתא/משכנתא חדשה'], ['insurance-pension', 'ביטוחים ופנסיה'],
+  ['savings-investment', 'חיסכון והשקעה'], ['lost-funds', 'כספים אבודים'], ['payslip-rights', 'תלוש וזכויות עובדים'], ['household', 'הוצאות הבית'],
+];
+// the two self-help windows of 4.12-5.12 stay as two lines under the questionnaires, with the owner's titles and buttons
+const STRIPS = [
+  ['bureaucracy', 'מס הכנסה? ביטוח לאומי? נמאס לך להסתבך עם הבירוקרטיה הזאת?', 'בוא נבדוק איך לסדר את זה'],
+  ['business', 'יש לך עסק? לא פתחת אותו בשביל לרדוף אחרי טפסים!', 'בוא נראה מאיפה מתחילים בעסק שלך'],
 ];
 const part = (name) => home.slice(home.indexOf('<!--' + name + ':start-->'), home.indexOf('<!--' + name + ':end-->'));
+const topicList = () => home.slice(home.indexOf('<h2 id="pick">'), home.indexOf('<!--tile-extras:start-->'));
 
-test('five tiles in the owner\'s wording, each with its own icon, one button and one link; the heading above them', () => {
-  assert.ok(home.includes('<h2 class="tiles-title" id="pick">מה הכי מטריד אותך בכסף שלך? <span>בוא נתחיל משם.</span></h2>'));
-  const baked = part('tiles');
-  const got = [...baked.matchAll(/<article class="tile" data-tile="([a-z]+)">.*?<h3[^>]*>(.*?)<\/h3><p>(.*?)<\/p>(?:<p class="tile-note">.*?<\/p>)?<a class="tile-go"[^>]*><span>(.*?)<\/span>/g)].map((m) => m.slice(1, 5));
-  assert.deepEqual(got, TILES);
-  assert.deepEqual([...baked.matchAll(/data-tile="([a-z]+)">(?:(?!<\/article>).)*?<p class="tile-note">(.*?)<\/p>/g)].map((m) => m.slice(1, 3)), [['business', 'בינתיים: הכוונה לעשייה עצמאית בלבד.']], 'the business tile says that for now it is guidance for doing it oneself');
-  assert.equal((baked.match(/<a /g) || []).length, 5, 'one link per tile');
-  const icons = [...baked.matchAll(/<span class="tile-ico"><svg[^>]*>(.*?)<\/svg>/g)].map((m) => m[1]);
-  assert.equal(new Set(icons).size, 5, 'a different icon for every area');
+test('what one can start with: three rows and a short line, one link to each questionnaire, and the two self-help lines', () => {
+  const list = topicList();
+  assert.ok(list.includes('<h2 id="pick">במה אפשר להתחיל?</h2>'));
+  assert.ok(!home.includes('מה הכי מטריד אותך'));
+  assert.deepEqual([...list.matchAll(/<a class="tile" data-tile="([a-z-]+)" href="\/kaspchem\/check\/\1">(.*?)<\/a>/g)].map((m) => m.slice(1, 3)), LINKS);
+  assert.equal((list.match(/<a /g) || []).length, 9, 'one link per questionnaire');
+  assert.equal((list.match(/<h3>/g) || []).length, 3, 'three rows');
+  assert.doesNotMatch(text(list), /עמלות|סלולר/, 'the list does not promise what the check no longer asks');
+  const strips = [...part('tile-extras').matchAll(/<li class="strip" data-strip="([a-z]+)"><h3[^>]*>(.*?)<\/h3>(?:<p class="strip-note">.*?<\/p>)?<a class="strip-go"[^>]*><span>(.*?)<\/span>/g)].map((m) => m.slice(1, 4));
+  assert.deepEqual(strips, STRIPS);
+  assert.ok(part('tile-extras').includes('<p class="strip-note">בינתיים: הכוונה לעשייה עצמאית בלבד.</p>'), 'the business line says that for now it is guidance for doing it oneself');
 });
 
-test('a tile leads only to a questionnaire that exists or to an official page an approved questionnaire already points to; no service, provider, price or promise', () => {
+test('a link or a self-help line leads only to a questionnaire that exists or to an official page an approved questionnaire already points to; no service, provider, price or promise', () => {
   const approved = read('kaspchem/content/topics.json');
   const all = ['topics.json', 'routes.json'].flatMap((f) => JSON.parse(read('kaspchem/content/' + f)).topics);
   const ready = (t) => !!t && (t.questions || []).length > 0;
-  const baked = part('tiles') + part('tile-extras');
+  const baked = topicList() + part('tile-extras');
   const hrefs = [...baked.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
   for (const href of hrefs) {
     const check = /^\/kaspchem\/check\/([a-z-]+)$/.exec(href);
     if (check) assert.ok(ready(all.find((t) => t.id === check[1])), href);
     else { assert.match(href, /^https:\/\/www\.gov\.il\//, href); assert.ok(approved.includes('"' + href + '"'), 'not a page of the approved content: ' + href); }
   }
-  assert.deepEqual([...part('tiles').matchAll(/href="\/kaspchem\/check\/([a-z-]+)"/g)].map((m) => m[1]), ['mortgage', 'tax-refunds', 'insurance-pension', 'national-insurance', 'quick'], 'where each tile leads without JavaScript');
+  assert.deepEqual([...topicList().matchAll(/href="\/kaspchem\/check\/([a-z-]+)"/g)].map((m) => m[1]), LINKS.map((c) => c[0]), 'where each link leads, with or without JavaScript');
+  assert.deepEqual([...part('tile-extras').matchAll(/<a class="strip-go" href="\/kaspchem\/check\/([a-z-]+)"/g)].map((m) => m[1]), ['national-insurance', 'quick'], 'where each strip leads without JavaScript');
   for (const m of baked.matchAll(/<a class="ch-item out"[^>]*>/g)) { assert.match(m[0], /target="_blank"/); assert.match(m[0], /rel="noopener noreferrer"/); }
   assert.doesNotMatch(baked, /אסקל|ורטהיימר|פרויליך|₪\s*\d|\d+\s*(₪|ש"ח|%)|מובטח|זכאי|נחסוך|תחסוך/, 'no provider, price, entitlement or saving is claimed');
   // owner, 5.12: what is not here is listed apart, where the choice is made, and nothing in that list can be pressed
@@ -110,38 +139,32 @@ test('a tile leads only to a questionnaire that exists or to an official page an
   assert.ok(baked.includes('את הבקשות וההגשה אתה עושה בעצמך.') && baked.includes('בינתיים זו הכוונה לעשייה עצמאית בלבד: את הניירת אתה מגיש בעצמך.'));
 });
 
-test('every question area of the system stays reachable from the home page or from the quick check; nothing was deleted', () => {
+test('every question area of the system still exists; the two the owner took off the home page keep their questionnaires', () => {
   const topics = JSON.parse(read('kaspchem/content/topics.json')).topics;
-  assert.equal(topics.filter((t) => t.kind !== 'router' && t.kind !== 'deep').length, 10);
-  for (const id of ['housing', 'mortgage', 'tax-refunds', 'education-work', 'insurance-pension', 'payslip-rights', 'national-insurance']) assert.ok(home.includes('href="/kaspchem/check/' + id + '"'), id);
+  assert.equal(topics.filter((t) => t.kind !== 'router' && t.kind !== 'deep').length, 11);
+  const off = ['banking-loans', 'education-work'];
+  for (const t of topics.filter((x) => x.kind !== 'router' && x.kind !== 'deep')) assert.equal(topicList().includes('href="/kaspchem/check/' + t.id + '"'), !off.includes(t.id), t.id);
 });
 
-test('the generator of the tiles gives exactly what is baked into the page', () => {
-  const before = read('kaspchem/index.html'), copy = require('os').tmpdir();
-  const dir = fs.mkdtempSync(path.join(copy, 'kasp-tiles-'));
-  for (const f of ['scripts/render-tiles.js', 'kaspchem/index.html', 'kaspchem/content/topics.json', 'kaspchem/content/routes.json']) { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), path.join(dir, f)); }
-  require('child_process').execFileSync(process.execPath, [path.join(dir, 'scripts/render-tiles.js')]);
-  assert.equal(fs.readFileSync(path.join(dir, 'kaspchem/index.html'), 'utf8').split('\r\n').join('\n'), before);
-  fs.rmSync(dir, { recursive: true, force: true });
-});
-
-test('the coin beside the quick-questionnaire sentence: loaded from this site on the home page only, sends nothing, and the sentence stays in the page', () => {
-  const js = read('kaspchem/assets/coin-lead.js');
-  assert.equal(home.split('<script src="/kaspchem/assets/coin-lead.js"></script>').length - 1, 1);
-  for (const f of PAGES.slice(1)) assert.ok(!read(f).includes('coin-lead.js'), f);
-  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage/.test(js));
-  assert.ok(js.includes("matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('a11y-still')") && js.includes('if (calm) return;'), 'no motion for those who asked for less');
-  assert.ok(js.includes('setTimeout(function () { release(); arrived(); }, 4000)'), 'the sentence is never left hidden');
-  assert.ok(home.includes('<a class="qk-text qk-say" href="/kaspchem/check/quick"><p class="qk-lead">'), 'the whole sentence leads to the quick questionnaire');
-  const motion = read('kaspchem/assets/home-motion.js') + read('kaspchem/assets/home-motion.css');
-  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|https?:\/\//.test(motion), 'the motion of the page sends and stores nothing');
-  assert.ok(home.indexOf('class="qk-coin"') < home.indexOf('class="qk-lead"'), 'the coin is first, so in a right-to-left row it stands on the right');
+test('the glass of the entrance: loaded from this site on the home page only, sends nothing, still for those who asked, and the words are not read twice', () => {
+  const js = read('kaspchem/assets/home-lens.js');
+  assert.equal(home.split('<script src="/kaspchem/assets/home-lens.js"></script>').length - 1, 1);
+  for (const f of PAGES.slice(1)) assert.ok(!read(f).includes('home-lens.js') && !read(f).includes('home.css'), f);
+  const tour = read('kaspchem/assets/home-trust.js');
+  assert.equal(home.split('<script src="/kaspchem/assets/home-trust.js"></script>').length - 1, 1);
+  assert.ok(tour.includes("if (still.matches || root.classList.contains('a11y-still')) return off();"), 'no tour for those who asked for less motion');
+  const motion = js + tour + read('kaspchem/assets/home-motion.js') + read('kaspchem/assets/home-motion.css') + read('kaspchem/assets/home.css');
+  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|https?:\/\/(?!www\.w3\.org)/.test(motion), 'the motion of the page sends and stores nothing');
+  assert.ok(js.includes("matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('a11y-still')) return;"), 'no motion for those who asked for less');
+  assert.equal((home.match(/<div class="lens-words [a-z-]+" aria-hidden="true">/g) || []).length, 2, 'the drawn words are decoration');
+  assert.ok(home.includes('<p class="sr">למשל: מענק לידה, החזר מס, סיוע בשכר דירה, בירוקרטיה, חיסכון לכל ילד, מחזור משכנתא.</p>'));
+  assert.ok(!home.includes('coin-lead.js') && !fs.existsSync(path.join(ROOT, 'kaspchem/assets/coin-lead.js')));
 });
 
 test('the helpers are loaded from this site on every Kaspchem page; the arrow is not on the question screens; no inline script was added', () => {
   for (const f of PAGES) assert.equal(read(f).split('<script src="/kaspchem/assets/site-tools.js"').length - 1, 1, f);
   assert.ok(!/site-tools\.js" data-totop/.test(read('kaspchem/check.html')));
   for (const f of ['kaspchem/index.html', 'kaspchem/privacy.html', 'kaspchem/terms.html']) assert.ok(read(f).includes('site-tools.js" data-totop></script>'), f);
-  assert.equal((home.match(/<script>(?!<)/g) || []).length, 1, 'only the older inline script is there');
+  assert.equal((home.match(/<script>(?!<)/g) || []).length, 0, 'no inline script: the page policy would block it (the older one moved to impact-hint.js)');
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(read('kaspchem/assets/site-tools.js')), 'the helpers send nothing');
 });

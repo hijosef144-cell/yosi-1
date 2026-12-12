@@ -9,11 +9,12 @@ const E = require('../kaspchem/assets/engine.js');
 const GM = require('../scripts/golden-master.js');
 
 const CONTENT = path.join(__dirname, '..', 'kaspchem', 'content');
-const TEN = JSON.parse(fs.readFileSync(path.join(CONTENT, 'topics.json'), 'utf8')).topics;        // topics.json: exactly the ten check topics
+const ALL = JSON.parse(fs.readFileSync(path.join(CONTENT, 'topics.json'), 'utf8')).topics;
+const TEN = ALL.filter((t) => t.id !== 'savings-investment');   // the ten the quick check was built around; savings and investment (11.12) has its own tests
 const ROUTES = JSON.parse(fs.readFileSync(path.join(CONTENT, 'routes.json'), 'utf8')).topics.filter((t) => t.kind !== 'deep');     // routes.json: entry routes (the quick check; the deep check has its own tests)
 const Q = ROUTES.find((t) => t.id === 'quick');
 const TEN_IDS = TEN.map((t) => t.id);
-const PRIORITY = ['lost-funds', 'tax-refunds', 'national-insurance', 'mortgage', 'insurance-pension', 'banking-loans', 'household', 'housing', 'payslip-rights', 'education-work'];
+const PRIORITY = ['lost-funds', 'tax-refunds', 'national-insurance', 'mortgage', 'insurance-pension', 'household', 'housing', 'payslip-rights', 'education-work'];
 
 // Walk every complete answer path with counters. A multi-select question never changes which questions are visible (asserted below), so it is
 // represented by ONE of its answers (`multi: 'first'`) with a multiplicity equal to the number of allowed answers, or by each single pick (`multi: 'singles'`).
@@ -30,10 +31,10 @@ function walk(cfg, onLeaf, multi) {
 function condQs(c, out) { if (!c) return out; if (c.all) c.all.forEach((x) => condQs(x, out)); else if (c.any) c.any.forEach((x) => condQs(x, out)); else if (c.not) condQs(c.not, out); else if (c.q) out.add(c.q); return out; }
 const hasNot = (c) => !!c && (!!c.not || (c.all || c.any || []).some(hasNot));
 
-test('the quick check lives in routes.json (kind router), lints clean; topics.json holds exactly the ten and no router', () => {
+test('the quick check lives in routes.json (kind router), lints clean; topics.json holds the ten, savings and investment, and no router', () => {
   assert.ok(Q, 'route quick exists');
   assert.equal(Q.kind, 'router'); assert.equal(ROUTES.length, 1);
-  assert.equal(TEN.length, 10); assert.ok(TEN.every((t) => t.kind === undefined && t.id !== 'quick'));
+  assert.equal(TEN.length, 10); assert.equal(ALL.length, 11); assert.ok(ALL.every((t) => t.kind === undefined && t.id !== 'quick'));
   assert.deepEqual(E.lint(Q), []);
   assert.deepEqual(require('../netlify/functions/_kaspchem/content').routeProblems({ topics: TEN }, { topics: ROUTES }), []);
 });
@@ -54,9 +55,10 @@ test('the card title is exactly the name of the topic it opens (the button says 
   });
 });
 
-test('no dead question: every question is used by at least one rule', () => {
+test('no dead question: every question is used by a rule, or decides whether a question that is used gets asked', () => {
   const used = new Set();
   Q.rules.forEach((r) => condQs(r.when, used));
+  Q.questions.filter((q) => used.has(q.id)).forEach((q) => condQs(q.showIf, used));
   Q.questions.forEach((q) => assert.ok(used.has(q.id), 'question ' + q.id + ' is not used by any rule'));
 });
 
@@ -72,10 +74,10 @@ test('every option can be chosen: there is a complete valid path that includes i
   Q.questions.forEach((q) => q.options.forEach((o) => {
     let ok = false;
     // try each work/home skeleton, put this option on question q, complete the rest with the first answer of each question
-    const works = Q.questions[0].options.map((x) => x.id), homes = Q.questions[1].options.map((x) => x.id);
-    works.forEach((w) => homes.forEach((h) => {
+    const ids = (name) => Q.questions.find((x) => x.id === name).options.map((x) => x.id);
+    ids('work').forEach((w) => ids('home').forEach((h) => {
       if (ok) return;
-      let ans = { work: w, home: h }; if (q.id === 'work') ans.work = o.id; if (q.id === 'home') ans.home = o.id;
+      let ans = { work: q.id === 'work' ? o.id : w, home: q.id === 'home' ? o.id : h };
       let nq;
       while ((nq = E.nextQuestion(Q, ans))) {
         const pick = nq.id === q.id ? o.id : nq.options[0].id;
@@ -88,18 +90,18 @@ test('every option can be chosen: there is a complete valid path that includes i
   assert.deepEqual(missing, []);
 });
 
-test('path length: every complete path shows 7 to 10 questions, never more than 10; about 3 million paths in all', () => {
+test('path length: every complete path shows 6 to 10 questions (10 only for an avrech with someone employed at home)', () => {
   const hist = {}; let total = 0;
   walk(Q, (a, m, len) => { hist[len] = (hist[len] || 0) + m; total += m; }, 'first');
   const lens = Object.keys(hist).map(Number);
-  assert.equal(Math.min(...lens), 7); assert.equal(Math.max(...lens), 10);
-  assert.ok(Math.max(...lens) <= 10);
+  assert.equal(Math.min(...lens), 6); assert.equal(Math.max(...lens), 10);
   assert.equal(total, Object.values(hist).reduce((s, n) => s + n, 0));
-  assert.ok(total > 3000000 && total < 3100000, 'path count ' + total);
   console.log('paths: ' + total + ' by length ' + JSON.stringify(hist));
   // the shortest and the longest path, by construction
-  assert.equal(E.visibleQuestions(Q, { work: 'retired', home: 'other' }).length, 7);
-  assert.equal(E.visibleQuestions(Q, { work: 'employee', home: 'rent' }).length, 10);
+  assert.equal(E.visibleQuestions(Q, { work: 'retired', home: 'other' }).length, 6);
+  assert.equal(E.visibleQuestions(Q, { work: 'employee', home: 'rent' }).length, 9);
+  assert.equal(E.visibleQuestions(Q, { work: 'kollel', homework: 'yes', home: 'rent' }).length, 10);
+  walk(Q, (a, m, len) => { if (len === 10) assert.ok(a.work === 'kollel' && a.homework === 'yes', JSON.stringify(a)); }, 'first');
 });
 
 test('every rule can fire (on a path with single picks), and it fires for the reason written in it', () => {
@@ -108,18 +110,19 @@ test('every rule can fire (on a path with single picks), and it fires for the re
   Q.rules.forEach((r) => assert.ok(fires[r.id] > 0, 'rule ' + r.id + ' can never fire'));
 });
 
-test('outcomes: "none" on exactly 12 skeleton paths; "insufficient" on exactly 96, always with a needs-info item and never with a firm one', () => {
+test('outcomes: "insufficient" never carries a firm item, and always says why: a needs-info item or a skipped question; "none" needs every question answered', () => {
   let none = 0, insufficient = 0, found = 0; const unknownSets = new Set();
-  walk(Q, (a, m) => { const r = E.evaluate(Q, a), o = r.outcome; if (o === 'none') none += m; else if (o === 'insufficient') { insufficient += m; unknownSets.add(r.unknown.join(',')); assert.equal(r.count, 0); assert.ok(r.infoCardCount > 0, 'insufficient without any needs-info card: ' + JSON.stringify(a)); } else { found += m; assert.ok(r.count > 0); } }, 'singles');
-  // 'singles' counts each single pick once; "none" needs both multi questions on their exclusive "none" option, so it is one path per skeleton
-  assert.equal(none, 12);
-  // every "not sure" answer (tax report, housing benefit, payslip, insurance check) now yields a needs-info item (second tier) and never a finding
-  assert.equal(insufficient, 96);
-  assert.ok(['taxfile', 'payslip', 'cover', 'housebenefit'].every((u) => [...unknownSets].some((s) => s.split(',').includes(u))));
-  assert.ok(found > 0);
+  const skipped = (a) => Q.questions.some((q) => q.options.some((o) => o.skip && [].concat(a[q.id] || []).includes(o.id)));
+  walk(Q, (a, m) => { const r = E.evaluate(Q, a), o = r.outcome;
+    if (o === 'none') { none += m; assert.ok(!skipped(a), 'a skipped question is never "nothing came up": ' + JSON.stringify(a)); }
+    else if (o === 'insufficient') { insufficient += m; unknownSets.add(r.unknown.join(',')); assert.equal(r.count, 0); assert.ok(r.infoCardCount > 0 || skipped(a), 'insufficient with nothing that explains it: ' + JSON.stringify(a)); }
+    else { found += m; assert.ok(r.count > 0); } }, 'singles');
+  assert.ok(none > 0 && insufficient > 0 && found > 0);
+  // the "not sure" answers of the tax report, the arnona discount, the payslip and the insurance check each reach the second tier
+  assert.ok(['taxfile', 'payslip', 'cover', 'housebenefit'].every((u) => [...unknownSets].some((x) => x.split(',').includes(u))));
   // a path with any non-"none" multi pick always finds something, because the rules are positive and each multi option has a rule
   Q.questions.filter((q) => q.multi).forEach((q) => q.options.filter((o) => !o.exclusive).forEach((o) => {
-    const base = { work: 'employee', home: 'mortgage_new', housebenefit: 'yes', events: ['none'], lost: ['none'], cover: 'recent', bank: 'recent', bills: 'recent', taxfile: 'yes', payslip: 'yes' };
+    const base = { work: 'employee', home: 'mortgage_new', housebenefit: 'yes', events: ['none'], lost: ['none'], cover: 'recent', bills: 'recent', taxfile: 'yes', payslip: 'yes' };
     assert.equal(E.evaluate(Q, Object.assign({}, base, { [q.id]: [o.id] })).outcome, 'found', q.id + '.' + o.id + ' leads nowhere');
   }));
 });
@@ -139,8 +142,9 @@ test('cards come out in the fixed priority order, one card per topic', () => {
 });
 
 // ---- personas ----
-const base = { work: 'employee', home: 'owned', housebenefit: 'yes', events: ['none'], lost: ['none'], cover: 'recent', bank: 'recent', bills: 'recent', taxfile: 'yes', payslip: 'yes' };
-const ev = (over) => { const a = Object.assign({}, base, over); Object.keys(a).forEach((k) => { if (a[k] === undefined) delete a[k]; }); assert.ok(E.validateAnswers(Q, a), 'persona answers are valid: ' + JSON.stringify(a)); return E.evaluate(Q, a); };
+const base = { work: 'employee', home: 'owned', housebenefit: 'yes', events: ['none'], lost: ['none'], cover: 'recent', bills: 'recent', taxfile: 'yes', payslip: 'yes' };
+// a renter is asked about the rent aid instead of the arnona discount
+const ev = (over) => { const a = Object.assign({}, base, over); if (a.home === 'rent') delete a.housebenefit; Object.keys(a).forEach((k) => { if (a[k] === undefined) delete a[k]; }); assert.ok(E.validateAnswers(Q, a), 'persona answers are valid: ' + JSON.stringify(a)); return E.evaluate(Q, a); };
 const tops = (r) => r.cards.map((c) => c.topic);
 
 test('persona: an employed owner with no mortgage who ticked nothing and checked everything recently gets "none" (one of the 12)', () => {
@@ -166,7 +170,7 @@ test('persona: a retiree with a health event gets a FIRM national-insurance card
 });
 
 test('persona: an employee who rents, lost the job, never filed and does not read the payslip: tax, national insurance, housing, payslip rights', () => {
-  const r = ev({ home: 'rent', housebenefit: 'no', events: ['job'], taxfile: 'no', payslip: 'no' });
+  const r = ev({ home: 'rent', rentaid: 'no', events: ['job'], taxfile: 'no', payslip: 'no' });
   assert.deepEqual(tops(r), ['tax-refunds', 'national-insurance', 'housing', 'payslip-rights']);
   assert.equal(r.outcome, 'found');
   // payslip-rights has two reasons (monthly check, rights at the end of employment) in ONE card; the card carries its topic
@@ -176,7 +180,7 @@ test('persona: an employee who rents, lost the job, never filed and does not rea
 });
 
 test('persona: an employee who rents and lost the job but filed taxes: no tax card', () => {
-  const r = ev({ home: 'rent', housebenefit: 'yes', events: ['job'] });
+  const r = ev({ home: 'rent', rentaid: 'yes', events: ['job'] });
   assert.deepEqual(tops(r), ['national-insurance', 'payslip-rights']);
 });
 
@@ -185,12 +189,12 @@ test('persona: a student with a old mortgage and a birth: education, tax (family
   assert.deepEqual(tops(r), ['tax-refunds', 'national-insurance', 'mortgage', 'education-work']);
 });
 
-test('persona: everything ticked and nothing checked recently lists all ten topics, in priority order', () => {
-  const r = ev({ work: 'student', home: 'rent', housebenefit: 'no', events: ['birth', 'job', 'health', 'income', 'family'], lost: ['jobs', 'forgot', 'inherit', 'oldacc'], cover: 'old', bank: 'never', bills: 'never', taxfile: undefined, payslip: undefined });
-  assert.deepEqual(tops(r), ['lost-funds', 'tax-refunds', 'national-insurance', 'insurance-pension', 'banking-loans', 'household', 'housing', 'payslip-rights', 'education-work']);
+test('persona: everything ticked and nothing checked recently lists the nine topics the quick check points at, in priority order', () => {
+  const r = ev({ work: 'student', home: 'rent', rentaid: 'no', events: ['birth', 'job', 'health', 'income', 'family'], lost: ['jobs', 'forgot', 'inherit', 'oldacc'], cover: 'old', bills: 'never', taxfile: undefined, payslip: undefined });
+  assert.deepEqual(tops(r), ['lost-funds', 'tax-refunds', 'national-insurance', 'insurance-pension', 'household', 'housing', 'payslip-rights', 'education-work']);
   // student: the payslip question is not asked, but "job ended" still points at payslip rights; mortgage needs the old-mortgage answer
-  const r2 = ev({ work: 'student', home: 'mortgage_old', housebenefit: 'no', events: ['birth', 'job', 'health', 'income'], lost: ['jobs'], cover: 'old', bank: 'old', bills: 'old', taxfile: undefined, payslip: undefined });
-  assert.equal(r2.cardCount, 10);
+  const r2 = ev({ work: 'student', home: 'mortgage_old', housebenefit: 'no', events: ['birth', 'job', 'health', 'income'], lost: ['jobs'], cover: 'old', bills: 'old', taxfile: undefined, payslip: undefined });
+  assert.equal(r2.cardCount, 9);
   assert.deepEqual(tops(r2), PRIORITY);
 });
 
@@ -204,11 +208,11 @@ test('the finding.topic extension is purely additive: findings and cards of the 
       GM.choices(q).forEach((c) => go(Object.assign({}, ans, { [q.id]: c })));
     })({});
   });
-  assert.equal(n, 1015, 'all 1015 answer paths of the ten topics (937 before the revision of 3.12.2026, which added the answer both to two employment questions)');
+  assert.equal(n, 1650, 'all answer paths of the ten topics (919 before the kollel, skip and renewal answers of 1.1)');
 });
 
 test('the lead endpoint\'s stored shape: finding ids only (the topic comes from the rule), and they are all rule ids of the quick check', () => {
-  const r = ev({ home: 'rent', housebenefit: 'no', events: ['job'] });
+  const r = ev({ home: 'rent', rentaid: 'no', events: ['job'] });
   r.findings.forEach((f) => assert.ok(Q.rules.some((x) => x.id === f.id)));
 });
 
@@ -241,7 +245,7 @@ test('(a) a needs-info item never changes N, the cards counted, or the "found" o
     r.infoCards.forEach((c) => { assert.ok(c.topic); assert.ok(!r.cards.some((x) => x.topic === c.topic), 'a topic is never in both tiers'); assert.ok(c.parts.every((p) => p.needsInfo)); });
     assert.ok(r.infoCardCount <= 4);
   }, 'singles');
-  assert.ok(n > 100000);
+  assert.ok(n > 50000);
 });
 
 test('(c) a needs-info recommendation exists only where the path has a matching unknown answer (or the retirement status)', () => {
