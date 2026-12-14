@@ -2,7 +2,8 @@
 // The messages of the family route. Pure: what each one says is decided from the stored rows only. None of them carries an identity value, a raw answer, an internal note or a document.
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ltr = (x) => '⁦' + x + '⁩';
-const shekel = (n) => Number(n).toLocaleString('he-IL', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ₪';
+const { lines: priceLines } = require('./prices');
+const { line: priceLine } = require('../../../../kaspchem/assets/price-text.js');
 const PERSON = { me: 'הפונה', sp: 'בן/בת הזוג', husband: 'הבעל', wife: 'האישה' }, PERSON_FAMILY = { me: 'עבורי', sp: 'עבור בן/בת הזוג', husband: 'הבעל', wife: 'האישה' };
 const persons = (list, names) => (list || []).map((p) => names[p]).join(' ו');
 const PRELIM = 'הבדיקה באתר היא ראשונית בלבד ואינה קובעת זכאות.';
@@ -26,7 +27,7 @@ function providerReferral(v) {   // v: { caseId, provider, contact, items, porta
     { b: 'פרטי הפונה', lines: [v.contact.name, ltr(v.contact.phone), ltr(v.contact.email)] },
     ...v.items.map((it) => ({
       b: it.title,
-      lines: [it.persons.length ? 'עבור: ' + persons(it.persons, PERSON) : null, it.price != null ? 'המחיר שהוצג למשפחה: ' + shekel(it.price) : null, it.identity ? 'פרטי הזיהוי וההרשאה נמצאים באזור האישי בלבד.' : null].filter(Boolean),
+      lines: [it.persons.length ? 'עבור: ' + persons(it.persons, PERSON) : null, ...(it.price || []).map((p) => 'המחיר שהוצג למשפחה' + (p.name ? ' (' + p.name + ')' : '') + ': ' + priceLine(p)), it.identity ? 'פרטי הזיהוי וההרשאה נמצאים באזור האישי בלבד.' : null].filter(Boolean),
       list: (it.subtypes || []).map((s) => s.label).concat((it.facts || []).map((f) => f.label + ': ' + f.value))
     })),
     { p: PRELIM }, { link: v.portal, text: 'לצפייה בפנייה ולעדכון מצב הטיפול' },
@@ -43,8 +44,9 @@ function familySummary(v) {   // v: { caseId, items, portal }
       b: it.title,
       lines: [it.later ? 'תזכורת לפעם אחרת, לפי הבקשה שלכם.' : null, it.persons.length ? persons(it.persons, PERSON_FAMILY) : null,
         it.route === 'provider' ? 'נותן השירות: ' + it.provider : 'נחזור אליכם מכספכם. הפנייה עדיין לא הועברה לנותן שירות.',
-        it.price != null ? 'המחיר שהוצג: ' + shekel(it.price) : null, missing(it)].filter(Boolean)
+        ...(it.price ? priceLines(it.price) : []), missing(it)].filter(Boolean)
     })),
+    v.items.some((it) => it.price) ? { p: 'הבדיקה וההדרכה של כספכם בחינם. את השירותים המקצועיים משלמים ישירות לנותן השירות, ורק אם תחליטו להמשיך איתו. שליחת הפנייה אינה מחייבת בתשלום.' } : null,
     ...guides.flatMap((g) => [{ b: g.title, lines: [g.text] }, g.url ? { link: g.url, text: g.link } : null]),
     { link: v.portal, text: 'לאזור האישי: מצב הטיפול ועדכונים' },
     { p: 'הבדיקה ראשונית בלבד ואינה קובעת זכאות או מבטיחה תוצאה.' }, { p: 'בברכה, צוות כספכם\nאל תוותרו על שלכם.' }]);

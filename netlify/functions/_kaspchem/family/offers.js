@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const db = require('../db');
 const { HttpError } = require('../http');
+const priceList = require('./prices');
 
 const GATE = 'public.family_enabled', MAIL_SWITCH = 'private.family_mail_enabled';
 
@@ -12,6 +13,7 @@ async function settings(keys) {
   const out = {}; rows.forEach((r) => { out[r.key] = r.value; }); return out;
 }
 async function isOpen() { return (await settings([GATE]))[GATE] === true; }
+async function isInstalled() { return typeof (await settings([GATE]))[GATE] === 'boolean'; }   // the switch exists, open or closed: the administration may prepare the prices and the services
 async function loadContent() {
   const rows = await db.query("SELECT version, content FROM questionnaire_versions WHERE topic = 'family' AND status = 'published'");
   if (!rows.length) return null;
@@ -41,7 +43,7 @@ async function states(content) {
     db.query('SELECT * FROM offer_settings'),
     db.query('SELECT p.id, p.name, pp.contact_email, pp.contact_phone, (pp.archived_at IS NOT NULL) AS archived, (pp.paused_until IS NOT NULL AND pp.paused_until > now()) AS paused FROM professionals p LEFT JOIN provider_profiles pp ON pp.professional_id = p.id WHERE p.id = ANY($1::bigint[])', [ids]),
     db.query('SELECT professional_id, service_id, agreement_state, activation FROM provider_services WHERE professional_id = ANY($1::bigint[])', [ids]),
-    db.query('SELECT service_id, professional_id, price FROM pricing WHERE approved AND public AND price IS NOT NULL')
+    priceList.all()
   ]);
   const set = {}, pro = {}, out = {};
   own.forEach((r) => { set[r.offer_key] = r; }); pros.forEach((r) => { pro[Number(r.id)] = r; });
@@ -56,11 +58,12 @@ async function states(content) {
       if (!p.contact_email) why.push('no_address');
     }
     if (o.catalogIds.length ? !forOffer.every(signed) : !mine.some(signed)) why.push('no_signed_agreement');
-    const pr = o.catalogIds.length === 1 ? prices.filter((x) => Number(x.service_id) === o.catalogIds[0] && (x.professional_id == null || Number(x.professional_id) === o.providerId)) : [];
+    const price = p ? priceList.forOffer(o, prices) : null;   // in the words the family reads
+    if (!price) why.push('no_price');   // nothing is offered without an approved price (or the approved words about it)
     out[o.key] = {
       key: o.key, state: !why.length ? 'open' : s.route_state === 'internal' ? 'internal' : 'off', why,
       provider: p ? { id: Number(p.id), name: p.name, label: labelOf(content, p.id, p.name), email: p.contact_email || null, phone: p.contact_phone || null } : null,
-      price: pr.length === 1 ? Number(pr[0].price) : null,   // an approved, public price of exactly this service; otherwise no price is shown and none is invented
+      price,
       prep: guidance(content, o.key, s), share: s.share_fields || [], settings: s
     };
   });
@@ -86,4 +89,4 @@ function publicContent(c, st) {
   };
 }
 
-module.exports = { labelOf, GATE, MAIL_SWITCH, settings, isOpen, loadContent, openContent, states, available, mark, publicContent };
+module.exports = { labelOf, GATE, MAIL_SWITCH, settings, isOpen, isInstalled, loadContent, openContent, states, available, mark, publicContent };

@@ -31,10 +31,13 @@
   function found() { return everything().filter(function (f) { return S.sent.indexOf(f.key) === -1; }); }   // what was already asked for in this window is not offered again
   function chosen() { return found().filter(function (f) { return S.off.indexOf(f.key) === -1; }); }   // everything that came up, without what the family took out in the form
   function given() { var out = {}; F.intake(C, clean(), chosen()).forEach(function (s) { out[s.kind] = S.intake[s.kind]; }); return out; }
+  // the price, said plainly: what it is, how it is set, and its terms (the words come ready from the server: price-text.js)
+  function priceHtml(list) {
+    return '<span class="fam-price">' + list.map(function (p) { return '<span class="fam-p ' + p.kind + '">' + (p.name ? '<em>' + esc(p.name) + '</em>' : '') + '<b>' + esc(p.main) + '</b>' + (p.sub ? '<span>' + esc(p.sub) + '</span>' : '') + '<i>' + esc(p.label) + '</i>' + (p.terms ? '<small>' + esc(p.terms) + '</small>' : '') + '</span>'; }).join('') + (list.length > 1 ? '<small>' + esc(KaspPrice.EITHER) + '</small>' : '') + '</span>';
+  }
   function to(name) { return 'ל' + (name.charAt(0) === 'ו' ? 'ו' : '') + name; }
   function offer(key) { return F.offer(C, key); }
   function moduleOf(id) { return C.modules.filter(function (m) { return m.id === id; })[0] || { name: '', icon: '' }; }
-  function shekel(n) { return Number(n).toLocaleString('he-IL', { maximumFractionDigits: 2 }) + ' ₪'; }
   function uuid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     var b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
@@ -162,6 +165,7 @@
     var steps = F.intake(C, clean(), chosen()), s = steps[S.step]; if (!s) return go('form', { back: true });
     var q = C.intake.filter(function (x) { return x.id === s.kind; })[0];
     app.innerHTML = crumb('pen', 'עוד שאלה אחת') + '<section class="q" aria-labelledby="qt"><h1 id="qt">' + esc(q.text) + '</h1>' + (q.help ? '<p class="help">' + esc(q.help) + '</p>' : '') + info(q.info) + '<div class="opts dp-opts-cards' + cls(q.options) + '" role="radiogroup" aria-labelledby="qt">' + q.options.map(function (o) { return card(o, 'radio', S.intake[q.id] === o.id); }).join('') + '</div>' + nav() + '</section>';
+    KaspProgress.set(1);
     all('.opt').forEach(function (b) { b.onclick = function () { S.intake[q.id] = b.dataset.o; save(); S.step++; go(S.step < steps.length ? 'intake' : 'form'); }; });
     wireBack(); focusTitle();
   }
@@ -173,9 +177,9 @@
     var items = F.items(C, clean(), chosen(), given()), ident = items.filter(function (i) { return offer(i.key).identity && offer(i.key).state === 'open'; })[0];
     var agency = ident && !STATION ? offer(ident.key).provider : null;
     app.innerHTML = crumb('letter', 'פרטים ושליחה') + '<section class="q fam-form"><h1>ממלאים פרטים פעם אחת</h1><div class="fam-sum"><b>מה נכלל בפנייה</b><ul>' + items.map(function (i) {
-      var o = offer(i.key); return '<li><span><b>' + esc(o.title) + '</b>' + (i.flags.later ? ' (תזכורת לפעם אחרת)' : i.persons.length ? ' (' + i.persons.map(function (p) { return WHOSE[p]; }).join(' ו') + ')' : '') + '<small>' + esc(o.state === 'open' ? o.provider : 'טיפול של כספכם. הפרטים לא יועברו לנותן שירות') + (o.price != null ? ' · ' + esc(shekel(o.price)) : '') + (o.shares && o.shares.length ? '<br>יועברו אליו גם התשובות על: ' + esc(o.shares.join(', ')) : '') + '</small></span>' +
+      var o = offer(i.key); return '<li><span><b>' + esc(o.title) + '</b>' + (i.flags.later ? ' (תזכורת לפעם אחרת)' : i.persons.length ? ' (' + i.persons.map(function (p) { return WHOSE[p]; }).join(' ו') + ')' : '') + '<small>' + esc(o.state === 'open' ? o.provider : 'טיפול של כספכם. הפרטים לא יועברו לנותן שירות') + (o.shares && o.shares.length ? '<br>יועברו אליו גם התשובות על: ' + esc(o.shares.join(', ')) : '') + '</small></span>' + (o.price ? priceHtml(o.price) : '') +
         (items.length > 1 ? '<button type="button" class="fam-out" data-out="' + esc(i.key) + '">להסיר<span class="sr">: ' + esc(o.title) + '</span></button>' : '') + '</li>';
-    }).join('') + '</ul><small>יועברו לכל נותן שירות: שם, טלפון, דוא״ל והשירותים שלכם אצלו' + (items.some(function (i) { return (offer(i.key).shares || []).length; }) ? ', ומה שכתוב ליד כל שירות' : ' בלבד') + '.</small></div>' +
+    }).join('') + '</ul>' + (items.some(function (i) { return offer(i.key).price; }) ? '<p class="fam-free"><b>הבדיקה וההדרכה של כספכם בחינם.</b> המחירים כאן הם של השירותים המקצועיים. משלמים ישירות לנותן השירות, ורק אם תחליטו להמשיך איתו. שליחת הפנייה לא מחייבת בתשלום.</p>' : '') + '<small>יועברו לכל נותן שירות: שם, טלפון, דוא״ל והשירותים שלכם אצלו' + (items.some(function (i) { return (offer(i.key).shares || []).length; }) ? ', ומה שכתוב ליד כל שירות' : ' בלבד') + '.</small></div>' +
       '<form id="f" novalidate>' + field('f-name', 'name', 'שם מלא', 'text', 'autocomplete="' + (STATION ? 'off' : 'name') + '"') + field('f-phone', 'phone', 'טלפון', 'tel', 'inputmode="tel" dir="ltr" autocomplete="' + (STATION ? 'off' : 'tel') + '"') +
       field('f-email', 'email', 'דוא״ל', 'email', 'dir="ltr" autocomplete="' + (STATION ? 'off' : 'email') + '"', 'לכתובת הזו נשלח סיכום, ודרכה תיכנסו לאזור האישי. לא נשלח הודעות פרסומת.') +
       (ident ? (STATION ? '<p class="fam-later">את פרטי הזיהוי לבדיקת הביטוחים תשלימו מהבית, באזור האישי. לא מזינים אותם כאן.</p>' : identityHtml(ident)) : '') +
@@ -185,7 +189,7 @@
     all('[data-out]').forEach(function (b) { b.onclick = function () { var typed = {}; all('form input:not([type=checkbox])').forEach(function (i) { if (i.id) typed[i.id] = i.value; }); S.off.push(b.dataset.out); submission = null; save(); form(typed); }; });
     $('f').onsubmit = function (ev) { ev.preventDefault(); submit(items, agency); };
     all('input').forEach(function (i) { i.addEventListener('input', function () { var e = $('e-' + i.id) || (i.id === 'c-consent' ? $('e-consent') : null); if (e) e.textContent = ''; i.removeAttribute('aria-invalid'); }); });
-    wireBack(); if (!keep) focusTitle();
+    KaspProgress.set(1); wireBack(); if (!keep) focusTitle();
   }
   var ID_OF = { me: 'פרטי הזיהוי שלך', husband: 'פרטי הבעל', wife: 'פרטי האישה' };
   function identityHtml(it) {

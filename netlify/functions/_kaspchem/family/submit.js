@@ -51,7 +51,7 @@ const INSERT = `WITH a AS (
   c AS (
     INSERT INTO family_cases (submission_id, applicant_id, contact_name, contact_phone, contact_email, contact_hash, entry, station, content_version, answers, consent_version, areas)
     SELECT $4::uuid, a.id, $1, $2, $3, $5, $6, $7::boolean, $8, $9::jsonb, $10, $16::jsonb FROM a ON CONFLICT (submission_id) DO NOTHING RETURNING id, applicant_id),
-  x AS (SELECT * FROM jsonb_to_recordset($11::jsonb) AS t(offer_key text, title text, service_id bigint, professional_id bigint, route text, persons jsonb, subtypes jsonb, flags jsonb, facts jsonb, price numeric, prep jsonb, id_persons jsonb)),
+  x AS (SELECT * FROM jsonb_to_recordset($11::jsonb) AS t(offer_key text, title text, service_id bigint, professional_id bigint, route text, persons jsonb, subtypes jsonb, flags jsonb, facts jsonb, price jsonb, prep jsonb, id_persons jsonb)),
   r AS (
     INSERT INTO treatment_requests (applicant_id, topic, questionnaire_ver, answers, outcome, findings, consent_contact, service_id, professional_id)
     SELECT c.applicant_id, 'family', $8, jsonb_build_object('offer', x.offer_key, 'case', c.id), 'found', jsonb_build_array(x.title), true, x.service_id, x.professional_id FROM c CROSS JOIN x

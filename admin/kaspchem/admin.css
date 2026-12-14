@@ -193,3 +193,13 @@ details.extra > summary, details.answers > summary { cursor: pointer; font-weigh
   .adm .station-guide { border: 0; padding: 0; }
   @page { margin: 14mm; }
 }
+/* one price, opened for a change */
+.fa-dlg { width: min(40rem, 100% - 1.5rem); max-height: calc(100dvh - 1.5rem); padding: 1.3rem 1.4rem; border: 0; border-radius: 18px; background: #fff; color: var(--ink); overflow: auto; }
+.fa-dlg::backdrop { background: rgba(4,20,23,.6); }
+.fa-dlg h2 { margin: 0 0 .9rem; font-size: 1.3rem; }
+.fa-dlg label { display: block; margin: 0 0 .8rem; font-weight: 700; } .fa-dlg label[hidden] { display: none; }
+.fa-dlg input:not([type=checkbox]), .fa-dlg select { display: block; box-sizing: border-box; width: 100%; max-width: 100%; margin-top: .25rem; font-weight: 400; }
+.fa-dlg input[dir=ltr] { text-align: end; }
+.fa-dlg .row { display: flex; flex-wrap: wrap; gap: .8rem; } .fa-dlg .row label { flex: 1 1 8rem; }
+.fa-show { margin: 0 0 .9rem; padding: .7rem 1rem; border: 2px solid var(--gold); border-radius: 14px; } .fa-show b { font-size: 1.25rem; }
+.fa-chk input { width: 1.25rem; height: 1.25rem; vertical-align: middle; margin-inline-end: .4rem; }

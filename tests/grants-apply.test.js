@@ -230,7 +230,7 @@ const prodWorld = async (endpoint) => { const pg = await fresh(endpoint || 'ep-p
 
 test('THE PRODUCTION TARGET is built only from a well formed endpoint, its values follow from the files, and no endpoint id is written in the script', () => {
   for (const bad of [undefined, null, '', 'ep-', 'ep-x', 'EP-A-B-C', 'ep-a b-c', "ep-a-b'; DROP TABLE x", 'ep-' + 'a-'.repeat(40) + 'b', 'br-some-branch-aaaaaa', 42]) assert.throws(() => G.productionTarget(bad), /--expect-endpoint/, String(bad));
-  const t = G.productionTarget('ep-production-test'), t3 = G.productionTarget('ep-production-test', { after003: true }), all = M.loadMigrations().migrations;
+  const t = G.productionTarget('ep-production-test'), t3 = G.productionTarget('ep-production-test', { after003: true }), all = M.loadMigrations().migrations.filter((m) => m.id < '004');
   assert.equal(t.env, 'production'); assert.equal(t.owner, 'neondb_owner'); assert.equal(t.database, 'neondb'); assert.equal(t.tables, 20); assert.equal(t.endpoint, 'ep-production-test'); assert.equal(t.identity, G.sha256('neondb|production'));
   assert.equal(t.guardStructure, true); assert.equal(t.switchesClosed, true); assert.equal(t.defaultAclTotal, 2);
   assert.deepEqual(G.historyOf(t).split(',').map((x) => x.split(':')[0]), ['001-base', '002-provider-catalog', '@identity']);
@@ -248,7 +248,7 @@ test('THE PRODUCTION TARGET: the structure and the privilege fingerprint equal w
   const w2 = await prodWorld(); const s2 = await md5Of(w2); const t2 = G.productionTarget('ep-production-test');
   assert.deepEqual(s2, [t2.structureMd5, t2.structureLines], 'structure after 002'); await w2.close();
   const w3 = new PGlite(); await w3.exec(BASE_DDL); await w3.exec("INSERT INTO settings (key, value, updated_by) VALUES ('meta.environment', '\"production\"', 'setup')"); await w3.exec('CREATE ROLE kaspchem_app LOGIN; CREATE ROLE stranger NOLOGIN'); await w3.exec(TODAY_GRANTS);
-  const r3 = await M.apply(qp(w3), { migrations: M.loadMigrations().migrations, expectEnv: 'production' }); assert.equal(r3.refused, false, (r3.problems || []).join('; '));
+  const r3 = await M.apply(qp(w3), { migrations: M.loadMigrations().migrations.filter((m) => m.id < '004'), expectEnv: 'production' }); assert.equal(r3.refused, false, (r3.problems || []).join('; '));
   const t3 = G.productionTarget('ep-production-test', { after003: true }); assert.deepEqual(await md5Of(w3), [t3.structureMd5, t3.structureLines], 'structure after 003'); await w3.close();
   // the strict guards, from inside, for apply, dry run and probe: nothing is granted
   const cases = [
@@ -285,7 +285,7 @@ test('THE PRODUCTION TARGET, happy path and rollback: pre-check GO, dry run gran
   await pg.close();
   // with 003 applied first the target for that order is the one that fits (structure and history differ)
   const w3 = new PGlite(); await w3.exec(BASE_DDL); await w3.exec("INSERT INTO settings (key, value, updated_by) VALUES ('meta.environment', '\"production\"', 'setup')"); await w3.exec('CREATE ROLE kaspchem_app LOGIN'); await w3.exec(TODAY_GRANTS);
-  const r3 = await M.apply(qp(w3), { migrations: M.loadMigrations().migrations, expectEnv: 'production' }); assert.equal(r3.refused, false, (r3.problems || []).join('; ')); await w3.exec("SELECT set_config('neon.endpoint_id', 'ep-production-test', false)");
+  const r3 = await M.apply(qp(w3), { migrations: M.loadMigrations().migrations.filter((m) => m.id < '004'), expectEnv: 'production' }); assert.equal(r3.refused, false, (r3.problems || []).join('; ')); await w3.exec("SELECT set_config('neon.endpoint_id', 'ep-production-test', false)");
   const T3 = PT({ identity: G.sha256('postgres|production') }, true); await assert.rejects(() => w3.query(G.sql('probe', { target: PT() })), /migration history/, 'the 001+002 target refuses a database that already has 003');
   await assert.rejects(() => w3.query(G.sql('probe', { target: T3 })), /DRY RUN, every guard passed/); await w3.query(G.sql('apply', { target: T3 }));
   const s3 = JSON.parse((await w3.query(G.sql('pre', { target: T3 }))).rows[0].state); assert.deepEqual(G.evaluate('post', s3, null, { target: T3 }).problems.filter((p) => !/compared with before/.test(p)), []); await w3.close();

@@ -35,7 +35,7 @@ async function build(row, event) {
   const content = row.kind === 'family_summary' ? await offers.loadContent() : null;   // the family reads the professional names; a provider reads its own
   for (const it of list) {
     const ready = await identity.readiness(it.request_id);
-    out.push({ title: it.title, persons: it.persons, subtypes: it.subtypes, facts: it.shared_facts, price: it.price_shown == null ? null : Number(it.price_shown), provider: content ? offers.labelOf(content, it.professional_id, it.provider_name) : it.provider_name, route: it.route, later: !!(it.flags && it.flags.later),
+    out.push({ title: it.title, persons: it.persons, subtypes: it.subtypes, facts: it.shared_facts, price: it.price_shown, provider: content ? offers.labelOf(content, it.professional_id, it.provider_name) : it.provider_name, route: it.route, later: !!(it.flags && it.flags.later),
       prep: it.prep, identity: !!ready, identityMissing: ready ? ready.persons.filter((p) => !p.provided).map((p) => p.person) : [], identityNone: !!ready && ready.persons.every((p) => !p.provided), status: it.status });
   }
   const caseId = Number(c.id), provider = list[0] && list[0].provider_name;

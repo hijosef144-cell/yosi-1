@@ -58,7 +58,7 @@ async function startFamilyDemo(port, opts) {
   const { server, pg } = await start(port);
   await pg.exec(sql('migrations/002-provider-catalog.sql'));
   for (const s of M.splitDdl(sql('migrations/003-price-race-guard.sql'))) await pg.exec(s);
-  await pg.exec(sql('proposed/004-family-cases.sql'));
+  for (const s of M.splitDdl(sql('migrations/004-family-cases.sql'))) await pg.exec(s);
   for (const p of demo.providers) {
     await pg.query('INSERT INTO professionals (id, name) VALUES ($1, $2)', [p.id, p.name]);
     await pg.query('INSERT INTO provider_profiles (professional_id, contact_email, contact_phone) VALUES ($1, $2, $3)', [p.id, 'provider' + p.id + '@example.test', '03-500000' + p.id]);
@@ -69,6 +69,8 @@ async function startFamilyDemo(port, opts) {
     await pg.query("INSERT INTO provider_services (professional_id, service_id, activation, contact_state, updated_by) VALUES ($1, $2, 'pending', 'contacted', 'demo')", [s.provider, s.id]);
   }
   await pg.query("INSERT INTO questionnaire_versions (topic, version, status, content, created_by, published_at) VALUES ('family', 1, 'published', $1::jsonb, 'demo', now())", [JSON.stringify(overlay(content, readNotes().notes))]);
+  // the price list goes in by the door the owner uses (its checks included); in the demonstration what waits for a decision is shown too, marked in the administration
+  const prices = require(path.join(FAM, 'prices.js')); for (const x of readJson(path.join(dir, 'price-list.json')).prices) await prices.save({ email: 'demo' }, x.key, Object.assign({ shown: true }, x), content, async () => {});
   for (const [k, v] of [['public.family_enabled', true], ['private.family_mail_enabled', true], [voice.SWITCH, true], ['meta.environment', 'simulation']]) await put(pg, k, v);
   await preset(pg, content, demo, (opts && opts.preset) || 'all');
   let current = (opts && opts.preset) || 'all';
@@ -95,7 +97,7 @@ async function startFamilyDemo(port, opts) {
       }
       if (req.method !== 'GET' && req.headers['x-kaspchem'] !== '1') return send({ ok: false }, 403);
       const b = text ? JSON.parse(text) : {};
-      if (p === '/__demo/content') return send({ content, demo: { families: demo.families, providers: demo.providers }, states: await require(path.join(FAM, 'offers.js')).states(content), preset: current });
+      if (p === '/__demo/content') return send({ content, demo: { families: demo.families, providers: demo.providers }, states: await require(path.join(FAM, 'offers.js')).states(content), prices: (await prices.list(content)).prices, priceNotes: readJson(path.join(dir, 'price-list.json')).decisions || [], preset: current });
       if (p === '/__demo/calls') return send({ calls: voice.calls().reverse() });
       if (p === '/__demo/mail') return send({ mail: mailer.sinkMessages().map((m) => ({ id: m.id, at: m.at, to: m.intended_to, subject: m.subject, text: m.text,
         html: (m.attachments || []).filter((a) => a.cid).reduce((h, a) => h.split('cid:' + a.cid).join('data:' + a.type + ';base64,' + a.content), m.html), files: (m.attachments || []).map((a, i) => ({ name: a.filename, size: a.size, inline: !!a.cid, url: '/__demo/file/' + m.id + '/' + i })) })).reverse() });

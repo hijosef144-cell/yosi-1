@@ -71,13 +71,23 @@ const INDEX_STMT = /^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS [a-z_][a-z0-9_]*\s+O
 // is BEFORE INSERT/UPDATE FOR EACH ROW on pricing or provider_services and calls a function of the same file, and the body only READS and refuses (SELECT/PERFORM, IF, RAISE, RETURN): no write, no DDL, no dynamic SQL.
 const FUNC_STMT = /^CREATE OR REPLACE FUNCTION (kc_[a-z0-9_]+)\(\) RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS \$([A-Za-z_][A-Za-z0-9_]*)?\$([\s\S]*)\$\2\$$/;
 const TRIGGER_STMT = /^CREATE OR REPLACE TRIGGER (kc_[a-z0-9_]+) BEFORE (?:INSERT OR UPDATE|UPDATE) ON (pricing|provider_services) FOR EACH ROW(?: WHEN \([^;$]*\))? EXECUTE FUNCTION (kc_[a-z0-9_]+)\(\)$/;
+// Migration 004: the two triggers that keep the state of a request equal to the state of its item. One of them WRITES (the status of that one request), so the general shape above does not cover it: exactly these four
+// statements, by the fingerprint of their text (white space aside), and nothing that merely looks like them.
+const REVIEWED = {
+  'f47a280fde3861781055a2add79f37c882f210175cf5635264e5c77573d6daf8': { fn: 'kc_item_to_request' },
+  '67b24f165bef2f4521da61cff129f7a63369ab5b4ecf6b862c8aaa70f4de6685': { calls: 'kc_item_to_request' },
+  '221815b38e9a641040658cb0e8ba75ef7ece1f7c2da1ecbd5f1e079a8017d32e': { fn: 'kc_request_of_item' },
+  'ea19062932e8582ee7554cfb33298c0a7f49eedf1d659d17bcdce558bd9401ba': { calls: 'kc_request_of_item' },
+};
+const fingerprint = (s) => sha(s.replace(/\s+/g, ' ').trim());
 const BODY_FORBIDDEN = /\b(insert|update|delete|truncate|drop|alter|create|grant|revoke|copy|execute|call|do|set_config|pg_sleep|lo_[a-z0-9_]+|dblink[a-z0-9_]*|pg_read_[a-z0-9_]+|pg_ls_[a-z0-9_]+|session_replication_role|reset|vacuum|listen|notify|lock|set)\b/i;
 function lintStatements(ddl) {
   const problems = [], tables = [], functions = [], triggers = [], statements = splitDdl(ddl);
   statements.forEach((raw, i) => {
     const s = raw.replace(/--[^\n]*/g, '').replace(/;\s*$/, '').trim(); const where = 'statement ' + (i + 1) + ' (' + s.slice(0, 48).replace(/\s+/g, ' ') + '...)';
-    const fn = FUNC_STMT.exec(s);
-    if (fn) {
+    const fn = FUNC_STMT.exec(s), known = REVIEWED[fingerprint(s)];
+    if (known) { if (known.fn) functions.push(known.fn); else triggers.push(known.calls); }
+    else if (fn) {
       const body = fn[3].replace(/'(?:[^']|'')*'/g, "''");   // the words inside string literals (the error text) are not code
       if (BODY_FORBIDDEN.test(body)) problems.push(where + ': a trigger function may only read and refuse (found "' + BODY_FORBIDDEN.exec(body)[1] + '" in its body)');
       else if (/\$/.test(body)) problems.push(where + ': no nested dollar quoting in a trigger function'); else functions.push(fn[1]);
@@ -331,7 +341,7 @@ function checkReport(p) {
   return out;
 }
 
-module.exports = { OURS, BASE_ID, BASE_SHA256, BOOKKEEPING, IDENTITY_ID, sha, splitDdl, lintStatements, loadMigrations, manifestText, allowedTables, readOnly, plan, apply, checkReport, check, migrate };
+module.exports = { fingerprint, REVIEWED, OURS, BASE_ID, BASE_SHA256, BOOKKEEPING, IDENTITY_ID, sha, splitDdl, lintStatements, loadMigrations, manifestText, allowedTables, readOnly, plan, apply, checkReport, check, migrate };
 
 // ---- command line -------------------------------------------------------------------------------------------------------------------------------------------
 function parseArgs(argv) {

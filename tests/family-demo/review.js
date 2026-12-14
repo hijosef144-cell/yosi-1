@@ -7,7 +7,8 @@
   'use strict';
   var F = window.KaspFamily, Art = window.KaspArt, app = document.getElementById('app'), nav = document.getElementById('nav'), stat = document.getElementById('stat');
   var certN = 5, D = null, C = null, R = blank(), tab = 'start', show = 'all', saveT = null, saving = false, again = false, failed = false, savedAt = null, mailId = null, MAIL = [], CARD = {};
-  var TABS = [['start', 'התחלה'], ['questions', 'כל השאלות'], ['walks', 'תוצאות ומסלולים'], ['offers', 'מי מקבל מה'], ['cert', 'התעודה'], ['mail', 'המיילים'], ['areas', 'אזורים אישיים וניהול'], ['changes', 'התיקונים שלנו']];
+  var TABS = [['start', 'התחלה'], ['prices', 'המחירון'], ['questions', 'כל השאלות'], ['walks', 'תוצאות ומסלולים'], ['offers', 'מי מקבל מה'], ['cert', 'התעודה'], ['mail', 'המיילים'], ['areas', 'אזורים אישיים וניהול'], ['changes', 'התיקונים שלנו']];
+  var ADMIN = '/admin/kaspchem/?test=yosi@example.test|admin';
   function blank() { return { edits: {}, icons: {}, remove: {}, add: {}, ok: {}, notes: {} }; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function all(sel, root) { return [].slice.call((root || app).querySelectorAll(sel)); }
@@ -114,6 +115,18 @@
         '<h2>אילו שירותים פתוחים בהדגמה</h2><div class="rv-tags">' + [['all', 'כולם פתוחים, כדי לראות הכול'], ['waiting', 'מה שמחכה לך סגור (22, 24 ומימון נוסף)'], ['today', 'כמו היום: שום שירות לא פתוח']].map(function (p) { return '<button class="rv-chip" data-preset="' + p[0] + '" aria-pressed="' + (D.preset === p[0]) + '">' + p[1] + '</button>'; }).join('') + '</div><p class="rv-line">תשובה שאין מאחוריה שירות פתוח לא מוצגת, ושאלה בלי אף תשובה כזו לא נשאלת.</p>' +
         plain('general', 'הערה כללית', function () { return ''; }, 'הערה כללית');
     },
+    prices: function () {
+      var P = D.prices, ask = P.filter(function (p) { return p.question; }), link = '<a class="btn" href="/review#sample">איך המשפחה רואה את זה</a> <a class="btn sec" href="' + ADMIN + '#prices">עריכת המחירים בניהול</a>';
+      var state = function (p) { return !p.says ? ['אין מחיר, לא מוצע', ''] : !p.offered.length ? ['שמור, לא מוצע', ''] : p.question ? ['ממתין להחלטתך', 'hot'] : ['מוכן', 'good']; };
+      app.innerHTML = '<h1>המחירון לאישור</h1><p>' + P.filter(function (p) { return p.service_id; }).length + ' השירותים, עם המחיר והתנאים בדיוק כמו שהמשפחה תראה אותם לפני השליחה. העמלה של כספכם לא מופיעה בשום מקום.</p><div class="rv-row">' + link + '</div>' +
+        D.demo.providers.map(function (v) { var l = P.filter(function (p) { return p.professional_id === v.id; }); return l.length ? '<h2>' + esc(C.providerLabels[v.id]) + '</h2><div class="rv-prices">' + l.map(function (p) { var s = state(p);
+          return '<article class="rv-card"><span class="rv-no">' + (p.service_id || '+') + '</span><div><b>' + esc(p.service) + '</b><small>' + (p.offered.length ? 'בשאלון: ' + esc(p.offered.join(', ')) : 'לא מוצע למשפחות') + '</small></div><div class="rv-sum">' + (p.says ? '<b>' + esc(p.says.main) + '</b>' + (p.says.sub ? '<span>' + esc(p.says.sub) + '</span>' : '') + (p.says.terms ? '<small>' + esc(p.says.terms) + '</small>' : '') : '<b>—</b><small>טרם נקבע</small>') + '</div><div class="rv-kind">' + (p.says ? '<span class="rv-tag">' + esc(p.says.label) + '</span>' : '') + '<span class="rv-tag ' + s[1] + '">' + s[0] + '</span></div></article>'; }).join('') + '</div>' : ''; }).join('') +
+        '<h2 id="decide">מה עוד צריך החלטה שלך</h2><div class="rv-card"><ol class="rv-ask">' + D.priceNotes.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + ask.map(function (p) { return '<li><b>' + (p.service_id ? p.service_id + '. ' : '') + esc(p.service) + '.</b> ' + esc(p.question) + '</li>'; }).join('') + '</ol></div>' +
+        plain('prices', 'הערות על המחירון', function () { return ''; }, 'המחירון');
+    },
+    sample: function () {   // straight to the form of an example family, with its prices
+      var f = D.demo.families[0]; sessionStorage.setItem('kaspchem:family', JSON.stringify({ a: f.answers, entry: 'family', areas: null, stage: 'form', met: true, off: [], intake: {}, step: 0, sent: [] })); location.replace('/kaspchem/family');
+    },
     cert: function () {
       var mods = C.modules.filter(function (m) { return m.id !== 'profile'; });
       app.innerHTML = '<h1>התעודה</h1><p>כך התעודה נראית במסך, בהדפסה, בגוף המייל ובקובץ ה־PDF המצורף.</p><div class="rv-tags">' + mods.map(function (m, i) { return '<button type="button" class="rv-chip" data-n="' + (i + 1) + '" aria-pressed="' + (certN === i + 1) + '">' + (i ? i + 1 + ' תחומים' : 'תחום אחד') + '</button>'; }).join('') + '<button type="button" class="btn" data-print>הדפסה</button></div><div id="sheet">' + window.KaspCertificate.html(mods.slice(0, certN), Art.icon) + '</div>' + plain('cert', 'הערה על התעודה', function () { return ''; }, 'התעודה');
@@ -187,7 +200,7 @@
     Object.keys(C.entries).forEach(function (k) { var e = C.entries[k]; PATHS['entry.' + k + '.title'] = { text: e.title, where: 'כניסה, כותרת' }; PATHS['entry.' + k + '.text'] = { text: e.text, where: 'כניסה ״' + e.title + '״, הסבר' }; PATHS['note.entry.' + k] = { where: 'כניסה: ' + e.title }; });
     Object.keys(C.messages).forEach(function (k) { PATHS['msg.' + k] = { text: C.messages[k], where: { found: 'מסך התוצאות, כותרת', none: 'מסך התוצאות, כשאין תוצאות', prelim: 'מסך התוצאות, הסתייגות', identityConsent: 'אישור העברת מספר זהות' }[k] || k }; });
     C.removed.forEach(function (x) { PATHS['note.old.' + x.id] = { where: 'שאלה שהוסרה: ״' + x.text + '״' }; });
-    var rest = { general: 'הערה כללית', cert: 'התעודה', 'q.identity': 'פרטי זיהוי לביטוחים ופנסיה', 'screen.result': 'מסך התוצאות', 'screen.form': 'הטופס ומסך הסיום', 'entry.station': 'מצב עמדה', 'mail.family': 'המייל למשפחה', 'mail.provider': 'המייל לנותן השירות', 'area.family': 'האזור של המשפחה', 'area.provider': 'האזור של נותן השירות', 'area.admin': 'הניהול' };
+    var rest = { general: 'הערה כללית', cert: 'התעודה', prices: 'המחירון', 'q.identity': 'פרטי זיהוי לביטוחים ופנסיה', 'screen.result': 'מסך התוצאות', 'screen.form': 'הטופס ומסך הסיום', 'entry.station': 'מצב עמדה', 'mail.family': 'המייל למשפחה', 'mail.provider': 'המייל לנותן השירות', 'area.family': 'האזור של המשפחה', 'area.provider': 'האזור של נותן השירות', 'area.admin': 'הניהול' };
     Object.keys(rest).forEach(function (k) { PATHS['note.' + k] = { where: rest[k] }; });
   }
   function changes() {

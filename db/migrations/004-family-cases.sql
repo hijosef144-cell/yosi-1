@@ -1,5 +1,5 @@
--- PROPOSED ONLY (004): family cases, service items, grouped dispatch, personal areas. NOT in db/migrations, so the migration runner does not know it; it has never been applied to any hosted database.
--- It runs today only in the in-memory database of the local preview and of the tests. Moving it into db/migrations needs the owner's approval, like every migration before it.
+-- Migration 004: family cases, service items, grouped dispatch, personal areas and the price list. Adding this file applies nothing: running it on any hosted database needs the owner's approval, like every migration before it.
+-- It only adds: eleven tables, their indexes, and two triggers that keep a request and its item in one state. The way back is db/rollback/004-family-cases.rollback.sql.
 --
 -- What is reused: applicants, treatment_requests (one per service item, so the dashboard, the export, the outcomes and the revenues keep working), consents, request_notes, professionals, services, audit_log.
 -- What is new: a case that ties the items of one submission together, the treatment state of an item (the ONE source of it: the request's own status follows by trigger), an outbox with one row per message,
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS case_items (
   subtypes               JSONB NOT NULL DEFAULT '[]',
   flags                  JSONB NOT NULL DEFAULT '{}',
   shared_facts           JSONB NOT NULL DEFAULT '[]',                -- what the provider may see, frozen at submission; empty unless the owner allowed fields for this offer
-  price_shown            NUMERIC(12,2),
+  price_shown            JSONB,                                      -- exactly the words of the price the family was shown (a list: one, or one for each kind of service); a later change of the price list never touches it
   prep                   JSONB,                                      -- what this family was asked to prepare (title, text, link), frozen at submission; NULL for most services
   status                 TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','received','contacted','not_started','in_progress','waiting_for_family','completed','not_relevant','cancelled')),
   status_changed_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -100,6 +100,35 @@ CREATE TABLE IF NOT EXISTS offer_settings (
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- The price list: what a family pays, one row per service and provider (or per offer that has no service number). Changed by the owner in the administration, read everywhere a price is shown.
+-- Kaspchem's own share has no column here. The older table "pricing" and everything that reads it stay as they were.
+CREATE TABLE IF NOT EXISTS price_list (
+  item_key        TEXT        PRIMARY KEY,                        -- s<service>-p<provider>, or o-<offer>
+  service_id      BIGINT      REFERENCES services(id) ON DELETE RESTRICT,
+  professional_id BIGINT      NOT NULL REFERENCES professionals(id) ON DELETE RESTRICT,
+  offer_key       TEXT,
+  label           TEXT        NOT NULL,
+  price_model     TEXT        NOT NULL CHECK (price_model IN ('fixed','percent','percent_min','range','quote')),
+  price           NUMERIC(12,2) CHECK (price > 0),
+  percent_low     NUMERIC(5,2)  CHECK (percent_low > 0 AND percent_low <= 100),
+  percent_high    NUMERIC(5,2)  CHECK (percent_high > percent_low AND percent_high <= 100),
+  minimum_amount  NUMERIC(12,2) CHECK (minimum_amount > 0),
+  basis_text      TEXT,                                               -- what a percentage is taken from, only when it is agreed
+  headline        TEXT,                                               -- quote: the words in place of a number
+  terms_text      TEXT,                                               -- shown to the family under the price
+  open_question   TEXT,                                               -- for the owner only: what is still to be decided
+  source_note     TEXT,                                               -- for the owner only: where the price comes from
+  shown           BOOLEAN     NOT NULL DEFAULT false,                 -- approved for families; an offer without it is not given
+  approved_by     TEXT,
+  approved_at     TIMESTAMPTZ,
+  updated_by      TEXT        NOT NULL,
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK ((service_id IS NULL) = (offer_key IS NOT NULL)),
+  CHECK (NOT shown OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
+  CHECK ((price IS NOT NULL) = (price_model = 'fixed') AND (percent_low IS NOT NULL) = (price_model IN ('percent','percent_min','range')) AND (percent_high IS NOT NULL) = (price_model = 'range')
+    AND (minimum_amount IS NOT NULL) = (price_model = 'percent_min') AND (headline IS NOT NULL) = (price_model = 'quote'))
+);
+
 -- Accounts: a family proves its address; a provider exists only by invitation and belongs to one professional.
 CREATE TABLE IF NOT EXISTS portal_accounts (
   id               BIGSERIAL PRIMARY KEY,
@@ -157,12 +186,9 @@ CREATE TABLE IF NOT EXISTS item_identity (
 );
 
 -- One source for the treatment state. The status of the underlying request is derived from the item, and the older screens cannot set a different one.
-CREATE OR REPLACE FUNCTION kc_item_status(s TEXT) RETURNS TEXT LANGUAGE sql IMMUTABLE AS $f$
-  SELECT CASE s WHEN 'contacted' THEN 'contacted' WHEN 'in_progress' THEN 'in_progress' WHEN 'waiting_for_family' THEN 'awaiting_client' WHEN 'completed' THEN 'done' WHEN 'not_relevant' THEN 'closed' WHEN 'cancelled' THEN 'closed' ELSE 'new' END
-$f$;
 CREATE OR REPLACE FUNCTION kc_item_to_request() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $f$
 BEGIN
-  UPDATE treatment_requests SET status = kc_item_status(NEW.status), updated_at = now() WHERE id = NEW.request_id;
+  UPDATE treatment_requests SET status = CASE NEW.status WHEN 'contacted' THEN 'contacted' WHEN 'in_progress' THEN 'in_progress' WHEN 'waiting_for_family' THEN 'awaiting_client' WHEN 'completed' THEN 'done' WHEN 'not_relevant' THEN 'closed' WHEN 'cancelled' THEN 'closed' ELSE 'new' END, updated_at = now() WHERE id = NEW.request_id;
   RETURN NULL;
 END
 $f$;
@@ -170,7 +196,7 @@ CREATE OR REPLACE TRIGGER kc_item_to_request AFTER UPDATE OF status ON case_item
 CREATE OR REPLACE FUNCTION kc_request_of_item() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $f$
 DECLARE s TEXT; p BIGINT;
 BEGIN
-  SELECT kc_item_status(ci.status), ci.professional_id INTO s, p FROM case_items ci WHERE ci.request_id = NEW.id;
+  SELECT CASE ci.status WHEN 'contacted' THEN 'contacted' WHEN 'in_progress' THEN 'in_progress' WHEN 'waiting_for_family' THEN 'awaiting_client' WHEN 'completed' THEN 'done' WHEN 'not_relevant' THEN 'closed' WHEN 'cancelled' THEN 'closed' ELSE 'new' END, ci.professional_id INTO s, p FROM case_items ci WHERE ci.request_id = NEW.id;
   IF FOUND AND (NEW.status IS DISTINCT FROM s OR NEW.professional_id IS DISTINCT FROM p) THEN RAISE EXCEPTION 'managed_in_case' USING ERRCODE = 'P0001'; END IF;
   RETURN NEW;
 END

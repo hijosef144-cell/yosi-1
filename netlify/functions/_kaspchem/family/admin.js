@@ -9,6 +9,7 @@ const outbox = require('./outbox');
 const identity = require('./identity');
 const flow = require('./flow');
 const portal = require('./portal');
+const prices = require('./prices');
 const { PERSON } = require('./messages');
 const F = require('../../../../kaspchem/assets/family-engine.js');
 
@@ -34,7 +35,7 @@ async function oneCase(me, id) {
     const ready = await identity.readiness(it.request_id), o = content && content.offers.find((x) => x.key === it.offer_key);
     const events = await db.query('SELECT actor, actor_role, kind, old_status, new_status, reason, body, visibility, created_at FROM case_item_events WHERE request_id = $1 ORDER BY id DESC', [it.request_id]);
     const [req] = await db.query('SELECT service_id FROM treatment_requests WHERE id = $1', [it.request_id]);
-    list.push({ id: Number(it.request_id), key: it.offer_key, title: it.title, provider: it.provider_name, route: it.route, persons: it.persons.map((p) => PERSON[p]), subtypes: it.subtypes.map((s) => s.label), flags: it.flags, facts: it.shared_facts, prep: it.prep ? it.prep.title : null, status: it.status, label: flow.STAFF[it.status],
+    list.push({ id: Number(it.request_id), key: it.offer_key, title: it.title, provider: it.provider_name, route: it.route, persons: it.persons.map((p) => PERSON[p]), subtypes: it.subtypes.map((s) => s.label), flags: it.flags, facts: it.shared_facts, price: it.price_shown, prep: it.prep ? it.prep.title : null, status: it.status, label: flow.STAFF[it.status],
       next: flow.NEXT[it.status].map((s) => [s, flow.STAFF[s]]), closed: flow.CLOSED.includes(it.status), update: it.family_update, next_action: it.family_next_action, start_on: it.expected_start_on, service_id: req.service_id == null ? null : Number(req.service_id), choose_service: o && o.catalogIds.length > 1 ? o.catalogIds : null,
       identity: ready, events: events.map((e) => Object.assign(e, { from: flow.STAFF[e.old_status], to: flow.STAFF[e.new_status] })) });
   }
@@ -117,6 +118,8 @@ async function handle(method, path, me, b, event) {
   if (method === 'POST' && path === '/reminders') { const r = await outbox.remind(event); await audit(me.email, 'family.reminders', 'outbox', '', r); return r; }
   if (method === 'GET' && path === '/offers') return offerList();
   if (method === 'PUT' && (m = /^\/offers\/([a-z0-9-]{1,30})$/.exec(path))) return saveOffer(me, m[1], b);
+  if (method === 'GET' && path === '/prices') return prices.list(await offers.loadContent());
+  if (method === 'PUT' && (m = /^\/prices\/(s\d+-p\d+|o-[a-z0-9-]{1,30})$/.exec(path))) return prices.save(me, m[1], b, await offers.loadContent(), audit);
   if (method === 'GET' && path === '/providers') return providers();
   if (method === 'POST' && path === '/providers/invite') return invite(me, b);
   if (method === 'POST' && (m = /^\/providers\/accounts\/(\d+)\/revoke$/.exec(path))) return revoke(me, m[1]);

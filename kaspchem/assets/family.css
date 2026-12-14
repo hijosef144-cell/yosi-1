@@ -79,8 +79,16 @@
 .fam-sum, .fam-later, .fam-tip { margin: 1rem 0 0; padding: .9rem 1.1rem; border-radius: 14px; background: #eef6f5; }
 .fam-sum ul { margin: .4rem 0 .6rem; padding: 0; list-style: none; display: grid; }
 /* what is in the request: short lines, each with a quiet way out */
-.fam-sum li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .35rem 0; border-top: 1px solid #d6e6e3; } .fam-sum li:first-child { border-top: 0; } .fam-sum li small { display: block; }
+.fam-sum li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .5rem .8rem; padding: .85rem 0; border-top: 1px solid #d6e6e3; } .fam-sum li:first-child { border-top: 0; } .fam-sum li small { display: block; }
 .fam-out { flex: none; min-height: 2.5rem; padding: .2rem .9rem; border: 1px solid #a9c4c0; border-radius: 999px; background: #fff; color: #3e5f63; font: inherit; font-size: .93rem; cursor: pointer; } .fam-out:hover { border-color: var(--coral); color: var(--coral); }
+/* the price: the clearest thing in the line after the name of the service */
+.fam-price { grid-column: 1 / -1; grid-row: 2; display: grid; gap: .5rem; }
+.fam-p { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; padding: .55rem .9rem .6rem; border-radius: 14px; background: #fff; border: 2px solid var(--gold); }
+.fam-p b { font-family: var(--font-display); font-size: 1.5rem; font-weight: 900; line-height: 1.25; color: var(--ink); } .fam-p.quote b { font-size: 1.2rem; }
+.fam-p em { flex: 1 0 100%; font-style: normal; font-weight: 700; } .fam-p > span { font-weight: 700; } .fam-p i { margin-inline-start: auto; padding: .05rem .7rem; border-radius: 99px; background: #fff1c2; font-style: normal; font-size: .88rem; font-weight: 700; color: #6b4a08; }
+.fam-p small { flex: 1 0 100%; }
+.fam-free { margin: .9rem 0 .8rem; padding: .8rem 1rem; border-radius: 12px; background: #fff7e3; }
+@media (min-width: 700px) { .fam-sum li { grid-template-columns: minmax(0, 1fr) minmax(0, 19rem) auto; align-items: center; } .fam-price { grid-column: 2; grid-row: 1; } }
 .fam-sum small { color: #3e5f63; font-size: .93rem; }
 .fam-form form > .btn { width: 100%; margin-top: 1.2rem; }
 .fam-id { margin: 1.4rem 0 0; padding: .6rem 1.1rem 1.1rem; border: 2px solid var(--line); border-radius: 16px; }

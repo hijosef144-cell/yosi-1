@@ -6,7 +6,7 @@
   var TEST_USER = LOCAL ? new URLSearchParams(location.search).get('test') : null; // local dev/test only; the server ignores it in production
   // Issue 23: five areas in the menu. Every screen belongs to one area; the rare and technical tools sit apart, under "כלים מתקדמים" inside the settings.
   var TABS = [['dash', 'סקירה'], ['requests', 'פניות'], ['providers', 'נותני שירות ושירותים'], ['results', 'תוצאות ופעילות'], ['settings', 'הגדרות']];
-  var AREA = { dash: 'dash', requests: 'requests', cases: 'requests', referrals: 'requests', offers: 'providers', portals: 'providers', catalog: 'providers', pricing: 'providers', impact: 'results', money: 'results', activity: 'results', settings: 'settings', advanced: 'settings', forms: 'settings', deep: 'settings', services: 'settings', pros: 'settings', mailtest: 'settings', audit: 'settings', live: 'providers', system: 'settings', station: 'settings' };
+  var AREA = { dash: 'dash', requests: 'requests', cases: 'requests', referrals: 'requests', offers: 'providers', portals: 'providers', prices: 'providers', catalog: 'providers', pricing: 'providers', impact: 'results', money: 'results', activity: 'results', settings: 'settings', advanced: 'settings', forms: 'settings', deep: 'settings', services: 'settings', pros: 'settings', mailtest: 'settings', audit: 'settings', live: 'providers', system: 'settings', station: 'settings' };
   var FIRST = { providers: 'catalog', results: 'impact' };   // the screen an area opens with, when the area is not a screen of its own
   var SUB = { requests: [['requests', 'כל הפניות'], ['referrals', 'הפניות לספקים']], providers: [['catalog', 'ספקים ושירותים'], ['pricing', 'תמחור'], ['live', 'מה פעיל']], results: [['impact', 'השפעה באתר'], ['money', 'כסף והכנסות'], ['activity', 'פעילות אחרונה']] };
   var TOOLS = [['forms', 'עריכת שאלונים', 'טיוטה, תצוגה מקדימה, פרסום וחזרה לגרסה קודמת'], ['deep', 'בדיקה מעמיקה', 'רשימת התנאים והמתג'], ['audit', 'יומן שינויים', 'מי שינה מה ומתי'], ['mailtest', 'בדיקת דואר אליי', 'הודעת בדיקה לכתובת שלך בלבד'], ['services', 'שירותים (המסך הישן)', 'כפי שהיה; היום־יום נמצא ב״נותני שירות ושירותים״'], ['pros', 'בעלי מקצוע (המסך הישן)', 'כפי שהיה; היום־יום נמצא ב״נותני שירות ושירותים״']];
@@ -91,18 +91,18 @@
     tabsEl.innerHTML = TABS.map(function (t) { return '<button type="button" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '<button type="button" data-t="out">יציאה</button>';
     tabsEl.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'out') return signOut(); if (b.dataset.t === 'requests') rchip = 'all'; go(b.dataset.t); };
     subEl.onclick = function (e) { var b = e.target.closest('button'); if (b) go(b.dataset.s); };
-    return api('GET', '/questionnaires').then(function (q) { q.topics.forEach(function (t) { topicNames[t.id] = t.name; }); familyScreens(); go('dash'); });
+    return api('GET', '/questionnaires').then(function (q) { q.topics.forEach(function (t) { topicNames[t.id] = t.name; }); familyScreens().then(function () { if (location.hash === '#prices' && FIRST.pricing) go('prices'); }); go('dash'); });
   }
-  // The family route (family-admin.js). Its screens join the menu only while the server says the route is open; otherwise the administration is exactly what it was.
+  // The family route (family-admin.js). Its screens join the menu once its switch exists (open or still closed: the prices are set before it opens); without it the administration is exactly what it was.
   function familyScreens() {
     if (!window.KaspFamilyAdmin) return Promise.resolve();
     return orNull(api('GET', '/settings')).then(function (r) {
-      var on = !!r && r.settings.some(function (s) { return s.key === 'public.family_enabled' && s.value === true; });
+      var on = !!r && r.settings.some(function (s) { return s.key === 'public.family_enabled'; });
       if (on) window.KaspFamilyAdmin.as(TEST_USER);
       if (!on || SUB.requests.some(function (s) { return s[0] === 'cases'; })) return;
       topicNames.family = 'השאלון המשפחתי (בתיקי משפחה)';   // in the older list of requests: this one is handled in its case
-      SUB.requests.splice(1, 0, ['cases', 'תיקי משפחה']); SUB.providers.push(['offers', 'מוכנות שירותים'], ['portals', 'כניסות וזמני תגובה']);
-      drawSub();
+      SUB.requests.splice(1, 0, ['cases', 'תיקי משפחה']); SUB.providers = SUB.providers.map(function (s) { return s[0] === 'pricing' ? ['prices', 'מחירון'] : s; }).concat([['offers', 'מוכנות שירותים'], ['portals', 'כניסות וזמני תגובה']]);   // one price list: it takes the place of the older list of prices
+      FIRST.pricing = 'prices'; drawSub();
     });
   }
   function familyScreen(name) { return function () { window.KaspFamilyAdmin[name]({ view: view, esc: esc, fdate: fdate, H: H, toast: toast, fail: fail }); }; }
@@ -149,7 +149,7 @@
     subEl.innerHTML = subs.map(function (s) { return '<button type="button" data-s="' + s[0] + '" aria-current="' + (s[0] === t ? 'page' : 'false') + '">' + s[1] + '</button>'; }).join(''); };
     drawSub();
     navSeq++; view.onclick = null; view.onchange = null;   // the handlers of a screen end with it (the questionnaire editor sets them on the whole view)
-    ({ dash: dash, requests: requests, referrals: referrals, catalog: catalog, pricing: pricing, impact: impact, money: income, activity: activity, settings: settings, advanced: advanced, forms: forms, deep: deep, services: services, pros: pros, mailtest: mailtest, audit: audit, live: liveScreen, system: systemScreen, station: stationScreen, cases: familyScreen('cases'), offers: familyScreen('offers'), portals: familyScreen('portals') })[t]();
+    ({ dash: dash, requests: requests, referrals: referrals, catalog: catalog, pricing: pricing, impact: impact, money: income, activity: activity, settings: settings, advanced: advanced, forms: forms, deep: deep, services: services, pros: pros, mailtest: mailtest, audit: audit, live: liveScreen, system: systemScreen, station: stationScreen, cases: familyScreen('cases'), offers: familyScreen('offers'), prices: familyScreen('prices'), portals: familyScreen('portals') })[t]();
     view.focus({ preventScroll: true });
   }
   var H = function (title, extra) { return '<div class="view-h"><h1>' + title + '</h1>' + (extra || '') + '</div>'; };

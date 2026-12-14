@@ -74,12 +74,12 @@
   }
 
   /* ---------- what is open, per offer ---------- */
-  var WHY = { internal_only: 'פתוח כטיפול פנימי בלבד', not_opened: 'לא פתחת', no_provider: 'אין נותן שירות', provider_archived: 'נותן השירות בארכיון', provider_paused: 'נותן השירות מושהה', no_address: 'חסר דוא״ל', no_signed_agreement: 'אין הסכם חתום בקטלוג' };
+  var WHY = { internal_only: 'פתוח כטיפול פנימי בלבד', not_opened: 'לא פתחת', no_provider: 'אין נותן שירות', provider_archived: 'נותן השירות בארכיון', provider_paused: 'נותן השירות מושהה', no_address: 'חסר דוא״ל', no_signed_agreement: 'אין הסכם חתום בקטלוג', no_price: 'אין מחיר מאושר במחירון' };
   var STATE = { open: 'פתוח', internal: 'טיפול פנימי', off: 'סגור' };
   function offers(u) { U = u; api('GET', '/offers').then(drawOffers, oops); }
   function drawOffers(d) {
     U.view.innerHTML = U.H('מוכנות שירותים') + '<p>שירות מוצג למשפחות רק אחרי שפתחת אותו וההסכם שלו חתום בקטלוג. הנחיה למשפחה נשלחת רק במייל ובאזור האישי, אחרי שהפנייה נשלחה. בלי הנחיה כתובה, לא מבקשים מהמשפחה להכין דבר.</p>' + d.offers.map(function (o) {
-      return '<details class="panel"><summary><b>' + U.esc(o.title) + '</b> · ' + U.esc(o.provider || '') + ' ' + pill(STATE[o.state], o.state === 'open' ? '' : 'new') + ' <small>' + U.esc(o.why.map(function (w) { return WHY[w] || w; }).join(', ')) + '</small></summary><form data-o="' + o.key + '"><p><small>' + (o.catalog.length ? 'שירות בקטלוג: ' + o.catalog.join(' או ') : 'בלי מספר שירות בקטלוג') + (o.note ? ' · ' + U.esc(o.note) : '') + ' · מחיר מאושר לפרסום: ' + (o.price == null ? 'אין' : o.price + ' ₪') + '</small></p>' +
+      return '<details class="panel"><summary><b>' + U.esc(o.title) + '</b> · ' + U.esc(o.provider || '') + ' ' + pill(STATE[o.state], o.state === 'open' ? '' : 'new') + ' <small>' + U.esc(o.why.map(function (w) { return WHY[w] || w; }).join(', ')) + '</small></summary><form data-o="' + o.key + '"><p><small>' + (o.catalog.length ? 'שירות בקטלוג: ' + o.catalog.join(' או ') : 'בלי מספר שירות בקטלוג') + (o.note ? ' · ' + U.esc(o.note) : '') + ' · המחיר: ' + (o.price ? U.esc(o.price.map(function (p) { return (p.name ? p.name + ': ' : '') + KaspPrice.line(p); }).join(' / ')) : 'אין מחיר מאושר') + ' (משנים במסך ״מחירון״)</small></p>' +
         '<label>מצב <select name="route_state">' + [['hold', 'סגור'], ['internal', 'טיפול פנימי של כספכם (מוצג ככזה)'], ['open', 'פתוח להפניה']].map(function (s) { return '<option value="' + s[0] + '"' + (o.route_state === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select></label>' +
         '<label>הנחיה למשפחה אחרי השליחה (ריק = אין הנחיה) <textarea name="prep_text" maxlength="1200">' + U.esc(o.prep_text || '') + '</textarea></label><label>קישור להנחיה (לא חובה) <input type="text" dir="ltr" name="prep_url" maxlength="400" value="' + U.esc(o.prep_url || '') + '"></label>' +
         (o.credit ? '<label>למי לשלוח את ההנחיה <select name="prep_when">' + [['returns', 'רק למי שדיווח על החזרות תשלומים'], ['always', 'לכל מי שבחר בשירות']].map(function (s) { return '<option value="' + s[0] + '"' + (o.prep_when === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select></label>' : '') +
@@ -91,6 +91,36 @@
       [].forEach.call(f.elements, function (x) { if (!x.name) return; if (x.name === 'share') { if (x.checked) b.share_fields.push(x.value); } else b[x.name] = x.type === 'checkbox' ? x.checked : x.value; });
       api('PUT', '/offers/' + f.dataset.o, b).then(function (r) { U.toast('נשמר'); drawOffers(r); }, oops);
     }; });
+  }
+
+  /* ---------- the price list: one place, changed here, shown everywhere ---------- */
+  var MODEL = [['fixed', 'מחיר קבוע'], ['percent', 'אחוז'], ['percent_min', 'אחוז עם מינימום'], ['range', 'טווח של אחוזים'], ['quote', 'לפי התיק, בלי מספר']], openKey = null, PRICES = null;
+  function says(s) { return '<span>' + words(s) + '</span>'; }
+  function words(s) { return s ? '<b>' + U.esc(s.main) + '</b>' + (s.sub ? ', ' + U.esc(s.sub) : '') + (s.terms ? '<br><small>' + U.esc(s.terms) + '</small>' : '') : '<small>אין מחיר</small>'; }
+  function prices(u) { U = u; api('GET', '/prices').then(drawPrices, oops); }
+  function drawPrices(d) {
+    PRICES = d.prices; var by = []; d.prices.forEach(function (p) { if (by.indexOf(p.provider) === -1) by.push(p.provider); }); var ask = d.prices.filter(function (p) { return p.question; }).length;
+    U.view.innerHTML = U.H('מחירון') + '<p>מקור אחד לכל המחירים. שינוי כאן מופיע מיד בטופס למשפחה, במיילים ובאזור האישי. פנייה שכבר נשלחה שומרת את המחיר שהוצג בה. העמלה של כספכם לא נרשמת כאן ולא מוצגת לאיש.</p>' + (ask ? '<p>' + pill(ask + ' מחכים להחלטה שלך', 'new') + '</p>' : '') + by.map(function (n) {
+      return '<h2>' + U.esc(n || 'בלי נותן שירות') + '</h2><div class="scroll"><table class="tbl"><thead><tr><th>מס׳</th><th>שירות</th><th>מה המשפחה רואה</th><th>מצב</th><th></th></tr></thead><tbody>' + d.prices.filter(function (p) { return p.provider === n; }).map(function (p) {
+        return '<tr><td>' + (p.service_id || '—') + '</td><td>' + U.esc(p.service) + (p.offered.length ? '' : '<br><small>לא מוצע בשאלון</small>') + '</td><td>' + says(p.says) + '</td><td>' + (p.shown ? pill('מוצג') : p.price ? pill('שמור, לא מוצג', 'new') : pill('חסר', 'new')) + (p.question ? '<br><small>להחלטה: ' + U.esc(p.question) + '</small>' : '') + '</td><td><button type="button" class="btn sec mini" data-price="' + p.key + '">עריכה</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    }).join('') + (openKey ? '<dialog class="fa-dlg" id="pdlg">' + priceForm(d.prices.filter(function (p) { return p.key === openKey; })[0]) + '</dialog>' : '');
+    all('[data-price]').forEach(function (b) { b.onclick = function () { openKey = b.dataset.price; var y = window.scrollY; drawPrices({ prices: PRICES }); window.scrollTo(0, y); }; });
+    var f = $('pform'); if (!f) return; var dlg = $('pdlg'), back = openKey; openKey = null; dlg.showModal();
+    $('pcancel').onclick = function () { dlg.close(); }; dlg.onclose = function () { var b = document.querySelector('[data-price="' + back + '"]'); if (b) b.focus(); };
+    var val = function (n) { var x = f.elements[n]; return x.type === 'checkbox' ? x.checked : x.value.trim(); };
+    var read = function () { return { model: val('model'), price: val('price'), percent_low: val('percent_low'), percent_high: val('percent_high'), minimum_amount: val('minimum_amount'), basis_text: val('basis_text'), headline: val('headline'), terms_text: val('terms_text'), label: val('label'), question: val('question'), source: val('source'), shown: val('shown') }; };
+    var draw = function () { var m = val('model'), b = read(); ['price', 'percent_low', 'percent_high', 'minimum_amount'].forEach(function (k) { b[k] = b[k] === '' ? null : Number(String(b[k]).replace(/[,\s₪%]/g, '')); }); [].forEach.call(f.querySelectorAll('[data-for]'), function (l) { l.hidden = l.dataset.for.split(' ').indexOf(m) === -1; }); $('pshow').innerHTML = says(KaspPrice.say(b)); };
+    f.oninput = draw; f.onchange = draw; draw();
+    f.onsubmit = function (e) { e.preventDefault(); var y = window.scrollY; api('PUT', '/prices/' + back, read()).then(function (r) { dlg.close(); U.toast('נשמר'); drawPrices(r); window.scrollTo(0, y); }, function (e) { $('perr').textContent = (e && e.userMessage) || 'לא נשמר. נסו שוב.'; }); };
+  }
+  function priceForm(p) {
+    var v = p.price || { model: 'fixed' }, inp = function (n, label, models, max) { return '<label data-for="' + models + '">' + label + ' <input type="text" name="' + n + '" maxlength="' + (max || 12) + '"' + (max ? '' : ' inputmode="decimal" dir="ltr"') + ' value="' + U.esc(v[n] == null ? '' : v[n]) + '"></label>'; };
+    return '<form id="pform"><h2>' + U.esc((p.service_id ? p.service_id + '. ' : '') + p.service) + '</h2><label>איך נקבע המחיר <select name="model">' + MODEL.map(function (m) { return '<option value="' + m[0] + '"' + (v.model === m[0] ? ' selected' : '') + '>' + m[1] + '</option>'; }).join('') + '</select></label><div class="row">' + inp('price', 'המחיר ב־₪', 'fixed') + inp('percent_low', 'אחוז', 'percent percent_min range') + inp('percent_high', 'עד אחוז', 'range') + inp('minimum_amount', 'מינימום ב־₪', 'percent_min') + '</div>' +
+      inp('basis_text', 'ממה מחושב האחוז (למשל: מההחזר בפועל). ריק אם עוד לא סוכם', 'percent percent_min range', 80) + inp('headline', 'מה כתוב במקום מספר (למשל: לפי מורכבות התיק)', 'quote', 80) +
+      '<label>תנאים שהמשפחה תראה מתחת למחיר (לא חובה) <input type="text" name="terms_text" maxlength="300" value="' + U.esc(v.terms_text || '') + '"></label>' + (p.service_id === 19 || p.service_id === 20 ? '<label>שם האפשרות, כפי שהמשפחה רואה <input type="text" name="label" maxlength="160" value="' + U.esc(p.label) + '"></label>' : '<input type="hidden" name="label" value="' + U.esc(p.label) + '">') +
+      '<label>לשימוש פנימי: מאיפה המחיר <input type="text" name="source" maxlength="600" value="' + U.esc(p.source || '') + '"></label><label>לשימוש פנימי: מה עוד צריך להחליט (ריק = סגור) <input type="text" name="question" maxlength="300" value="' + U.esc(p.question || '') + '"></label>' +
+      '<div class="fa-show"><small>כך המשפחה תראה</small><div id="pshow"></div></div><label class="fa-chk"><input type="checkbox" name="shown"' + (p.shown ? ' checked' : '') + '> מאושר להצגה למשפחות</label><p><small>שירות בלי מחיר מאושר לא מוצע בשאלון.</small></p><p class="err" id="perr" role="alert"></p><div class="row"><button class="btn mini">שמירה</button><button type="button" class="btn sec mini" id="pcancel">ביטול</button></div></form>';
   }
 
   /* ---------- who may enter as a provider, and the raw figures ---------- */
@@ -107,5 +137,5 @@
       all('[data-inv]').forEach(function (f) { f.onsubmit = function (e) { e.preventDefault(); api('POST', '/providers/invite', { professional_id: Number(f.dataset.inv), email: f.querySelector('input').value }).then(function () { U.toast('הכתובת יכולה להיכנס. לא נשלחה הודעה.'); portals(U); }, oops); }; });
     }, oops);
   }
-  window.KaspFamilyAdmin = { as: as, cases: cases, offers: offers, portals: portals };
+  window.KaspFamilyAdmin = { as: as, cases: cases, offers: offers, prices: prices, portals: portals };
 })();

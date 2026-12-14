@@ -45,6 +45,9 @@ test('a family: every question, the choice, the form, the mail and the personal 
   await page.goBack(); await expect(page.locator('.fam-party')).toBeVisible(); await page.waitForTimeout(1500); await expect(page.locator('.fam-next')).not.toHaveAttribute('style', /--auto/); await page.locator('#on').click();   // whoever came back is not hurried again
   await expect(page.locator('#qt')).toContainText('חזרו לכם'); await page.locator('.fam-info summary').click(); await expect(page.locator('.fam-info')).toContainText('רק ליועץ המשכנתאות'); await page.locator('[data-o="yes"]').click();
   await expect(page.locator('.fam-sum li')).toHaveCount(5); for (const p of d.demo.providers) await expect(page.locator('.fam-form')).not.toContainText(p.name); await expect(page.locator('.fam-sum')).toContainText(d.content.providerLabels[5]); await expect(page.locator('.consent-one')).toContainText(d.content.providerLabels[5]);
+  // the price of every service, before anything is sent: two for a refinance, words where there is no number, and the line that the check itself is free
+  for (const k of ['refi', 'financing', '23', '1', '10']) { const row = page.locator('.fam-sum li', { has: page.locator('[data-out="' + k + '"]') }); await expect(row.locator('.fam-p')).toHaveCount(k === 'refi' ? 2 : 1); await expect(row.locator('.fam-p b').first()).toBeVisible(); await expect(row.locator('.fam-p i').first()).toHaveText(/מחיר קבוע|באחוזים|לפי התיק/); }
+  await expect(page.locator('.fam-free')).toContainText('הבדיקה וההדרכה של כספכם בחינם'); await expect(page.locator('.fam-form')).not.toContainText('עמל');
   await page.fill('#f-name', 'נשאר'); await page.fill('#i-wife', '123'); await only(page, 'refi', 'financing', '23'); await expect(page.locator('.fam-sum li')).toHaveCount(3); await expect(page.locator('#f-name')).toHaveValue('נשאר'); await expect(page.locator('#i-wife')).toHaveValue('123'); await page.fill('#i-wife', '');   // what was typed stays
   await expect(page.locator('.fam-form')).not.toContainText(/CofaceBDI|Surense|להכין/); await expect(page.locator('.fam-idrow')).toHaveCount(2); await expect(page.locator('#ident')).toContainText('פרטי הבעל'); await expect(page.locator('#ident')).toContainText('פרטי האישה'); await expect(page.locator('.fam-form input[type=checkbox]')).toHaveCount(1);
   await expect(page.locator('.consent-one')).toContainText('פרטי הזיהוי שמסרתי כאן'); await expect(page.locator('.consent-one')).toContainText('אנחנו לא שולחים מיילים שיווקיים כלל!'); await noOverflow(page, 'form'); await shot(page, info, '04-form');
@@ -128,6 +131,17 @@ test('the dashboard: the new screens sit in the old menu', async ({ page }, info
   await page.locator('#subnav [data-s="portals"]').click(); await expect(page.locator('[data-inv]')).toHaveCount(5); await noOverflow(page, 'portals'); expect(errors).toEqual([]);
 });
 
+test('the price list: the owner changes a price without code, and the family sees it at once', async ({ page }, info) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(base + ADMIN + '#prices'); await expect(page.locator('[data-price]')).toHaveCount(25); await expect(page.locator('#subnav')).not.toContainText('תמחור'); await noOverflow(page, 'prices'); await shot(page, info, '14-admin-prices');
+  await page.locator('[data-price="s10-p2"]').click(); await expect(page.locator('#pdlg')).toBeVisible(); await noOverflow(page, 'one price'); await shot(page, info, '15-admin-price');
+  await page.locator('#pform [name=price]').fill(''); await page.locator('#pform .btn').first().click(); await expect(page.locator('#perr')).toContainText('המחיר בשקלים');
+  await page.locator('#pform [name=price]').fill('1234'); await expect(page.locator('#pshow')).toContainText('1,234 ₪'); await page.locator('#pform [name=terms_text]').fill('תנאי לדוגמה'); await page.locator('#pform .btn').first().click();
+  await expect(page.locator('#pdlg')).toHaveCount(0); await expect(page.locator('tr', { has: page.locator('[data-price="s10-p2"]') })).toContainText('1,234 ₪');
+  await page.goto(base + '/review#sample'); const row = page.locator('.fam-sum li', { has: page.locator('[data-out="10"]') }); await expect(row).toContainText('1,234 ₪'); await expect(row).toContainText('תנאי לדוגמה'); await noOverflow(page, 'sample form');
+  await page.goto(base + '/review#prices'); await expect(page.locator('.rv-prices article')).toHaveCount(25); await noOverflow(page, 'price review'); expect(errors).toEqual([]);
+});
+
 test('the owners correct: wording, removal, a drawing, an added answer, a remark; it is saved, shown in the questionnaire and exported', async ({ page }, info) => {
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(base + '/review#questions'); const card = (id) => page.locator('[data-card="q.' + id + '"]'), saved = () => expect(page.locator('#stat')).toContainText('הכול נשמר');
@@ -154,6 +168,6 @@ test('the review page shows every question, answer and service', async ({ page }
   await page.goto(base + '/review#questions'); const total = d.content.questions.length + d.content.intake.length;
   await expect(page.locator('article[id^="q-"]')).toHaveCount(total); const answers = [...d.content.questions, ...d.content.intake].reduce((s, q) => s + (q.type === 'count' ? 0 : q.options.length), 0);
   await expect(page.locator('.rv-opts li')).toHaveCount(answers); await expect(page.locator('.rv-opts li svg')).toHaveCount(answers); await expect(page.locator('.rv-pen')).toHaveCount(answers + total + d.content.questions.concat(d.content.intake).filter((q) => q.help).length); await noOverflow(page, 'review'); await shot(page, info, '13-review');
-  for (const t of ['start', 'walks', 'offers', 'cert', 'mail', 'areas', 'changes']) { await page.goto(base + '/review#' + t); await expect(page.locator('#app h1')).toBeVisible(); await noOverflow(page, t); }
+  for (const t of ['start', 'prices', 'walks', 'offers', 'cert', 'mail', 'areas', 'changes']) { await page.goto(base + '/review#' + t); await expect(page.locator('#app h1')).toBeVisible(); await noOverflow(page, t); }
   expect(errors).toEqual([]);
 });

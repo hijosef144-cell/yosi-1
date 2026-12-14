@@ -15,7 +15,7 @@ async function route(req, url, headers, event, testUser, later) {
   if (method !== 'GET' && method !== 'POST' && method !== 'PUT') throw new HttpError(405, 'method_not_allowed');
   // a change is accepted only from this site's own pages: the same origin and a header another site cannot add
   if (method !== 'GET' && (!sameOrigin(event) || headers['x-kaspchem'] !== '1')) throw new HttpError(403, 'csrf');
-  if (!(await offers.isOpen())) throw new HttpError(404, 'not_open', 'השאלון המשפחתי עדיין לא פתוח.');
+  if (!(await (path.startsWith('/admin/') ? offers.isInstalled() : offers.isOpen()))) throw new HttpError(404, 'not_open', 'השאלון המשפחתי עדיין לא פתוח.');
   const b = method === 'GET' ? {} : parseBody(event, 20000); if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'bad_json');
 
   if (path.startsWith('/admin/')) {

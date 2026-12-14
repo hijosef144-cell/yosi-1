@@ -56,12 +56,12 @@ test('A01: each service goes to its own provider, and the neighbours of the fiel
   assert.ok(r.j.items.every((i) => i.provider === named(2)));
   assert.equal((await sql("SELECT count(*)::int n FROM case_outbox WHERE case_id = $1 AND kind = 'provider_referral'", [r.j.case]))[0].n, 1);
 });
-test('A02: financing alone is one request to its provider, with no service number and no price', { skip }, async () => {
+test('A02: financing alone is one request to its provider, with no service number, and its price is the approved words, not a number', { skip }, async () => {
   const a = family('owner'); Object.assign(a, { refi: 'no' });
   const r = await send({ answers: a, chosen: ['financing'], intake: { credit: 'no' } });
   assert.equal(r.s, 200); assert.equal(r.j.items.length, 1); assert.equal(r.j.items[0].provider, named(3));
   const [t] = await sql('SELECT tr.service_id, tr.professional_id, ci.price_shown FROM treatment_requests tr JOIN case_items ci ON ci.request_id = tr.id WHERE ci.case_id = $1', [r.j.case]);
-  assert.deepEqual([t.service_id, Number(t.professional_id), t.price_shown], [null, 3, null]);
+  assert.deepEqual([t.service_id, Number(t.professional_id), t.price_shown.map((p) => p.kind)], [null, 3, ['quote']]); assert.ok(!/\d/.test(t.price_shown[0].main));
 });
 test('A03: the kind of income is judged per person', { skip }, async () => {
   const a = family('mixed'), up = F.evaluate(d.content, a, view()).offers, one = up.find((o) => o.key === '1'), five = up.find((o) => o.key === '5');
@@ -291,14 +291,16 @@ test('A12: two entrances (the quick one is off), one bank of facts and the same 
   assert.equal((await send({ entry: 'focus', areas: ['mort'], answers: f, chosen: ['refi'], intake: { credit: 'no' }, email: 'x' })).j.error, 'bad_email');
   const pub = (await api('GET', '/content')).j; for (const w of ['"serves"', '"review":{', '"prep"', '"factLabel"', '"providerId"', 'example.test', '"removed"', 'להחלטתך']) assert.ok(!JSON.stringify(pub).includes(w), w);
   await sql("UPDATE settings SET value = 'false' WHERE key = 'public.family_enabled'");
-  for (const p of ['/content', '/my', '/admin/cases']) assert.equal((await api('GET', p, null, ADMIN)).s, 404);
+  for (const p of ['/content', '/my', '/provider']) assert.equal((await api('GET', p, null, ADMIN)).s, 404);
+  assert.equal((await api('GET', '/admin/prices', null, ADMIN)).s, 200); assert.equal((await api('GET', '/admin/prices')).s, 401);   // the owner prepares the prices while it is still closed
+  await sql("UPDATE settings SET key = 'x' WHERE key = 'public.family_enabled'"); assert.equal((await api('GET', '/admin/prices', null, ADMIN)).s, 404); await sql("UPDATE settings SET key = 'public.family_enabled' WHERE key = 'x'");
   await sql("UPDATE settings SET value = 'true' WHERE key = 'public.family_enabled'");
 });
 test('A13: a provider that is not open is not offered, its question is not asked, and the internal way is called internal', { skip }, async () => {
   await d.preset('waiting');
   const c = (await api('GET', '/content')).j.content, v = { available: Object.fromEntries(c.offers.filter((o) => o.state !== 'off').map((o) => [o.key, true])) }, shown = F.visible(c, { spouse: 'no', work: 'emp', home: 'rent' }, v);
   assert.ok(!shown.some((q) => q.id === 'rentaid')); assert.ok(!shown.find((q) => q.id === 'areas').options.some((o) => o.id === 'gov'));
-  assert.ok(c.offers.every((o) => o.price === null)); assert.ok(c.offers.filter((o) => o.state !== 'open').every((o) => o.provider === null));
+  assert.ok(c.offers.every((o) => (o.state === 'open') === !!(o.price && o.price.length))); assert.ok(c.offers.filter((o) => o.state !== 'open').every((o) => o.provider === null));
   assert.notEqual((await send({ answers: family('mixed'), chosen: ['22'] })).s, 200);
   await d.preset('today'); assert.ok((await api('GET', '/content')).j.content.offers.every((o) => o.state === 'off'));
   await d.preset('all'); await sql("UPDATE offer_settings SET route_state = 'internal' WHERE offer_key = '22'");
@@ -323,6 +325,31 @@ test('A14: one reminder after 24 hours without an update, never for a closed ite
   const agency = await enter('provider', 'provider5@example.test'), ie = Number((await sql('SELECT request_id FROM case_items WHERE case_id = $1', [e.j.case]))[0].request_id); await api('POST', '/provider/items/' + ie + '/authorization', { person: 'husband', state: 'link_sent' }, agency);
   assert.deepEqual(await run().then((r) => [r.due, r.sent]), [1, 1]); assert.equal(sink('provider3@example.test').filter((m) => /תזכורת/.test(m.subject) && m.subject.includes('מס׳ ' + c.j.case + ' ')).length, 1); assert.equal(sink('provider5@example.test').filter((m) => /תזכורת/.test(m.subject)).length, 0);
   const home = (await api('GET', '/provider', null, askal)).j; assert.ok(!('score' in home.figures)); assert.equal(typeof home.figures.open, 'number');
+});
+test('a price in words: only what its row says, and nothing made up', () => {
+  const T = require('../kaspchem/assets/price-text.js'), w = (p) => { const s = T.say(p); return s && T.line(s); };
+  assert.equal(w({ model: 'fixed', price: 1234 }), '1,234 ₪'); assert.equal(w({ model: 'percent', percent_low: 7 }), '7%'); assert.equal(w({ model: 'percent', percent_low: 7, basis_text: 'מהסכום' }), '7% מהסכום');
+  assert.equal(w({ model: 'percent_min', percent_low: 3, minimum_amount: 500, basis_text: 'מההחזר' }), '3% מההחזר, מינימום 500 ₪'); assert.equal(w({ model: 'percent_min', percent_low: 3, minimum_amount: 500 }), '3% או 500 ₪, הגבוה מביניהם');
+  assert.equal(w({ model: 'range', percent_low: 3, percent_high: 4.5, terms_text: 'תנאי' }), '3%–4.5%. תנאי'); assert.equal(w({ model: 'quote', headline: 'לפי התיק' }), 'לפי התיק');
+  for (const p of [null, {}, { model: 'fixed' }, { model: 'quote' }, { model: 'range', percent_low: 2 }, { model: 'x', price: 1 }]) assert.equal(T.say(p), null);
+});
+test('the price list: one source, changed by the owner, shown the same everywhere, and never in a request that was already sent', { skip }, async () => {
+  await d.preset('all'); const list = async () => (await api('GET', '/admin/prices', null, ADMIN)).j.prices, at = async (k) => (await list()).find((p) => p.key === k), put = (k, b, h) => api('PUT', '/admin/prices/' + k, b, h || ADMIN);
+  const was = await at('s10-p2'), all = await list(); assert.equal(all.filter((p) => p.service_id).length, 24);
+  const content = JSON.stringify((await api('GET', '/content')).j); for (const w of ['commission', 'עמל', 'cost', 'open_question', 'ההסכם החתום']) assert.ok(!content.includes(w), w);
+  const a = await send({ answers: family('owner'), chosen: ['10'] }), old = was.says.main; assert.equal(a.s, 200); assert.ok(sink(a.b.email)[0].text.includes(old)); assert.ok(sink('provider2@example.test').pop().text.includes(old)); assert.match(sink(a.b.email)[0].text, /הבדיקה וההדרכה של כספכם בחינם/);
+  const before = await marks();
+  for (const [b, e] of [[{ model: 'fixed', price: '' }, 'bad_number'], [{ model: 'fixed', price: -5 }, 'bad_number'], [{ model: 'range', percent_low: 5, percent_high: 4 }, 'bad_range'], [{ model: 'quote' }, 'headline_required'], [{ model: 'free' }, 'bad_model']]) assert.equal((await put('s10-p2', b)).j.error, e);
+  assert.equal((await put('s10-p2', { model: 'fixed', price: 1 }, {})).s, 401); assert.equal((await put('s99-p2', { model: 'fixed', price: 1 })).s, 404);
+  assert.equal((await put('s10-p2', { model: 'fixed', price: '1,234', terms_text: 'תנאי חדש', shown: true })).s, 200);
+  assert.equal((await send({ answers: family('owner'), chosen: ['10'], seen: before })).s, 409);   // the family confirmed another price
+  const b = await send({ answers: family('owner'), chosen: ['10'] }); assert.equal(b.s, 200); assert.ok(sink(b.b.email)[0].text.includes('1,234 ₪. תנאי חדש'));
+  const shown = async (c) => (await sql('SELECT price_shown FROM case_items WHERE case_id = $1', [c]))[0].price_shown[0].main; assert.deepEqual([await shown(a.j.case), await shown(b.j.case)], [old, '1,234 ₪']);
+  const fam = await enter('family', a.b.email); await api('POST', '/my/link', { case: a.j.case, last4: a.b.phone.slice(-4) }, fam); assert.ok(JSON.stringify((await api('GET', '/my', null, fam)).j).includes(old));
+  const [log] = await sql("SELECT detail FROM audit_log WHERE action = 'family.price.save' AND entity_id = 's10-p2' ORDER BY id DESC LIMIT 1"); assert.equal(log.detail.after.price, 1234);
+  await put('s10-p2', { model: 'fixed', price: 1234, shown: false }); const c = (await api('GET', '/content')).j.content.offers.find((o) => o.key === '10'); assert.deepEqual([c.state, c.price], ['off', null]);   // without an approved price it is not offered
+  await assert.rejects(() => sql("UPDATE price_list SET price = NULL WHERE item_key = 's10-p2'")); assert.ok(!(await sql("SELECT column_name FROM information_schema.columns WHERE table_name = 'price_list'")).some((c) => /commission|cost|market/.test(c.column_name)));
+  await put('s10-p2', Object.assign({}, was.price, { shown: true, label: was.label, source: was.source })); assert.equal((await at('s10-p2')).says.main, old);
 });
 test('the consent box is word for word the one that was approved, and the pages pass the request guard', () => {
   const fs = require('fs'), read = (f) => fs.readFileSync(require('path').join(__dirname, '..', 'kaspchem', 'assets', f), 'utf8'), approved = /function consentText\(\) \{ return '([^\n]+)'; \}/.exec(read('wizard.js'))[1];
