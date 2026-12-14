@@ -1,5 +1,5 @@
 /*
- * The family route in the browser: the questions, the areas in which something came up, the choice of services, what they still need, the form, and the certificate. The look, the answer cards, the drawings and the progress pictures are the ones of every other check.
+ * The family route in the browser: the questions, the areas in which something came up, what they still need, the form, and the certificate. Nothing is chosen on the way (the owner, 15.12): what came up is in the request, and the form lists it with a way to take a service out. The look, the answer cards, the drawings and the progress pictures are the ones of every other check.
  * The answers live in this tab only (sessionStorage) and are one bank for both entrances: whoever checked one area is not asked the same things again in the full check. Names, numbers and identity details are never stored here.
  */
 (function () {
@@ -11,10 +11,10 @@
   var ID_CONSENT = SHOWN_CONSENT + '+identity-draft-2';   // the same box with the clause about the identity details (the owner, 14.12: one box). DRAFT wording until a lawyer approved it
   var CONSENT = 'אני מאשר/ת שכספכם או נותן השירות מטעמם הפועל כעצמאי, ייצור איתי קשר בנושאים שהוצגו לי, בהתאם ל<a href="/kaspchem/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>. <b class="no-mkt">אנחנו לא שולחים מיילים שיווקיים כלל!</b>';
   // the approved sentence, with the clause added before its reference to the privacy policy
-  function consentText(agency) { return agency ? CONSENT.replace('שהוצגו לי, בהתאם', 'שהוצגו לי, ושפרטי הזיהוי שמסרתי כאן (מספר זהות ותאריך הנפקה, שלי או של בן/בת הזוג בהסכמתם) יועברו ל' + esc(agency) + ' בלבד, לבדיקת הביטוחים והפנסיה, בהתאם') : CONSENT; }
+  function consentText(agency) { return agency ? CONSENT.replace('שהוצגו לי, בהתאם', 'שהוצגו לי, ושפרטי הזיהוי שמסרתי כאן (מספר זהות ותאריך הנפקה, שלי או של בן/בת הזוג בהסכמתם) יועברו ' + esc(to(agency)) + ' בלבד, לבדיקת הביטוחים והפנסיה, בהתאם') : CONSENT; }
   var WHOSE = { me: 'עבורי', sp: 'עבור בן/בת הזוג' }, HOME = '/kaspchem', TOPICS = '/kaspchem/topics', MAIL = 'A2682426824@gmail.com';
 
-  function fresh() { return { a: {}, entry: null, areas: null, stage: 'start', chosen: [], intake: {}, step: 0, met: false, sent: [] }; }
+  function fresh() { return { a: {}, entry: null, areas: null, stage: 'start', off: [], intake: {}, step: 0, met: false, sent: [] }; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function $(id) { return document.getElementById(id); }
   function all(sel, root) { return [].slice.call((root || app).querySelectorAll(sel)); }
@@ -29,7 +29,9 @@
   function clean() { return F.prune(C, S.a, view()); }   // the answers that belong to this entrance; the bank itself keeps what the other one knows
   function everything() { return F.evaluate(C, clean(), view()).offers; }
   function found() { return everything().filter(function (f) { return S.sent.indexOf(f.key) === -1; }); }   // what was already asked for in this window is not offered again
-  function chosen() { return found().filter(function (f) { return S.chosen.indexOf(f.key) !== -1; }); }
+  function chosen() { return found().filter(function (f) { return S.off.indexOf(f.key) === -1; }); }   // everything that came up, without what the family took out in the form
+  function given() { var out = {}; F.intake(C, clean(), chosen()).forEach(function (s) { out[s.kind] = S.intake[s.kind]; }); return out; }
+  function to(name) { return 'ל' + (name.charAt(0) === 'ו' ? 'ו' : '') + name; }
   function offer(key) { return F.offer(C, key); }
   function moduleOf(id) { return C.modules.filter(function (m) { return m.id === id; })[0] || { name: '', icon: '' }; }
   function shekel(n) { return Number(n).toLocaleString('he-IL', { maximumFractionDigits: 2 }) + ' ₪'; }
@@ -43,8 +45,8 @@
   var DRAW = { start: start, area: area, q: question, found: celebrate, result: result, intake: intakeScreen, form: form };
   function go(stage, opts) { clearTimeout(autoT); S.stage = stage; save(); if (opts && opts.swap) history.replaceState({ f: 0 }, ''); else if (!(opts && opts.back)) history.pushState({ f: 1 }, ''); goingBack = !!(opts && opts.back); DRAW[stage](); }
   function back() {
-    if (S.stage === 'form') { var n = F.intake(C, clean(), chosen()).length; S.step = Math.max(0, n - 1); return go(n ? 'intake' : 'result', { back: true }); }
-    if (S.stage === 'intake') { if (S.step > 0) { S.step--; return go('intake', { back: true }); } return go('result', { back: true }); }
+    if (S.stage === 'form') { var n = F.intake(C, clean(), chosen()).length; S.step = Math.max(0, n - 1); return go(n ? 'intake' : 'found', { back: true }); }
+    if (S.stage === 'intake') { if (S.step > 0) { S.step--; return go('intake', { back: true }); } return go('found', { back: true }); }
     if (S.stage === 'result' || S.stage === 'found' || S.stage === 'q') {
       var done = F.visible(C, clean(), view()).filter(function (q) { return S.a[q.id] != null; }), last = done[done.length - 1];
       if (!last) { if (STATION) return go(S.entry === 'focus' ? 'area' : 'start', { back: true }); return location.assign(S.entry === 'focus' ? TOPICS : HOME); }
@@ -56,7 +58,7 @@
   // A changed answer drops whatever depended on it, and with it what was found, chosen and filled after it.
   function changed(id, value) {
     if (value == null) delete S.a[id]; else S.a[id] = value;
-    var full = F.prune(C, S.a, { available: view().available }); S.a = full; S.chosen = []; S.intake = {}; S.step = 0; submission = null; save();
+    var full = F.prune(C, S.a, { available: view().available }); S.a = full; S.off = []; S.intake = {}; S.step = 0; submission = null; save();
   }
 
   function crumb(icon, text) { return '<div class="crumb">' + pic(icon, 'fam-crumb') + '<span>' + esc(text) + '</span><span class="kp-mini" aria-hidden="true">' + KaspProgress.miniHtml() + '</span></div>'; }
@@ -77,7 +79,7 @@
     all('[data-e]').forEach(function (b) { b.onclick = function () { begin(b.dataset.e); }; });
     focusTitle();
   }
-  function begin(entry, areas, opts) { S.entry = entry; S.areas = areas || null; S.chosen = []; S.intake = {}; S.step = 0; S.met = false; submission = null; go(entry === 'focus' && !S.areas ? 'area' : 'q', opts); }
+  function begin(entry, areas, opts) { S.entry = entry; S.areas = areas || null; S.off = []; S.intake = {}; S.step = 0; S.met = false; submission = null; go(entry === 'focus' && !S.areas ? 'area' : 'q', opts); }
   function area() {
     var live = {}; C.offers.forEach(function (o) { if (o.state !== 'off') (o.modules || [o.module]).forEach(function (m) { live[m] = true; }); });
     app.innerHTML = crumb(C.entries.focus.icon, C.entries.focus.title) + '<section class="q"><h1>בחר את התחום שאתה רוצה להתחיל</h1><div class="opts dp-opts-cards">' +
@@ -90,7 +92,7 @@
   function question() {
     busy = false;
     var v = view(), a = clean(), q = F.next(C, a, v);
-    if (!q) { var ready = !S.met && found().length; S.stage = ready ? 'found' : 'result'; save(); return DRAW[S.stage](); }
+    if (!q) { S.stage = found().length ? 'found' : 'result'; save(); return DRAW[S.stage](); }
     var p = F.progress(C, a, v), pct = Math.round(p.done / p.total * 100), m = moduleOf(q.module), segs = '';
     for (var i = 0; i < p.total; i++) segs += '<span class="' + (i < p.done ? 'done' : i === p.done ? 'cur' : '') + '"></span>';
     app.innerHTML = crumb(m.icon, m.name) + '<div class="progress segs" role="progressbar" aria-valuemin="0" aria-valuemax="' + p.total + '" aria-valuenow="' + p.done + '" aria-label="התקדמות בשאלון">' + segs + '</div>' +
@@ -129,48 +131,33 @@
   function answer(id, value) { changed(id, value); go('q'); }
 
   /* ---------- "mazal tov": the areas in which something came up. Nothing is chosen here; it goes on by itself ---------- */
-  var autoT = null, AUTO_MS = 4000;
+  var autoT = null, AUTO_MS = 10000;
   function celebrate() {
-    var list = F.areas(C, found()), n = list.length; if (!n) return go('result', { back: true });
+    var list = F.areas(C, found()), n = list.length, auto = !reduce && !S.met; if (!n) return go('result', { back: true });   // whoever came back here goes on by the button
     document.title = 'מזל טוב! – כספכם'; KaspProgress.set(1); S.met = true; save();
     app.innerHTML = '<section class="result found fam-party" aria-labelledby="pt">' + (reduce ? '' : '<div class="fam-coins" aria-hidden="true">' + Array(16).join('<i></i>') + '</div>') + '<h1 id="pt"><span class="fam-mazal">מזל טוב!</span> ' + (n === 1 ? 'מצאנו עבורך <b>תחום אחד</b> שאפשר לבדוק לך!' : 'מצאנו עבורך <b id="pn">' + n + '</b> תחומים שאפשר לבדוק לך!') + '</h1>' +
-      '<ul class="fam-areas n' + n + '">' + list.map(function (m, i) { return '<li style="--i:' + i + '">' + window.KaspArt.icon(m.icon) + '<span>' + esc(m.name) + '</span></li>'; }).join('') + '</ul><div class="cta-row"><button type="button" class="btn fam-next" id="on"' + (reduce ? '' : ' style="--auto:' + AUTO_MS + 'ms"') + '>המשך</button></div></section>';
-    var on = function () { clearTimeout(autoT); if (S.stage === 'found') { S.stage = 'result'; save(); result(); } };
-    $('on').onclick = on; clearTimeout(autoT); if (!reduce) autoT = setTimeout(on, AUTO_MS); focusTitle();   // whoever asked for less motion goes on by the button alone
+      '<ul class="fam-areas n' + n + '">' + list.map(function (m, i) { return '<li style="--i:' + i + '">' + window.KaspArt.icon(m.icon) + '<span>' + esc(m.name) + '</span></li>'; }).join('') + '</ul><div class="cta-row"><button type="button" class="btn fam-next" id="on"' + (auto ? ' style="--auto:' + AUTO_MS + 'ms"' : '') + '>המשך</button></div></section>';
+    var on = function () { clearTimeout(autoT); if (S.stage === 'found') { S.step = 0; go(F.intake(C, clean(), chosen()).length ? 'intake' : 'form'); } };
+    $('on').onclick = on; clearTimeout(autoT); if (auto) autoT = setTimeout(on, AUTO_MS); focusTitle();   // whoever asked for less motion goes on by the button alone
   }
 
-  /* ---------- what came up ---------- */
+  /* ---------- nothing came up ---------- */
   function result() {
-    document.title = 'התוצאות שלכם – כספכם'; KaspProgress.set(1);
-    var list = found(), a = clean(), m = C.messages, groups = C.modules.map(function (x) { return { m: x, items: list.filter(function (f) { return f.module === x.id; }) }; }).filter(function (g) { return g.items.length; });
-    S.chosen = S.chosen.filter(function (k) { return list.some(function (f) { return f.key === k; }); });
-    app.innerHTML = '<section class="result found fam-result" aria-labelledby="rt"><div class="head">' + (list.length ? '<div class="big">' + list.length + '</div><div class="bigcap">' + (list.length === 1 ? 'שירות שאפשר לבחור' : 'שירותים שאפשר לבחור') + '</div><div class="goldline" aria-hidden="true"></div>' : '') +
-      '<h1 id="rt">' + esc(list.length ? m.found : 'סיימנו') + '</h1>' + (list.length ? '' : '<p class="sub">' + esc(S.sent.length ? 'לא נמצאו תחומים נוספים מעבר למה שכבר ביקשתם.' : m.none) + '</p>') + '<p class="prelim">' + esc(m.prelim) + '</p></div>' +
-      (list.length ? '<p class="fam-hint">סמנו רק את מה שאתם רוצים. שום דבר לא נשלח לפני שתאשרו.</p>' : '') +
-      groups.map(function (g) { return '<h2 class="fam-mod">' + esc(g.m.name) + '</h2><div class="fam-offers">' + g.items.map(offerCard).join('') + '</div>'; }).join('') +
-      (list.length ? '<div class="cta-row"><button type="button" class="btn" id="on"></button></div>' : '') +
+    document.title = 'סיימנו – כספכם'; KaspProgress.set(1);
+    var a = clean(), m = C.messages;
+    app.innerHTML = '<section class="result found fam-result" aria-labelledby="rt"><div class="head"><h1 id="rt">סיימנו</h1><p class="sub">' + esc(S.sent.length ? 'לא נמצאו תחומים נוספים מעבר למה שכבר ביקשתם.' : m.none) + '</p><p class="prelim">' + esc(m.prelim) + '</p></div>' +
       '<details class="fam-answers"><summary>התשובות שלכם</summary><ul>' + F.visible(C, a, view()).map(function (q) {
         return '<li><span><b>' + esc(q.text) + '</b>' + esc(F.say(q, a[q.id])) + '</span><button type="button" class="btn link" data-fix="' + esc(q.id) + '">שינוי<span class="sr"> התשובה: ' + esc(q.text) + '</span></button></li>';
-      }).join('') + '</ul></details><div class="cta-row">' + (S.entry !== 'family' ? '<button type="button" class="btn' + (list.length ? ' link' : '') + '" id="full">לבדיקה המקיפה, בלי לענות שוב</button>' : '') + (STATION ? '' : '<button type="button" class="btn link" id="again">להתחיל מחדש</button>') + '</div>' + (list.length ? '' : askUs()) + '<p class="brand-sign">כספכם · אל תוותרו על שלכם.</p></section>';
-    function label() { var n = S.chosen.length; var b = $('on'); if (b) { b.disabled = !n; b.textContent = !n ? 'בחרו שירות אחד לפחות' : n === 1 ? 'המשך עם שירות אחד' : 'המשך עם ' + n + ' שירותים'; } }
-    all('.fam-offer input').forEach(function (i) { i.onchange = function () { S.chosen = all('.fam-offer input:checked').map(function (x) { return x.value; }); S.intake = {}; S.step = 0; submission = null; save(); label(); }; });
+      }).join('') + '</ul></details><div class="cta-row">' + (S.entry !== 'family' ? '<button type="button" class="btn" id="full">לבדיקה המקיפה, בלי לענות שוב</button>' : '') + (STATION ? '' : '<button type="button" class="btn link" id="again">להתחיל מחדש</button>') + '</div>' + askUs() + '<p class="brand-sign">כספכם · אל תוותרו על שלכם.</p></section>';
     all('[data-fix]').forEach(function (b) { b.onclick = function () { changed(b.dataset.fix, null); go('q'); }; });
-    var on = $('on'); if (on) on.onclick = function () { S.step = 0; go(F.intake(C, clean(), chosen()).length ? 'intake' : 'form'); };
     if ($('full')) $('full').onclick = function () { begin('family'); };
     if ($('again')) $('again').onclick = function () { var e = S.entry, ar = S.areas; wipe(); begin(e, ar); };
-    label(); focusTitle();
+    focusTitle();
   }
   // nothing came up, or something else is needed: a person reads it
   function askUs() { return '<div class="fam-ask"><b>זקוקים לעזרה בתחום מסוים?</b><p>כתבו לנו בחופשיות במה אתם זקוקים לעזרה, ונשמח לסייע לכם בסייעתא דשמיא.</p>' + (STATION ? '<bdi dir="ltr">' + MAIL + '</bdi>' : '<a class="btn" href="mailto:' + MAIL + '">כתיבת מייל</a> <bdi dir="ltr">' + MAIL + '</bdi>') + '</div>'; }
-  function offerCard(f) {
-    var o = offer(f.key), subs = f.subtypes.map(function (s) { return (o.subtypeLabels || {})[s.id]; }).filter(Boolean), who = f.persons.length ? f.persons.map(function (p) { return WHOSE[p]; }).join(' ו') : '';
-    var only = f.subtypes.length === 1 && (o.subtypeReason || {})[f.subtypes[0].id];
-    var by = o.state === 'open' ? 'נותן השירות: ' + o.provider : 'עדיין אין נותן שירות פעיל. נחזור אליכם מכספכם.';
-    return '<label class="fam-offer"><input type="checkbox" value="' + esc(f.key) + '"' + (S.chosen.indexOf(f.key) !== -1 ? ' checked' : '') + '>' + pic(o.icon) + '<span class="fam-txt"><b>' + esc(o.title) + '</b><span>' + esc(only || o.reason) + '</span>' + (subs.length ? '<span>' + esc(subs.join(' · ')) + '</span>' : '') + (who ? '<span>' + esc(who) + '</span>' : '') +
-      '<small>' + esc(by) + (o.price != null ? ' · ' + esc(shekel(o.price)) : '') + '</small></span></label>';
-  }
 
-  /* ---------- after the choice ---------- */
+  /* ---------- one question that belongs to the mortgage services only ---------- */
   function intakeScreen() {
     var steps = F.intake(C, clean(), chosen()), s = steps[S.step]; if (!s) return go('form', { back: true });
     var q = C.intake.filter(function (x) { return x.id === s.kind; })[0];
@@ -181,26 +168,29 @@
 
   /* ---------- the form ---------- */
   function field(id, name, label, type, extra, hint) { return '<div class="field"><label for="' + id + '">' + label + '</label><input id="' + id + '" name="' + name + '" type="' + type + '" ' + (extra || '') + ' aria-describedby="e-' + id + '">' + (hint ? '<p class="hint">' + hint + '</p>' : '') + '<p class="err" id="e-' + id + '"></p></div>'; }
-  function form() {
-    if (!chosen().length) return go('result', { back: true });
-    var items = F.items(C, clean(), chosen(), S.intake, view()), ident = items.filter(function (i) { return offer(i.key).identity && offer(i.key).state === 'open'; })[0];
+  function form(keep) {
+    if (!chosen().length) return go(found().length ? 'found' : 'result', { back: true });
+    var items = F.items(C, clean(), chosen(), given()), ident = items.filter(function (i) { return offer(i.key).identity && offer(i.key).state === 'open'; })[0];
     var agency = ident && !STATION ? offer(ident.key).provider : null;
-    app.innerHTML = crumb('letter', 'פרטים ושליחה') + '<section class="q fam-form"><h1>ממלאים פרטים פעם אחת</h1><div class="fam-sum"><b>השירותים שבחרתם</b><ul>' + items.map(function (i) {
-      var o = offer(i.key); return '<li><b>' + esc(o.title) + '</b>' + (i.persons.length ? ' (' + i.persons.map(function (p) { return WHOSE[p]; }).join(' ו') + ')' : '') + '<br><small>' + esc(o.state === 'open' ? o.provider : 'טיפול של כספכם. הפרטים לא יועברו לנותן שירות') + (o.price != null ? ' · ' + esc(shekel(o.price)) : '') + (o.shares && o.shares.length ? '<br>יועברו אליו גם התשובות על: ' + esc(o.shares.join(', ')) : '') + '</small></li>';
-    }).join('') + '</ul><small>יועברו לכל נותן שירות: שם, טלפון, דוא״ל והשירותים שבחרתם אצלו' + (items.some(function (i) { return (offer(i.key).shares || []).length; }) ? ', ומה שכתוב ליד כל שירות' : ' בלבד') + '.</small></div>' +
+    app.innerHTML = crumb('letter', 'פרטים ושליחה') + '<section class="q fam-form"><h1>ממלאים פרטים פעם אחת</h1><div class="fam-sum"><b>מה נכלל בפנייה</b><ul>' + items.map(function (i) {
+      var o = offer(i.key); return '<li><span><b>' + esc(o.title) + '</b>' + (i.flags.later ? ' (תזכורת לפעם אחרת)' : i.persons.length ? ' (' + i.persons.map(function (p) { return WHOSE[p]; }).join(' ו') + ')' : '') + '<small>' + esc(o.state === 'open' ? o.provider : 'טיפול של כספכם. הפרטים לא יועברו לנותן שירות') + (o.price != null ? ' · ' + esc(shekel(o.price)) : '') + (o.shares && o.shares.length ? '<br>יועברו אליו גם התשובות על: ' + esc(o.shares.join(', ')) : '') + '</small></span>' +
+        (items.length > 1 ? '<button type="button" class="fam-out" data-out="' + esc(i.key) + '">להסיר<span class="sr">: ' + esc(o.title) + '</span></button>' : '') + '</li>';
+    }).join('') + '</ul><small>יועברו לכל נותן שירות: שם, טלפון, דוא״ל והשירותים שלכם אצלו' + (items.some(function (i) { return (offer(i.key).shares || []).length; }) ? ', ומה שכתוב ליד כל שירות' : ' בלבד') + '.</small></div>' +
       '<form id="f" novalidate>' + field('f-name', 'name', 'שם מלא', 'text', 'autocomplete="' + (STATION ? 'off' : 'name') + '"') + field('f-phone', 'phone', 'טלפון', 'tel', 'inputmode="tel" dir="ltr" autocomplete="' + (STATION ? 'off' : 'tel') + '"') +
       field('f-email', 'email', 'דוא״ל', 'email', 'dir="ltr" autocomplete="' + (STATION ? 'off' : 'email') + '"', 'לכתובת הזו נשלח סיכום, ודרכה תיכנסו לאזור האישי. לא נשלח הודעות פרסומת.') +
       (ident ? (STATION ? '<p class="fam-later">את פרטי הזיהוי לבדיקת הביטוחים תשלימו מהבית, באזור האישי. לא מזינים אותם כאן.</p>' : identityHtml(ident)) : '') +
       '<div class="hp" aria-hidden="true"><label>אל תמלאו שדה זה<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
       '<label class="check consent-one"><input type="checkbox" id="c-consent" aria-describedby="e-consent"><span>' + consentText(agency) + '</span></label><p class="err" id="e-consent"></p><div id="form-err" role="alert"></div><button class="btn" type="submit" id="send">שליחה</button></form>' + nav() + '</section>';
+    if (keep) Object.keys(keep).forEach(function (id) { if ($(id)) $(id).value = keep[id]; });   // taking a service out never empties what was typed
+    all('[data-out]').forEach(function (b) { b.onclick = function () { var typed = {}; all('form input:not([type=checkbox])').forEach(function (i) { if (i.id) typed[i.id] = i.value; }); S.off.push(b.dataset.out); submission = null; save(); form(typed); }; });
     $('f').onsubmit = function (ev) { ev.preventDefault(); submit(items, agency); };
     all('input').forEach(function (i) { i.addEventListener('input', function () { var e = $('e-' + i.id) || (i.id === 'c-consent' ? $('e-consent') : null); if (e) e.textContent = ''; i.removeAttribute('aria-invalid'); }); });
-    wireBack(); focusTitle();
+    wireBack(); if (!keep) focusTitle();
   }
   var ID_OF = { me: 'פרטי הזיהוי שלך', husband: 'פרטי הבעל', wife: 'פרטי האישה' };
   function identityHtml(it) {
     var people = F.idPersons(clean()), two = people.length > 1;
-    return '<fieldset class="fam-id" id="ident"><legend>פרטי זיהוי לביטוח ופנסיה</legend><p class="help">' + esc('עוברים ל' + offer(it.key).provider + ' בלבד, מוצפנים, ולא נכתבים באף מייל.') + '</p>' +
+    return '<fieldset class="fam-id" id="ident"><legend>פרטי זיהוי לביטוח ופנסיה</legend><p class="help">' + esc('עוברים ' + to(offer(it.key).provider) + ' בלבד, מוצפנים, ולא נכתבים באף מייל.') + '</p>' +
       (two ? '<p class="fam-tip"><b>כדאי למלא את שניהם.</b> בלי הפרטים של בן/בת הזוג אפשר לבדוק רק חצי מהמשפחה: ביטוחים, קופות ופנסיה רשומים לכל אחד בנפרד. אם הפרטים לא אצלכם עכשיו, שווה טלפון קצר הביתה. חובה למלא לפחות אחד מהשניים.</p>' : '') + people.map(function (p) {
       return '<div class="fam-idrow"><b>' + ID_OF[p] + '</b>' + field('i-' + p, 'id-' + p, 'מספר תעודת זהות', 'text', 'inputmode="numeric" dir="ltr" autocomplete="off" maxlength="9"') + field('d-' + p, 'issued-' + p, 'תאריך הנפקת תעודת הזהות', 'date', 'autocomplete="off"') + '</div>';
     }).join('') + '<p class="err" id="e-ident" role="alert"></p></fieldset>';
@@ -224,7 +214,7 @@
     bad('c-consent', !$('c-consent').checked ? 'כדי שנוכל לחזור אליכם, יש לאשר את תיבת הסימון' : '');
     if (first) return first.focus();
     sending = true; submission = submission || uuid(); var btn = $('send'); btn.disabled = true; btn.textContent = 'שולחים…'; $('form-err').innerHTML = '';
-    var body = { submission: submission, entry: S.entry, areas: S.areas || undefined, station: STATION || undefined, answers: clean(), seen: seenOf(items), chosen: chosen().map(function (c) { return c.key; }), intake: S.intake, name: name, phone: phone, email: email, website: f.website.value, consent: true, consentVersion: ids.length ? ID_CONSENT : SHOWN_CONSENT, identity: ids.length ? ids : undefined };
+    var body = { submission: submission, entry: S.entry, areas: S.areas || undefined, station: STATION || undefined, answers: clean(), seen: seenOf(items), chosen: chosen().map(function (c) { return c.key; }), intake: given(), name: name, phone: phone, email: email, website: f.website.value, consent: true, consentVersion: ids.length ? ID_CONSENT : SHOWN_CONSENT, identity: ids.length ? ids : undefined };
     fetch('/api/kaspchem/family/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Kaspchem': '1' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }).then(function (j) {
       sending = false; if (j.ok) return done(j);
       btn.disabled = false; btn.textContent = 'שליחה';
@@ -239,18 +229,18 @@
   function reload(message) {
     fetch('/api/kaspchem/family/content').then(function (r) { return r.json(); }).then(function (j) {
       if (!j.content) throw new Error('x');
-      C = j.content; S.a = F.prune(C, S.a, { available: view().available }); S.chosen = []; S.intake = {}; S.step = 0; submission = null; go(F.next(C, clean(), view()) ? 'q' : 'result', { back: true });
+      C = j.content; S.a = F.prune(C, S.a, { available: view().available }); S.off = []; S.intake = {}; S.step = 0; submission = null; S.met = true; go(F.next(C, clean(), view()) ? 'q' : 'found', { back: true });
       app.insertAdjacentHTML('afterbegin', '<p class="formerr" role="alert">' + esc(message) + '</p>');
     }).catch(function () { boot(); });
   }
   /* ---------- the end: the certificate. No list of services and no names of providers (the owner, 14.12) ---------- */
   function done(j) {
-    var areas = F.areas(C, everything()), email = $('f-email') ? $('f-email').value.trim() : '', sentNo = submission, more = S.entry === 'focus', keys = S.sent.concat(S.chosen), bank = S.a;
+    var areas = F.areas(C, everything()), email = $('f-email') ? $('f-email').value.trim() : '', sentNo = submission, more = S.entry === 'focus', keys = S.sent.concat(chosen().map(function (c) { return c.key; })), bank = S.a;
     wipe(); S.stage = 'done'; document.title = 'הפנייה נשלחה – כספכם';
     if (!STATION && more) { S.a = bank; S.sent = keys; save(); }   // after one area the answers stay in this window, so that the full check does not ask them again. After the full check nothing stays
     if (j.duplicate) { app.innerHTML = '<section class="q fam-done"><h1>הפנייה הזו כבר אצלנו</h1><p>פנייה עם אותם פרטים התקבלה ביממה האחרונה. לא פתחנו פנייה נוספת, ואין צורך לשלוח שוב.</p>' + endHtml(more && !STATION) + '</section>'; return wireEnd(); }
     var late = j.items.some(function (i) { return i.state !== 'sent' && i.state !== 'internal'; });
-    app.innerHTML = '<section class="fam-done fam-fin"><div class="result fam-fin-top">' + (reduce ? '' : '<div class="fam-coins" aria-hidden="true">' + Array(16).join('<i></i>') + '</div>') + '<h1>הפנייה נשלחה בהצלחה!</h1><p class="fam-fin-s">עשיתם צעד חכם. נותני השירות שבחרתם יחזרו אליכם.</p><p class="refno">מספר פנייה: <strong dir="ltr">' + esc(j.case) + '</strong></p>' +
+    app.innerHTML = '<section class="fam-done fam-fin"><div class="result fam-fin-top">' + (reduce ? '' : '<div class="fam-coins" aria-hidden="true">' + Array(16).join('<i></i>') + '</div>') + '<h1>הפנייה נשלחה בהצלחה!</h1><p class="fam-fin-s">עשיתם צעד חכם. נותני השירות יחזרו אליכם.</p><p class="refno">מספר פנייה: <strong dir="ltr">' + esc(j.case) + '</strong></p>' +
       (late ? '<p>הפנייה שמורה אצלנו, ונטפל בהעברה. אין צורך לשלוח שוב.</p>' : '') + (j.demo ? '<p class="testmode"><b>מצב הדגמה:</b> ההודעות נשמרו בתיבת בדיקות בלבד. לא נשלח דבר לאיש.</p>' : '') + '</div>' + KaspCertificate.html(areas, window.KaspArt.icon) +
       '<div class="fam-acts"><button type="button" class="btn fam-act" id="c-print">הדפסת התעודה</button><button type="button" class="btn fam-act" id="c-mail">שליחת התעודה למייל</button></div><p class="fam-said" id="c-said" role="status"></p>' + endHtml(more && !STATION) + '</section>';
     sheet(areas); $('c-print').onclick = function () { document.documentElement.classList.add('cert-print'); window.print(); };
@@ -302,7 +292,7 @@
       var e = params.get('entry') === 'focus' ? 'focus' : 'family', ar = e === 'focus' && C.modules.some(function (m) { return m.id === params.get('area') && m.id !== 'profile'; }) ? [params.get('area')] : null; history.replaceState({ f: 0 }, '');
       if (STATION) { S.stage = 'start'; return start(); }
       if (e === 'focus' && !ar) return location.replace(TOPICS);
-      if (S.stage === 'q' && S.entry && !F.next(C, clean(), view())) S.stage = 'result';
+      if ((S.stage === 'q' || S.stage === 'result') && S.entry && !F.next(C, clean(), view())) S.stage = found().length ? 'found' : 'result';
       // the address says which check; a reload in the middle of the same one goes on from its place, anything else starts it (with the answers that are already known)
       if (DRAW[S.stage] && S.stage !== 'start' && S.entry === e && String(S.areas) === String(ar)) return DRAW[S.stage]();
       begin(e, ar, { swap: true });

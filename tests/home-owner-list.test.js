@@ -27,8 +27,8 @@ test('every link to Matzpen Kalkali opens in a new tab without a way back into t
       else if (/^(\/|#)/.test(href)) assert.ok(!/target=/.test(m[0]), f + ' internal link opens a new tab: ' + m[0]);
     }
   }
-  assert.equal(outside, 5, 'home: header, "who we are" and footer; the page of the areas: header and footer');
-  for (const p of [home, areas]) assert.match(p, /<a class="parent" href="https:\/\/matzpenkalkali\.com" [^>]*><img src="\/kaspchem\/assets\/logos\/matzpen-kalkali\.svg"[^>]*alt="מצפן כלכלי"/, 'its own logo, not words');
+  assert.equal(outside, 3, 'home: "who we are" and the bubble of the footer; the page of the areas: the bubble');
+  for (const p of [home, areas]) { const foot = p.slice(p.indexOf('<footer'), p.indexOf('</footer>')), head = p.slice(p.indexOf('<header'), p.indexOf('</header>')); assert.ok(!/matzpen/.test(head), 'owner, 15.12: not in the header'); assert.ok(text(foot).includes('האתר כולו נבנה ונערך, והשאלונים החכמים נבנו, עם הידע המקצועי ובניהול של מצפן כלכלי.') && foot.includes('למעבר לחצו')); assert.match(foot, /<a class="foot-pro" href="https:\/\/matzpenkalkali\.com" [^>]*>\s*<img src="\/kaspchem\/assets\/logos\/matzpen-kalkali\.svg"[^>]*alt="מצפן כלכלי"/, 'its own logo'); }
   const own = read('images/לוגו.svg'), copy = read('kaspchem/assets/logos/matzpen-kalkali.svg'), body = (s) => s.slice(s.indexOf('<defs>')); assert.equal(body(copy), body(own), 'the original drawing: only the empty margins around it are smaller');
 });
 
@@ -73,7 +73,7 @@ test('the entrance: the typed line, one sentence as the page heading, one button
   for (const p of [home, areas]) assert.ok(text(p).includes('זקוקים לעזרה בתחום מסוים?') && p.includes('<a class="btn" href="mailto:A2682426824@gmail.com">'));
   assert.ok(!text(home).includes('זו בדיקה ראשונית'), 'the short line was removed by the owner (11.12); the long disclaimer under the page stays');
   const at = (x) => { const i = home.indexOf(x); assert.ok(i > -1, x); return i; };
-  assert.ok(at('id="what-h"') < at('id="impact"') && at('id="impact"') < at('id="ask-us"') && at('id="ask-us"') < at('id="about"'), 'entrance, figures, a letter to us, trust');
+  assert.ok(at('id="what-h"') < at('id="ask-us"') && at('id="ask-us"') < at('id="impact"') && at('id="impact"') < at('id="about"'), 'entrance, a letter to us, figures, trust');
   assert.ok(!home.includes('id="guides"'), 'the guides row waits for approved content');
 });
 

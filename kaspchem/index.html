@@ -44,7 +44,6 @@
     <nav aria-label="ניווט ראשי">
       <a href="#about">מי אנחנו</a>
       <a href="#contact">יש לך שאלה?</a>
-      <a class="parent" href="https://matzpenkalkali.com" target="_blank" rel="noopener noreferrer"><img src="/kaspchem/assets/logos/matzpen-kalkali.svg" width="350" height="141" alt="מצפן כלכלי" decoding="async"><span class="sr"> (נפתח בלשונית חדשה)</span></a>
     </nav>
   </div>
 </header>
@@ -79,7 +78,15 @@
   </section>
   <script src="/kaspchem/assets/headline.js"></script>
 
-  <!-- the counter sits below the entrance: when its data arrives it only pushes content that is below the fold -->
+  <section class="hm-ask" id="ask-us" aria-labelledby="ask-us-h">
+    <div class="wrap">
+      <svg class="hm-ask-art" viewBox="0 0 120 92" aria-hidden="true" focusable="false"><path class="p" d="M30 8h60v46H30z"/><path class="l" d="M40 20h40M40 30h40M40 40h24"/><path class="e" d="M10 34 60 66l50-32v48a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6z"/><path class="s" d="m12 86 32-28M108 86 76 58"/><circle class="c" cx="94" cy="20" r="13"/><path class="h" d="M94 27c-5-3.500-7-5.600-7-8.600a3.600 3.600 0 0 1 7-1.200 3.600 3.600 0 0 1 7 1.200c0 3-2 5.100-7 8.600z"/></svg>
+      <div class="hm-ask-say"><h2 id="ask-us-h">זקוקים לעזרה בתחום מסוים?</h2><p>מחפשים כבר הרבה זמן מישהו שיעזור לכם בתחום ספציפי?</p><p>שלחו לנו מייל, כתבו לנו בחופשיות במה אתם זקוקים לעזרה, ונשמח לסייע לכם בסייעתא דשמיא.</p></div>
+      <p class="hm-ask-go"><a class="btn" href="mailto:A2682426824@gmail.com">כתבו לנו מייל</a><a class="hm-ask-mail" dir="ltr" href="mailto:A2682426824@gmail.com">A2682426824@gmail.com</a></p>
+    </div>
+  </section>
+
+  <!-- the counter sits below the letter: when its data arrives it only pushes content that is below the fold -->
   <section class="imp imp-off on-dark" id="impact" aria-labelledby="imp-h">
     <div class="wrap">
       <h2 id="imp-h">כמה עזרנו <span class="imp-bsd">בס״ד</span> עד היום <span class="imp-klal">לכלל ישראל</span>?...</h2>
@@ -89,14 +96,6 @@
       </div>
       <p class="imp-again-row"><button type="button" class="imp-again" id="imp-again" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 3.5V8h-4.5"/></svg><span>לחץ לריענון הנתונים</span></button></p>
       <p class="imp-upd" id="imp-upd"></p>
-    </div>
-  </section>
-
-  <section class="hm-ask" id="ask-us" aria-labelledby="ask-us-h">
-    <div class="wrap">
-      <svg class="hm-ask-art" viewBox="0 0 120 92" aria-hidden="true" focusable="false"><path class="p" d="M30 8h60v46H30z"/><path class="l" d="M40 20h40M40 30h40M40 40h24"/><path class="e" d="M10 34 60 66l50-32v48a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6z"/><path class="s" d="m12 86 32-28M108 86 76 58"/><circle class="c" cx="94" cy="20" r="13"/><path class="h" d="M94 27c-5-3.500-7-5.600-7-8.600a3.600 3.600 0 0 1 7-1.200 3.600 3.600 0 0 1 7 1.200c0 3-2 5.100-7 8.600z"/></svg>
-      <div class="hm-ask-say"><h2 id="ask-us-h">זקוקים לעזרה בתחום מסוים?</h2><p>מחפשים כבר הרבה זמן מישהו שיעזור לכם בתחום ספציפי?</p><p>שלחו לנו מייל, כתבו לנו בחופשיות במה אתם זקוקים לעזרה, ונשמח לסייע לכם בסייעתא דשמיא.</p></div>
-      <p class="hm-ask-go"><a class="btn" href="mailto:A2682426824@gmail.com">כתבו לנו מייל</a><a class="hm-ask-mail" dir="ltr" href="mailto:A2682426824@gmail.com">A2682426824@gmail.com</a></p>
     </div>
   </section>
 
@@ -156,18 +155,24 @@
 </main>
 
 <footer class="foot on-dark">
-  <div class="wrap">
+  <div class="wrap foot-two">
+    <div class="foot-own">
     <p class="foot-brand"><img class="foot-logo" src="/kaspchem/assets/brand/03-transparent.png" width="320" height="105" alt="כספכם – אל תוותרו על שלכם." loading="lazy" decoding="async"></p>
     <div class="links">
       <a href="/kaspchem/privacy.html">מדיניות פרטיות</a>
       <a href="/kaspchem/terms.html">תנאי שימוש</a>
       <a href="/accessibility.html">הצהרת נגישות (מצפן כלכלי)</a>
-      <a href="https://matzpenkalkali.com/" target="_blank" rel="noopener noreferrer">מצפן כלכלי<span class="sr"> (נפתח בלשונית חדשה)</span></a>
     </div>
     <p>כספכם הוא ארגון חסד הפועל בשיתוף מצפן כלכלי, הגוף המקצועי. התוכן באתר כללי ואינו מהווה ייעוץ.</p>
     <p>לפניות: <a href="mailto:A2682426824@gmail.com">A2682426824@gmail.com</a></p>
     <p class="foot-not">כספכם אינו גוף ממשלתי. אין לו שיתוף פעולה, חסות או אישור מרשות המסים, מהמוסד לביטוח לאומי או מכל גוף אחר ששמו מוזכר באתר. שמות הגופים מוזכרים רק כדי להראות לך איפה לבדוק.</p>
     <p id="org-details-foot" hidden></p>
+    </div>
+    <a class="foot-pro" href="https://matzpenkalkali.com" target="_blank" rel="noopener noreferrer">
+      <img src="/kaspchem/assets/logos/matzpen-kalkali.svg" width="350" height="141" alt="מצפן כלכלי" loading="lazy" decoding="async">
+      <span class="foot-pro-t">האתר כולו נבנה ונערך, והשאלונים החכמים נבנו, עם הידע המקצועי ובניהול של מצפן כלכלי.</span>
+      <span class="foot-pro-go">למעבר לחצו<span class="sr"> (נפתח בלשונית חדשה)</span></span>
+    </a>
   </div>
 </footer>
 

@@ -65,21 +65,7 @@
 .fam-ask { margin: 1.6rem auto 0; max-width: 34rem; padding: 1.2rem 1.3rem; border: 2px solid rgba(244,210,127,.6); border-radius: 18px; text-align: center; }
 .fam-ask b { font-size: 1.2rem; color: var(--gold-l); } .fam-ask p { margin: .3rem 0 .9rem; } .fam-ask bdi { display: block; margin-top: .6rem; }
 
-/* what came up: one line per service, unticked */
-.fam-hint { margin: 1.2rem 0 0; text-align: center; color: #e6f1ef; }
-.fam-mod { margin: 1.5rem 0 .6rem; font-family: var(--font-body); font-size: 1.1rem; color: var(--gold-l); }
-.fam-offers { display: grid; gap: .7rem; }
-.fam-offer { display: flex; align-items: center; gap: .9rem; padding: .9rem 1rem; border: 2px solid rgba(255,255,255,.16); border-radius: 16px; background: rgba(255,255,255,.07); cursor: pointer; transition: border-color .15s, background .15s; }
-.fam-offer:hover { border-color: rgba(244,210,127,.6); }
-.fam-offer input { flex: none; width: 1.6rem; height: 1.6rem; accent-color: var(--gold); }
-.fam-offer:has(input:checked) { border-color: var(--gold); background: rgba(227,176,75,.18); }
-.fam-offer:focus-within { outline: 3px solid var(--gold-l); outline-offset: 2px; }
-.fam-pic .dp-ill { display: block; width: 3.2rem; height: 3.2rem; }
-.fam-pic { flex: none; }
-.fam-txt { display: grid; gap: .1rem; min-width: 0; overflow-wrap: anywhere; }
-.fam-txt b { font-size: 1.12rem; }
-.fam-txt span { color: #cfe3e0; font-size: .97rem; line-height: 1.5; }
-.fam-txt small { color: var(--gold-l); font-size: .95rem; font-weight: 500; }
+/* nothing came up */
 .fam-result .cta-row { margin-top: 1.4rem; }
 .fam-answers { margin-top: 1.6rem; border-top: 1px solid rgba(255,255,255,.18); }
 .fam-answers summary { cursor: pointer; min-height: 3rem; display: flex; align-items: center; font-weight: 700; color: #e6f1ef; }
@@ -88,11 +74,13 @@
 .fam-answers li > span { min-width: 0; color: #cfe3e0; font-size: .97rem; }
 .fam-answers li b { display: block; color: #fff; font-weight: 500; }
 
-@media (max-width: 480px) { .fam-offer { gap: .65rem; padding: .8rem .75rem; } .fam-offer .fam-pic .dp-ill { width: 2.5rem; height: 2.5rem; } }
 
 /* after the choice */
 .fam-sum, .fam-later, .fam-tip { margin: 1rem 0 0; padding: .9rem 1.1rem; border-radius: 14px; background: #eef6f5; }
-.fam-sum ul { margin: .4rem 0 .6rem; padding: 0; list-style: none; display: grid; gap: .5rem; }
+.fam-sum ul { margin: .4rem 0 .6rem; padding: 0; list-style: none; display: grid; }
+/* what is in the request: short lines, each with a quiet way out */
+.fam-sum li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .35rem 0; border-top: 1px solid #d6e6e3; } .fam-sum li:first-child { border-top: 0; } .fam-sum li small { display: block; }
+.fam-out { flex: none; min-height: 2.5rem; padding: .2rem .9rem; border: 1px solid #a9c4c0; border-radius: 999px; background: #fff; color: #3e5f63; font: inherit; font-size: .93rem; cursor: pointer; } .fam-out:hover { border-color: var(--coral); color: var(--coral); }
 .fam-sum small { color: #3e5f63; font-size: .93rem; }
 .fam-form form > .btn { width: 100%; margin-top: 1.2rem; }
 .fam-id { margin: 1.4rem 0 0; padding: .6rem 1.1rem 1.1rem; border: 2px solid var(--line); border-radius: 16px; }

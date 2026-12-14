@@ -97,7 +97,10 @@ async function startFamilyDemo(port, opts) {
       const b = text ? JSON.parse(text) : {};
       if (p === '/__demo/content') return send({ content, demo: { families: demo.families, providers: demo.providers }, states: await require(path.join(FAM, 'offers.js')).states(content), preset: current });
       if (p === '/__demo/calls') return send({ calls: voice.calls().reverse() });
-      if (p === '/__demo/mail') return send({ mail: mailer.sinkMessages().map((m) => ({ id: m.id, at: m.at, to: m.intended_to, subject: m.subject, html: m.html, text: m.text })).reverse() });
+      if (p === '/__demo/mail') return send({ mail: mailer.sinkMessages().map((m) => ({ id: m.id, at: m.at, to: m.intended_to, subject: m.subject, text: m.text,
+        html: (m.attachments || []).filter((a) => a.cid).reduce((h, a) => h.split('cid:' + a.cid).join('data:' + a.type + ';base64,' + a.content), m.html), files: (m.attachments || []).map((a, i) => ({ name: a.filename, size: a.size, inline: !!a.cid, url: '/__demo/file/' + m.id + '/' + i })) })).reverse() });
+      const att = /^\/__demo\/file\/(\d+)\/(\d)$/.exec(p), msg = att && mailer.sinkMessages().find((m) => m.id === Number(att[1])), one = msg && (msg.attachments || [])[Number(att[2])];
+      if (one) { res.writeHead(200, { 'Content-Type': one.type, 'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(one.filename) }); return res.end(Buffer.from(one.content, 'base64')); }
       if (p === '/__demo/notes' && req.method === 'POST') {
         const cur = readNotes(); if (!b.notes || typeof b.notes !== 'object') return send({ ok: false }, 400);
         if (Number(b.rev) !== cur.rev) return send({ ok: false, message: 'התיקונים נערכו בחלון אחר' }, 409);   // an older window never writes over a newer one

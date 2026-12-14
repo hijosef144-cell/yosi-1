@@ -96,13 +96,13 @@ async function submit(event, b) {
   const keys = Array.isArray(b.chosen) ? b.chosen : [];
   if (!keys.length || new Set(keys).size !== keys.length) throw new HttpError(400, 'nothing_chosen', 'יש לבחור לפחות שירות אחד.');
   const found = F.evaluate(content, b.answers, view).offers, chosen = found.filter((f) => keys.includes(f.key));
-  if (chosen.length !== keys.length) throw new HttpError(409, 'offer_unavailable', 'אחד השירותים שבחרתם אינו זמין כרגע. חזרו לתוצאות ובחרו שוב.');
+  if (chosen.length !== keys.length) throw new HttpError(409, 'offer_unavailable', 'אחד השירותים אינו זמין כרגע. בדקו את הרשימה ושלחו שוב.');
   const given = b.intake && typeof b.intake === 'object' && !Array.isArray(b.intake) ? b.intake : {};
   if (!F.intakeOk(content, b.answers, chosen, given)) throw new HttpError(400, 'intake_missing', 'חסרה תשובה על אחד השירותים שבחרתם.');
   let list = F.items(content, b.answers, chosen, given);
 
   const seen = b.seen && typeof b.seen === 'object' ? b.seen : {};
-  if (list.some((x) => seen[x.key] !== offers.mark(st[x.key]))) throw new HttpError(409, 'offer_changed', 'פרטי אחד השירותים השתנו בזמן שמילאתם. רעננו את התוצאות ובדקו שוב לפני השליחה.');
+  if (list.some((x) => seen[x.key] !== offers.mark(st[x.key]))) throw new HttpError(409, 'offer_changed', 'פרטי אחד השירותים השתנו בזמן שמילאתם. בדקו את הרשימה ושלחו שוב.');
 
   // the insurance agency cannot start without identity details: one person in full is required, both are recommended. At the stand nobody is asked for them: they are completed from home, in the personal area.
   const idItem = list.find((x) => F.offer(content, x.key).identity), needsId = !!idItem && st[idItem.key].state === 'open', idPersons = F.idPersons(b.answers);
@@ -160,10 +160,10 @@ async function answerFor(caseId, typed, o) {
   if (c.contact_hash !== referral.contactHash(typed)) throw new HttpError(409, 'bad_submission', 'רעננו את הדף ונסו שוב.');
   const list = await outbox.itemsOf(caseId), box = await db.query('SELECT kind, professional_id, state, mail_mode FROM case_outbox WHERE case_id = $1', [caseId]);
   const referralOf = (it) => box.find((x) => x.kind === 'provider_referral' && Number(x.professional_id) === Number(it.professional_id));
-  const items = [];
+  const items = [], content = await offers.loadContent();
   for (const it of list) {
     const r = await identity.readiness(it.request_id);
-    items.push({ title: it.title, provider: it.provider_name || null, state: it.route === 'internal' ? 'internal' : (referralOf(it) || {}).state || 'queued', identity: r ? (r.persons.every((p) => p.provided) ? 'provided' : 'missing') : undefined });
+    items.push({ title: it.title, provider: offers.labelOf(content, it.professional_id, it.provider_name), state: it.route === 'internal' ? 'internal' : (referralOf(it) || {}).state || 'queued', identity: r ? (r.persons.every((p) => p.provided) ? 'provided' : 'missing') : undefined });
   }
   return { ok: true, case: caseId, repeat: o.repeat, demo: box.some((x) => x.mail_mode === 'sink') || undefined, duplicates: o.duplicates && o.duplicates.length ? o.duplicates : undefined,
     summary: (box.find((x) => x.kind === 'family_summary') || {}).state, items };

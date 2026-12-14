@@ -19,7 +19,8 @@
 .cert-a { display: grid; grid-template-columns: 1fr 1fr; gap: 1.7cqw 2cqw; width: 80cqw; margin: 2.4cqw 0 0; padding: 0; list-style: none; }
 .cert-a li { display: flex; align-items: center; gap: 1.8cqw; min-height: 8.8cqw; padding: .6cqw 2cqw; border: .3cqw solid #e3b04b; border-radius: 2.2cqw; background: #fff; text-align: start; }
 .cert-a li:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; min-width: calc(50% - 1cqw); }
-.cert-a.few { grid-template-columns: 1fr; width: 56cqw; gap: 2cqw; margin-block: auto; } .cert-a.few li { min-height: 11.5cqw; min-width: 100%; padding-inline: 4cqw; gap: 3cqw; } .cert-a.few .dp-ill { width: 9.4cqw; height: 9.4cqw; } .cert-a.few span { font-size: 4cqw; }
+.cert-a.few li:last-child:nth-child(odd) { min-width: 100%; }
+.cert-a.few { grid-template-columns: 1fr; width: 64cqw; gap: 2cqw; margin-block: auto; } .cert-a.few li { min-height: 11.5cqw; min-width: 100%; padding-inline: 4cqw; gap: 3cqw; } .cert-a.few .dp-ill { width: 9.4cqw; height: 9.4cqw; } .cert-a.few span { font-size: 4cqw; }
 .cert .cert-a.few + .cert-t { margin-top: 0; }
 .cert-a .dp-ill { width: 7.4cqw; height: 7.4cqw; } .cert-a span { font-size: 3.05cqw; font-weight: 700; line-height: 1.25; }
 .cert-a.four { margin-block: auto; gap: 2.4cqw 2cqw; } .cert-a.four li { min-height: 13cqw; } .cert-a.four .dp-ill { width: 9.6cqw; height: 9.6cqw; } .cert-a.four span { font-size: 3.3cqw; } .cert .cert-a.four + .cert-t { margin-top: 0; }

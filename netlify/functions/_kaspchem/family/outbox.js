@@ -27,20 +27,20 @@ async function itemsOf(caseId, professionalId) {
 const waits = (it) => it.status === 'new' && !it.first_acknowledged_at && !(it.flags && it.flags.later);   // "remind me another time" is not waiting for anybody
 async function build(row, event) {
   const [c] = await db.query('SELECT * FROM family_cases WHERE id = $1', [row.case_id]);
-  if (row.kind === 'certificate') return Object.assign({ to: c.contact_email }, messages.certificate({ areas: c.areas, site: base(event) }));
+  if (row.kind === 'certificate') return Object.assign({ to: c.contact_email }, messages.certificate({ areas: c.areas, site: base(event), art: require('./certificate').make(c.areas) }));
   let list = await itemsOf(row.case_id, row.kind === 'family_summary' ? null : row.professional_id); const out = [];
   if (row.kind === 'provider_referral') list = list.filter((it) => !flow.CLOSED.includes(it.status));   // sent again later: what was closed meanwhile is not passed on
   if (row.kind === 'provider_reminder') list = list.filter(waits);
   if (!list.length) return null;
+  const content = row.kind === 'family_summary' ? await offers.loadContent() : null;   // the family reads the professional names; a provider reads its own
   for (const it of list) {
     const ready = await identity.readiness(it.request_id);
-    out.push({ title: it.title, persons: it.persons, subtypes: it.subtypes, facts: it.shared_facts, price: it.price_shown == null ? null : Number(it.price_shown), provider: it.provider_name, route: it.route,
+    out.push({ title: it.title, persons: it.persons, subtypes: it.subtypes, facts: it.shared_facts, price: it.price_shown == null ? null : Number(it.price_shown), provider: content ? offers.labelOf(content, it.professional_id, it.provider_name) : it.provider_name, route: it.route, later: !!(it.flags && it.flags.later),
       prep: it.prep, identity: !!ready, identityMissing: ready ? ready.persons.filter((p) => !p.provided).map((p) => p.person) : [], identityNone: !!ready && ready.persons.every((p) => !p.provided), status: it.status });
   }
   const caseId = Number(c.id), provider = list[0] && list[0].provider_name;
   if (row.kind === 'provider_referral') {
-    return Object.assign({ to: row.recipient, replyTo: c.contact_email }, messages.providerReferral({ caseId, provider, contact: { name: c.contact_name, phone: c.contact_phone, email: c.contact_email },
-      consent_at: c.consent_at, consent_version: c.consent_version, items: out, portal: base(event) + '/kaspchem/provider' }));
+    return Object.assign({ to: row.recipient, replyTo: c.contact_email }, messages.providerReferral({ caseId, provider, contact: { name: c.contact_name, phone: c.contact_phone, email: c.contact_email }, items: out, portal: base(event) + '/kaspchem/provider' }));
   }
   if (row.kind === 'provider_reminder') return Object.assign({ to: row.recipient }, messages.providerReminder({ caseId, provider, items: out.map((x) => x.title), portal: base(event) + '/kaspchem/provider' }));
   return Object.assign({ to: c.contact_email }, messages.familySummary({ caseId, items: out, portal: base(event) + '/kaspchem/my' }));

@@ -89,7 +89,7 @@ async function logout(headers, role) {
 /* ---- the family's area ---- */
 const MINE = 'JOIN case_links l ON l.case_id = ci.case_id AND l.account_id = $1';
 async function familyHome(me) {
-  const items = await db.query(`SELECT ci.request_id, ci.case_id, ci.title, ci.route, ci.persons, ci.status, ci.status_changed_at, ci.family_update, ci.family_next_action, ci.expected_start_on::text AS expected_start_on, ci.prep, ci.price_shown, c.created_at,
+  const items = await db.query(`SELECT ci.request_id, ci.case_id, ci.professional_id, ci.title, ci.route, ci.persons, ci.status, ci.status_changed_at, ci.family_update, ci.family_next_action, ci.expected_start_on::text AS expected_start_on, ci.prep, ci.price_shown, c.created_at,
       p.name AS provider, pp.contact_phone AS provider_phone, pp.contact_email AS provider_email,
       (SELECT o.state FROM case_outbox o WHERE o.kind = 'provider_referral' AND o.case_id = ci.case_id AND o.professional_id = ci.professional_id) AS delivery
     FROM case_items ci ${MINE} JOIN family_cases c ON c.id = ci.case_id LEFT JOIN professionals p ON p.id = ci.professional_id LEFT JOIN provider_profiles pp ON pp.professional_id = p.id ORDER BY ci.case_id DESC, ci.request_id`, [me.id]);
@@ -97,6 +97,7 @@ async function familyHome(me) {
   const news = ids.length ? await db.query("SELECT request_id, actor_role, kind, body, created_at FROM case_item_events WHERE request_id = ANY($1::bigint[]) AND visibility = 'family' ORDER BY id DESC", [ids]) : [];
   const out = [], content = (await offers.loadContent()) || { messages: {} }, said = new Set();
   for (const it of items) {
+    it.provider = offers.labelOf(content, it.professional_id, it.provider);
     const ready = await identity.readiness(it.request_id), open = !flow.CLOSED.includes(it.status), todo = [];
     const none = ready && ready.persons.every((p) => !p.provided), some = ready && !none && ready.persons.filter((p) => !p.provided);
     if (open && none) todo.push('להשלים פרטי זיהוי');

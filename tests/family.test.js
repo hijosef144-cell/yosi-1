@@ -21,7 +21,7 @@ const api = (m, p, b, h) => call(m, '/api/kaspchem/family' + p, b, h);
 const sql = async (q, p) => (await d.pg.query(q, p)).rows;
 const family = (id) => JSON.parse(JSON.stringify(d.demo.families.find((f) => f.id === id).answers));
 const view = () => ({ available: Object.fromEntries(d.content.offers.map((o) => [o.key, true])) });
-const named = (id) => d.demo.providers.find((p) => p.id === id).name;   // the names themselves stay in the private folder
+const named = (id) => d.content.providerLabels[id], full = (id) => d.demo.providers.find((p) => p.id === id).name;   // what a family reads, and the full name; both stay in the private folder
 let n = 0;
 function form(over) { n++; return Object.assign({ submission: crypto.randomUUID(), entry: 'family', name: 'משפחת דוגמה ' + n, phone: '052000' + String(1000 + n), email: 'family' + n + '@example.test', consent: true, consentVersion: CONSENT, intake: {} }, over); }
 const marks = async () => Object.fromEntries((await api('GET', '/content')).j.content.offers.map((o) => [o.key, o.seen]));   // what the form said about every offer, as the page sends it back
@@ -143,7 +143,12 @@ test('the certificate: the areas alone, to the address of the case, once, and on
   assert.equal((await api('POST', '/certificate', { submission: crypto.randomUUID() })).s, 404); assert.equal((await api('POST', '/certificate', { submission: 'x' })).s, 404); assert.equal((await api('POST', '/certificate', { submission: r.b.submission, email: 'other@example.test' })).s, 200);
   assert.equal((await api('POST', '/certificate', { submission: r.b.submission })).s, 200); assert.equal(cert().length, 1); assert.equal(sink('other@example.test').length, 0);
   const m = cert()[0], all = m.text + m.html; for (const t of ['וזאת לתעודה', 'התורה חסה על ממונם של ישראל', 'ארבעה תחומים', 'משכנתאות ומימון', 'ביטוחים ופנסיה', 'מיסוי ועסקים', 'חיסכון והשקעות', 'kaspchem.com', 'העבירו להם']) assert.ok(all.includes(t), t);
-  for (const t of [r.b.name, r.b.phone, r.b.email, '000000018', '₪', String('מס׳ ' + r.j.case)].concat(d.demo.providers.map((p) => p.name))) assert.ok(!all.includes(t), 'must not say: ' + t);
+  for (const t of [r.b.name, r.b.phone, r.b.email, '000000018', '₪', String('מס׳ ' + r.j.case)].concat(d.demo.providers.map((p) => p.name), Object.values(d.content.providerLabels))) assert.ok(!all.includes(t), 'must not say: ' + t);
+  // the real design in the body, and the same as a one-page A4 PDF
+  const [pdf, pic] = m.attachments; assert.deepEqual([pdf.filename, pdf.type, pic.cid], ['תעודת כספכם.pdf', 'application/pdf', 'certificate@kaspchem']); assert.ok(m.html.includes('src="cid:certificate@kaspchem"'));
+  const doc = Buffer.from(pdf.content, 'base64'), raw = doc.toString('latin1'); assert.ok(raw.startsWith('%PDF-1.5') && raw.trimEnd().endsWith('%%EOF')); assert.match(raw, /\/Count 1 /); assert.match(raw, /\/MediaBox \[0 0 595\.28 841\.89\]/); assert.match(raw, /\/URI \(https:\/\/kaspchem\.com\)/); assert.equal(Number(/startxref\n(\d+)/.exec(raw)[1]), raw.indexOf('xref\n0 8')); assert.ok(pdf.size + pic.size < 3e6, 'light enough for every mailbox');
+  const PNG = require('../netlify/functions/_kaspchem/family/png'), make = require('../netlify/functions/_kaspchem/family/certificate').make, mods = d.content.modules.filter((x) => x.id !== 'profile'), one = PNG.decode(Buffer.from(pic.content, 'base64')); assert.deepEqual([one.w, one.h], [1240, 1754]);
+  for (const list of [mods.slice(0, 1), [mods[3], mods[5]], mods]) assert.ok(make(list), 'every area of the questionnaire has its picture'); assert.equal(make([{ id: 'new', name: 'תחום חדש' }]), null, 'an unknown area: the simpler drawing');
   assert.ok(!/<script|data:image/.test(m.html)); const W = require('../kaspchem/assets/certificate.js'); assert.match(W.words([{}]).body, /נמצא עבורכם תחום אחד שבו/); assert.match(W.words(Array(7).fill({})).body, /שבעה תחומים שבהם/);
 });
 test('entering by a phone call: refused while nothing is connected; with the stand-in, the same limits and the other detail of the case', { skip }, async () => {
@@ -154,6 +159,13 @@ test('entering by a phone call: refused while nothing is connected; with the sta
   const t = (await ask()).j, call = voice.calls()[0]; assert.equal(call.to, r.b.phone); const code = /: ((?:\d, ){5}\d)\./.exec(call.text)[1].replace(/\D/g, ''); assert.equal(call.text.split(code.split('').join(', ')).length, 3, 'read twice, digit by digit');
   const into = await api('POST', '/enter', { role: 'family', way: 'voice', phone: r.b.phone, code, ticket: t.ticket }); assert.equal(into.s, 200); const me = { cookie: into.cookie }, home = (await api('GET', '/my', null, me)).j; assert.deepEqual([home.by, home.items.length, home.unlinked.map((c) => c.case)], ['phone', 0, [r.j.case]]);
   assert.equal((await api('POST', '/my/link', { case: r.j.case, email: 'wrong@example.test' }, me)).s, 400); assert.equal((await api('POST', '/my/link', { case: r.j.case, last4: r.b.phone.slice(-4) }, me)).s, 400); assert.equal((await api('POST', '/my/link', { case: r.j.case, email: r.b.email }, me)).s, 200); assert.equal((await api('GET', '/my', null, me)).j.items.length, 1);
+});
+test('a family reads professional names only, a provider its own; the mail to a provider says nothing about versions and consents', { skip }, async () => {
+  const r = await send({ answers: family('owner'), chosen: ['refi', '23', '10', '1'], intake: { credit: 'no' }, identity: ident('husband') }), fam = await enter('family', r.b.email); await api('POST', '/my/link', { case: r.j.case, last4: r.b.phone.slice(-4) }, fam);
+  const seen = [JSON.stringify(r.j), JSON.stringify((await api('GET', '/content')).j), JSON.stringify((await api('GET', '/my', null, fam)).j)].concat(sink(r.b.email).map((m) => m.text + m.html));
+  for (const p of d.demo.providers) { for (const s of seen) assert.ok(!s.includes(p.name), p.name); } assert.ok(seen[0].includes(named(5)) && seen[2].includes(named(3)) && seen[3].includes(named(2)));
+  const mail = sink('provider5@example.test').filter((m) => m.subject.includes('מס׳ ' + r.j.case + ' '))[0].text; assert.ok(mail.includes(full(5))); assert.doesNotMatch(mail, /נוסח הסכמה|הסכמה:|לא נמסרו בהודעה|multi-2026/);
+  assert.equal((await sql('SELECT consent_version FROM family_cases WHERE id = $1', [r.j.case]))[0].consent_version, WITH_ID, 'kept with the case');
 });
 test('A07: an e-mail is required, nobody reads what is not theirs, and a number in an address opens nothing', { skip }, async () => {
   assert.equal((await send({ answers: family('owner'), chosen: ['10'], email: '' })).j.error, 'bad_email');

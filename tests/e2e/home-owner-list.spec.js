@@ -76,9 +76,10 @@ test('the address: shown large, copied with one press, and the mail link opens a
 test('Matzpen Kalkali opens in a new tab from its own logo; the full check opens from the entrance', async ({ page }) => {
   await page.goto('/kaspchem');
   const out = page.locator('a[href^="https://matzpenkalkali.com"]');
-  await expect(out).toHaveCount(3);
-  for (let i = 0; i < 3; i++) { await expect(out.nth(i)).toHaveAttribute('target', '_blank'); await expect(out.nth(i)).toHaveAttribute('rel', 'noopener noreferrer'); }
-  const logo = page.locator('.top a.parent img'); await expect(logo).toBeVisible(); await expect(logo).toHaveAttribute('alt', 'מצפן כלכלי'); const b = await logo.boundingBox(); expect(b.x + b.width / 2).toBeLessThan(page.viewportSize().width / 2);   // at the left, also on a phone
+  await expect(out).toHaveCount(2);
+  for (let i = 0; i < 2; i++) { await expect(out.nth(i)).toHaveAttribute('target', '_blank'); await expect(out.nth(i)).toHaveAttribute('rel', 'noopener noreferrer'); }
+  await expect(page.locator('.top a[href*="matzpen"]')).toHaveCount(0); const logo = page.locator('.foot .foot-pro img'); await logo.scrollIntoViewIfNeeded(); await expect(logo).toBeVisible(); await expect(logo).toHaveAttribute('alt', 'מצפן כלכלי'); const b = await logo.boundingBox(); if (page.viewportSize().width > 900) { expect(b.x + b.width / 2).toBeLessThan(page.viewportSize().width / 2); expect((await page.locator('.foot-own .foot-logo').boundingBox()).x).toBeGreaterThan(b.x + b.width); }   // at the left, opposite Kaspchem's own
+  const [opened] = await Promise.all([page.context().waitForEvent('page'), page.locator('.foot-pro').click()]); await opened.close(); await expect(page).toHaveURL(/\/kaspchem$/);   // a new tab; this page stays
   await page.locator('.hm-hero a.qk-tile').click();
   await expect(page).toHaveURL(/\/kaspchem\/family$/);
 });
