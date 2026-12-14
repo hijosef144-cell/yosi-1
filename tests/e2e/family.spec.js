@@ -1,0 +1,136 @@
+'use strict';
+// The family route in a real browser: a family from the first question to its personal area, the provider's side, the dashboard, the stand and the owner's review page. Skipped where the private wording is not here.
+const { test, expect } = require('@playwright/test');
+const path = require('path'), fs = require('fs'), os = require('os');
+const { startFamilyDemo, privateDir } = require('../family-demo-server');
+test.skip(!privateDir(), 'the private wording is not in this checkout');
+test.describe.configure({ mode: 'serial' });
+
+let d, base, notesDir, n = 0;
+test.beforeAll(async () => { process.env.KASPCHEM_ADMIN_EMAILS = 'yosi@example.test,avi@example.test'; notesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fam-review-')); d = await startFamilyDemo(0, { notesDir }); base = 'http://localhost:' + d.server.address().port; });
+test.afterAll(async () => { if (d) await d.close(); });
+const ADMIN = '/admin/kaspchem/?test=yosi@example.test|admin';
+
+async function shot(page, info, name) { if (process.env.FAMILY_SHOTS) await page.screenshot({ path: path.join(process.env.FAMILY_SHOTS, info.project.name + '-' + name + '.png'), fullPage: true }); }
+async function noOverflow(page, what) { await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: what + ": no sideways scroll", timeout: 3000 }).toBeLessThanOrEqual(0); }   // polled: the short slide-in of a question is wider for a moment, as in every check
+async function open(page, family, extra) {
+  await page.goto(base + '/kaspchem/family'); const a = d.demo.families.find((f) => f.id === family).answers;
+  await page.evaluate((s) => sessionStorage.setItem('kaspchem:family', JSON.stringify(s)), Object.assign({ a, entry: 'family', areas: null, stage: 'result', chosen: [], intake: {}, step: 0 }, extra));
+  await page.reload(); await expect(page.locator('.fam-result h1')).toBeVisible();
+}
+async function answerAll(page, answers) {   // the real taps, question by question
+  for (let i = 0; i < 40; i++) {
+    const opts = page.locator('.opts[data-q]'); if (await page.locator('.fam-result').count()) return i;
+    const q = await opts.getAttribute('data-q'); for (const v of [].concat(answers[q])) await page.locator('.opts [data-o="' + v + '"]').click();
+    if (Array.isArray(answers[q])) await page.locator('#mgo').click();
+    await page.waitForFunction((x) => { const o = document.querySelector('.opts[data-q]'); return !o || o.dataset.q !== x; }, q);
+  }
+  throw new Error('the questions did not end');
+}
+async function fill(page) { n++; const p = { name: 'משפחת דוגמה', phone: '052' + String(Date.now()).slice(-7), email: 'e2e' + Date.now() + n + '@example.test' }; await page.fill('#f-name', p.name); await page.fill('#f-phone', p.phone); await page.fill('#f-email', p.email); return p; }
+async function enter(page, role, email) { const r = await page.request.post(base + '/__demo/enter', { headers: { 'x-kaspchem': '1' }, data: { role, email } }); expect(r.ok()).toBe(true); }
+
+test('a family: every question, the choice, the form, the mail and the personal area', async ({ page }, info) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(base + '/kaspchem/family'); await page.locator('[data-e="family"]').click();
+  await expect(page.locator('.opt[aria-checked="true"]')).toHaveCount(0); await noOverflow(page, 'question'); await shot(page, info, '01-question');
+  const asked = await answerAll(page, d.demo.families.find((f) => f.id === 'owner').answers); expect(asked).toBeGreaterThan(15);
+  await expect(page.locator('.fam-offer input:checked')).toHaveCount(0); await expect(page.locator('#on')).toBeDisabled(); await expect(page.locator('.fam-result')).not.toContainText('₪');
+  await noOverflow(page, 'result'); await shot(page, info, '02-result');
+  for (const k of ['refi', 'financing', '23']) await page.locator('.fam-offer input[value="' + k + '"]').check();
+  await expect(page.locator('#on')).toHaveText('המשך עם 3 שירותים'); await page.locator('#on').click();
+  await shot(page, info, '03-who'); await page.locator('.fam-who label', { hasText: 'עבור שנינו' }).click(); await page.locator('#mgo').click();
+  await expect(page.locator('#qt')).toContainText('חזרו לכם'); await page.locator('[data-o="yes"]').click();
+  await expect(page.locator('.fam-pay')).toHaveCount(1); await noOverflow(page, 'form'); await shot(page, info, '04-form');
+  await page.locator('#send').click(); await expect(page.locator('#e-f-email')).not.toBeEmpty(); await expect(page.locator('#e-consent')).not.toBeEmpty();
+  const who = await fill(page); await page.fill('#i-me', '000000018'); await page.fill('#d-me', '2020-05-04'); await page.locator('#c-consent').check(); await page.locator('#send').click();
+  await expect(page.locator('#e-c-id')).not.toBeEmpty(); await page.locator('#c-id').check(); await page.locator('#send').click();
+  await expect(page.locator('.fam-done h1')).toHaveText('הפנייה התקבלה, תודה'); await expect(page.locator('.testmode')).toBeVisible(); await shot(page, info, '05-done');
+  expect(await page.evaluate(() => JSON.stringify(sessionStorage) + JSON.stringify(localStorage))).not.toContain('000000018');
+  await page.locator('a.btn', { hasText: 'לאזור האישי' }).click(); await page.fill('#email', who.email); await page.locator('button[type=submit]').click(); await expect(page.locator('#code')).toBeVisible();
+  const mail = (await (await page.request.get(base + '/__demo/mail')).json()).mail.find((m) => m.to === who.email && /קוד/.test(m.subject));
+  await page.fill('#code', /\d{6}/.exec(mail.text)[0]); await page.locator('button[type=submit]').click();
+  await page.locator('[data-link] input').fill(who.phone.slice(-4)); await page.locator('[data-link] button').click();
+  await expect(page.locator('h2', { hasText: 'בדיקת ביטוחים ופנסיה' })).toBeVisible(); await expect(page.locator('body')).not.toContainText('000000018'); await noOverflow(page, 'family area'); await shot(page, info, '06-family-area');
+  const form = page.locator('[data-ident]'); await form.locator('[name=id]').fill('000000026'); await form.locator('[name=issued]').fill('2021-01-01'); await form.locator('[type=checkbox]').check(); await form.locator('button').click();
+  await expect(page.locator('[data-ident]')).toHaveCount(0);
+
+  await enter(page, 'provider', 'provider5@example.test'); await page.goto(base + '/kaspchem/provider'); await shot(page, info, '07-provider'); await page.locator('.pa-item').first().click();
+  await page.locator('#see').click(); await expect(page.locator('.pa-secret')).toContainText('000000018'); await page.locator('#got').click(); await expect(page.locator('body')).toContainText('נקלטו אצלכם ונמחקו מכאן');
+  await page.locator('#s').selectOption('not_started'); await expect(page.locator('#r')).toBeVisible(); await page.locator('#st button').click(); await expect(page.locator('#st .err')).toContainText('סיבה');
+  await page.fill('#r', 'ממתינים לחתימה'); await page.fill('#d', '2099-01-01'); await page.fill('#u', 'נתחיל אחרי החתימה'); await page.locator('#st button').click();
+  await expect(page.locator('.pa-state').first()).toContainText('טרם התחיל'); await noOverflow(page, 'provider item'); await shot(page, info, '08-provider-item');
+  await page.goto(base + '/kaspchem/my'); await expect(page.locator('body')).toContainText('נתחיל אחרי החתימה'); await expect(page.locator('body')).toContainText('ממתין לתחילת טיפול');
+  expect(errors).toEqual([]);
+});
+
+test('going back, changing an answer, and the same answers in another entrance', async ({ page }) => {
+  await open(page, 'owner'); await page.locator('.fam-offer input[value="refi"]').check();
+  await page.locator('.fam-answers summary').click(); await page.locator('[data-fix="home"]').click(); await expect(page.locator('#qt')).toHaveText('איך אתם גרים?');
+  await page.locator('[data-o="other"]').click(); await expect(page.locator('.fam-result')).toBeVisible();
+  await expect(page.locator('.fam-offer input[value="refi"]')).toHaveCount(0); await expect(page.locator('.fam-offer input:checked')).toHaveCount(0);
+  await page.goBack(); await expect(page.locator('.opts[data-q]')).toBeVisible();
+  await page.evaluate(() => sessionStorage.clear()); await page.goto(base + '/kaspchem/family?entry=quick');
+  const quick = await answerAll(page, d.demo.families.find((f) => f.id === 'kollel').answers); expect(quick).toBeLessThanOrEqual(12);
+  await page.locator('#full').click(); await expect(page.locator('.opts[data-q]')).toHaveAttribute('data-q', 'histMe');   // what the quick check already knows is not asked again
+});
+
+test('a service that changed while the form was open: the family sees it and chooses again', async ({ page }) => {
+  await open(page, 'kollel'); await page.locator('.fam-offer input[value="10"]').check(); await page.locator('#on').click(); await fill(page); await page.locator('#c-consent').check();
+  await d.pg.query("UPDATE offer_settings SET share_fields = '{kids}' WHERE offer_key = '10'"); await page.locator('#send').click();
+  await expect(page.locator('.formerr')).toContainText('השתנו'); await expect(page.locator('.fam-offer input:checked')).toHaveCount(0);
+  await page.locator('.fam-offer input[value="10"]').check(); await page.locator('#on').click(); await expect(page.locator('.fam-sum')).toContainText('יועברו אליו גם התשובות על');
+  await d.preset('all');
+});
+
+test('the stand keeps nothing and asks for no identity details', async ({ page }, info) => {
+  // someone left a personal area open in this browser: opening the stand signs it out
+  const person = (await (await page.request.get(base + '/__demo/people')).json()).families[0]; await enter(page, 'family', person.email); await page.goto(base + '/kaspchem/my'); await expect(page.locator('#out')).toBeVisible();
+  const left = page.waitForResponse((r) => r.url().endsWith('/family/leave')); await page.goto(base + '/kaspchem/family?station=1'); await left; await page.goto(base + '/kaspchem/my'); await expect(page.locator('#email')).toBeVisible();
+  await open(page, 'single'); await page.goto(base + '/kaspchem/family?station=1'); await page.locator('[data-e="family"]').click();
+  await expect(page.locator('#qt')).toHaveText('מה מצבכם המשפחתי?');   // nothing of the one before
+  await answerAll(page, d.demo.families.find((f) => f.id === 'single').answers); await page.locator('.fam-offer input[value="23"]').check(); await page.locator('#on').click();
+  await expect(page.locator('.fam-later')).toBeVisible(); await expect(page.locator('#i-me')).toHaveCount(0); await shot(page, info, '09-stand');
+  await fill(page); await page.locator('#c-consent').check(); await page.locator('#send').click(); await expect(page.locator('#end')).toBeVisible(); await expect(page.locator('a[href="/kaspchem/my"].btn')).toHaveCount(0);
+  await expect(page.locator('.wz-bar a[href]')).toHaveCount(0);   // no door out of the stand, and none into a personal area
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0); await page.locator('#end').click(); await expect(page.locator('[data-e="family"]')).toBeVisible(); await expect(page.locator('#reset')).toHaveCount(0);
+});
+
+test('the dashboard: the new screens sit in the old menu', async ({ page }, info) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(base + ADMIN); await page.locator('#tabs [data-t="requests"]').click(); await page.locator('#subnav [data-s="cases"]').click();
+  await expect(page.locator('[data-c]').first()).toBeVisible(); await noOverflow(page, 'cases'); await shot(page, info, '10-admin-cases');
+  await page.locator('[data-c]').last().click(); await expect(page.locator('h2', { hasText: 'הודעות' })).toBeVisible(); await expect(page.locator('body')).not.toContainText('000000018'); await noOverflow(page, 'one case'); await shot(page, info, '11-admin-case');
+  await page.locator('#tabs [data-t="providers"]').click(); await page.locator('#subnav [data-s="offers"]').click(); await expect(page.locator('form[data-o]')).toHaveCount(d.content.offers.length); await noOverflow(page, 'offers'); await shot(page, info, '12-admin-offers');
+  await page.locator('#subnav [data-s="portals"]').click(); await expect(page.locator('[data-inv]')).toHaveCount(5); await noOverflow(page, 'portals'); expect(errors).toEqual([]);
+});
+
+test('the owners correct: wording, removal, a drawing, an added answer, a remark; it is saved, shown in the questionnaire and exported', async ({ page }, info) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(base + '/review#questions'); const card = (id) => page.locator('[data-card="q.' + id + '"]'), saved = () => expect(page.locator('#stat')).toContainText('הכול נשמר');
+  await card('spouse').locator('h3 [data-edit]').click(); await page.locator('.rv-edit').fill('נוסח חדש לשאלה הראשונה'); await page.keyboard.press('Enter'); await expect(card('spouse').locator('.rv-was').first()).toContainText('היה: מה מצבכם המשפחתי?');
+  await card('spouse').locator('li').first().locator('.rv-val').click(); await page.locator('.rv-edit').fill('נשואים ב״ה'); await card('spouse').locator('[data-ok]').click();   // another button keeps what was being written
+  await expect(card('spouse').locator('li').first()).toContainText('נשואים ב״ה'); await expect(card('spouse').locator('[data-ok]')).toHaveAttribute('aria-pressed', 'true');
+  await card('home').locator('li', { hasText: 'אין לנו דירה' }).locator('[data-remove]').click(); await card('home').locator('[data-icon]').first().click(); await page.locator('#pick [data-k="star"]').click();
+  await card('home').locator('[data-add]').click(); await page.locator('#pick textarea').fill('אצל ההורים'); await page.locator('#pick button[value=ok]').click(); await expect(card('home').locator('li.added')).toContainText('אצל ההורים');
+  await card('home').locator('.rv-note').fill('לדבר על זה עם אבא'); await card('kids').locator('[data-remove="q.kids"]').click(); await expect(card('kids').locator('.rv-lost')).toContainText('חיסכון לכל ילד'); await saved();
+  await noOverflow(page, 'editing'); await shot(page, info, '14-editing');
+  await page.reload(); await expect(card('spouse').locator('h3')).toContainText('נוסח חדש לשאלה הראשונה'); await expect(card('home').locator('.rv-note')).toHaveValue('לדבר על זה עם אבא');
+  await page.goto(base + '/kaspchem/family?entry=family'); await expect(page.locator('#qt')).toHaveText('נוסח חדש לשאלה הראשונה'); await expect(page.locator('.opt').first()).toContainText('נשואים ב״ה');
+  await open(page, 'owner'); await expect(page.locator('.fam-answers')).not.toContainText('ילדים שטרם'); await expect(page.locator('.fam-offer input[value="10"]')).toHaveCount(0);
+  await page.goto(base + '/review#changes'); await expect(page.locator('#app')).toContainText('להסרה (2)'); await page.locator('[data-export]').click(); await expect(page.locator('#exported')).toContainText('הקובץ מוכן'); await noOverflow(page, 'changes'); await shot(page, info, '15-changes');
+  const files = fs.readdirSync(notesDir), doc = fs.readFileSync(path.join(notesDir, files.find((f) => /^family-corrections-.*html$/.test(f))), 'utf8'), data = JSON.parse(fs.readFileSync(path.join(notesDir, files.find((f) => /^family-corrections-.*json$/.test(f))), 'utf8'));
+  for (const t of ['נוסח חדש לשאלה הראשונה', 'מה מצבכם המשפחתי?', 'אצל ההורים', 'לדבר על זה עם אבא', 'אין לנו דירה']) expect(doc).toContain(t); expect(data.changes.filter((c) => c.kind === 'edit')).toHaveLength(2);
+  await page.goto(page.url().split('#')[0]); const other = await page.request.post(base + '/__demo/notes', { headers: { 'x-kaspchem': '1' }, data: { notes: {}, rev: 0 } }); expect(other.status()).toBe(409);   // an older window cannot wipe it
+  await page.goto(base + '/review#questions'); await card('spouse').locator('h3 [data-undo]').click(); await expect(card('spouse').locator('h3')).toContainText('מה מצבכם המשפחתי?'); await saved();
+  const now = await (await page.request.get(base + '/__demo/notes')).json(); await page.request.post(base + '/__demo/notes', { headers: { 'x-kaspchem': '1' }, data: { notes: {}, rev: now.rev } }); expect(errors).toEqual([]);
+});
+
+test('the review page shows every question, answer and service', async ({ page }, info) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(base + '/review#questions'); const total = d.content.questions.length + d.content.intake.length;
+  await expect(page.locator('article[id^="q-"]')).toHaveCount(total); const answers = [...d.content.questions, ...d.content.intake].reduce((s, q) => s + q.options.length, 0);
+  await expect(page.locator('.rv-opts li')).toHaveCount(answers); await expect(page.locator('.rv-opts li svg')).toHaveCount(answers); await expect(page.locator('.rv-pen')).toHaveCount(answers + total + d.content.questions.concat(d.content.intake).filter((q) => q.help).length + 1); await noOverflow(page, 'review'); await shot(page, info, '13-review');
+  for (const t of ['walks', 'offers', 'mail', 'areas', 'changes']) { await page.goto(base + '/review#' + t); await expect(page.locator('#app h1')).toBeVisible(); await noOverflow(page, t); }
+  expect(errors).toEqual([]);
+});
