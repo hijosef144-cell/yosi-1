@@ -125,7 +125,7 @@
         plain('prices', 'הערות על המחירון', function () { return ''; }, 'המחירון');
     },
     sample: function () {   // straight to the form of an example family, with its prices
-      var f = D.demo.families[0]; sessionStorage.setItem('kaspchem:family', JSON.stringify({ a: f.answers, entry: 'family', areas: null, stage: 'form', met: true, off: [], intake: {}, step: 0, sent: [] })); location.replace('/kaspchem/family');
+      var f = D.demo.families[0]; sessionStorage.setItem('kaspchem:family', JSON.stringify({ a: f.answers, entry: 'family', areas: null, stage: 'form', met: true, off: [], intake: { credit: 'no' }, step: 0, sent: [] })); location.replace('/kaspchem/family');
     },
     cert: function () {
       var mods = C.modules.filter(function (m) { return m.id !== 'profile'; });

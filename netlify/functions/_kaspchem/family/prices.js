@@ -17,7 +17,7 @@ function forOffer(o, rows) {
   const out = o.catalogIds.map((id) => { const r = rows.find((x) => Number(x.service_id) === id && Number(x.professional_id) === o.providerId), s = shown(r); return s ? (o.catalogIds.length > 1 ? Object.assign({ name: r.label }, s) : s) : null; });
   return out.every(Boolean) ? out : null;
 }
-const lines = (list) => (list || []).map((p) => (p.name ? p.name + ': ' : 'מחיר: ') + T.line(p)).concat((list || []).length > 1 ? [T.EITHER] : []);   // for the letters
+const lines = (list) => (list || []).map((p) => (p.name ? p.name + ': ' : /מחיר/.test(p.main) ? '' : 'מחיר: ') + T.line(p)).concat((list || []).length > 1 ? [T.EITHER] : []);   // for the letters
 
 /* ---- the administration ---- */
 async function list(content) {
