@@ -1,5 +1,5 @@
 /*
- * The family route: which questions are asked, which services come up, for whom, and what is still missing after a service was chosen.
+ * The family route: which questions are asked, which services come up, in which areas, and what is still missing after a service was chosen.
  * Runs in the browser (what the family sees) and on the server (the authoritative recomputation on submit), over the same content.
  * Conditions are the ones of engine.js ({ q, in } / all / any / not): data only, nothing is evaluated as code.
  *
@@ -22,6 +22,21 @@
   function married(answers) { return answers.spouse === 'yes'; }
   function offer(cfg, key) { return cfg.offers.filter(function (o) { return o.key === key; })[0] || null; }
   function question(cfg, id) { return cfg.questions.filter(function (q) { return q.id === id; })[0] || null; }
+
+  /* ---- a question of numbers (how many children, below 18 and above): two sliders, one answer ----
+   * The answer is a list, so that the rules read it like any other: ['yes', 'minor:3', 'adult:2']. The first word is the one the rules ask about (is there anyone in the field named by `flag`). */
+  function countValue(q, nums) { return [(nums[q.flag] || 0) > 0 ? 'yes' : 'no'].concat(q.fields.map(function (f) { return f.id + ':' + (nums[f.id] || 0); })); }
+  function counts(q, v) {
+    var out = {};
+    q.fields.forEach(function (f) { out[f.id] = null; arr(v).forEach(function (x) { var m = /^([a-z]+):(\d{1,2})$/.exec(x); if (m && m[1] === f.id && Number(m[2]) <= f.max) out[f.id] = Number(m[2]); }); });
+    return out;
+  }
+  function countOk(q, v) { return Array.isArray(v) && JSON.stringify(v) === JSON.stringify(countValue(q, counts(q, v))); }
+  // an answer in words, the same everywhere: the result screen, the administration, what a provider is told
+  function say(q, v) {
+    if (q.type === 'count') { var n = counts(q, v); return q.fields.filter(function (f) { return n[f.id]; }).map(function (f) { return f.say.replace('#', n[f.id]); }).join(' · ') || q.none; }
+    return arr(v).map(function (id) { return (q.options.filter(function (o) { return o.id === id; })[0] || { label: id }).label; }).join(' · ');
+  }
 
   // the modules that have at least one offer that can be given now
   function liveModules(cfg, view) {
@@ -58,6 +73,7 @@
       Object.keys(cur).forEach(function (k) {
         var q = vis[k];
         if (!q) { delete cur[k]; changed = true; return; }
+        if (q.type === 'count') { if (!countOk(q, cur[k])) { delete cur[k]; changed = true; } return; }
         var ids = q.options.map(function (o) { return o.id; });
         if (!!q.multi !== Array.isArray(cur[k])) { delete cur[k]; changed = true; return; }
         var kept = arr(cur[k]).filter(function (x) { return ids.indexOf(x) !== -1; });
@@ -72,6 +88,7 @@
     var fine = Object.keys(answers).every(function (k) {
       var q = by[k], v = answers[k]; if (!q) return false;
       var has = function (id) { return q.options.some(function (o) { return o.id === id; }); };
+      if (q.type === 'count') return countOk(q, v);
       if (!q.multi) return typeof v === 'string' && has(v);
       return Array.isArray(v) && v.length > 0 && uniq(v).length === v.length && v.every(has) && !(v.length > 1 && v.some(function (id) { return q.options.some(function (o) { return o.id === id && o.exclusive; }); }));
     });
@@ -83,7 +100,7 @@
     var p = value === 'both' ? PEOPLE.slice() : PEOPLE.indexOf(value) !== -1 ? [value] : [];
     return p.filter(function (x) { return !only || E.check(only[x], answers); });
   }
-  // What came up. One entry per offer, in the order of the content: { key, module, persons, subtypes: [{ id, persons }], ask }
+  // What came up. One entry per offer, in the order of the content: { key, module, persons, subtypes: [{ id, persons }] }. `persons` is filled only where an answer of the questionnaire named them
   function evaluate(cfg, answers, view) {
     var out = [], waiting = [];
     cfg.offers.forEach(function (o) {
@@ -96,66 +113,36 @@
         if (m.subtype) subs.push({ id: m.subtype, persons: p });
       });
       if (!hit) return;
-      var e = { key: o.key, module: o.module, persons: PEOPLE.filter(function (x) { return persons.indexOf(x) !== -1; }), subtypes: subs, ask: !!o.askWho && (!o.askWhoFor || subs.some(function (s) { return o.askWhoFor.indexOf(s.id) !== -1; })) };   // askWhoFor: only these kinds need the question, the others already name their person
+      var e = { key: o.key, module: o.module, persons: PEOPLE.filter(function (x) { return persons.indexOf(x) !== -1; }), subtypes: subs };
       (ok(view, o.key) ? out : waiting).push(e);
     });
     return { offers: out, waiting: waiting };
   }
 
-  /* ---- after the choice: only what the chosen services need ---- */
-  // [{ kind: 'who', offers: [...] }, { kind: 'refundIncome', person }, { kind: 'credit' }]
-  function intake(cfg, answers, chosen) {
-    var list = [], who = married(answers) ? chosen.filter(function (c) { return c.ask; }) : [];
-    if (who.length) list.push({ kind: 'who', offers: who.map(function (c) { return c.key; }) });
-    (cfg.intake || []).forEach(function (q) {
-      if (q.perSubtype) chosen.forEach(function (c) {
-        c.subtypes.filter(function (s) { return s.id === q.perSubtype; }).forEach(function (s) { s.persons.forEach(function (p) { list.push({ kind: q.id, person: p }); }); });
-      });
-      else if (chosen.some(function (c) { return (q.offers || []).indexOf(c.key) !== -1; })) list.push({ kind: q.id });
-    });
-    return list;
+  // The areas in which something came up, in the order of the questionnaire: what the family sees first, and what its certificate says
+  function areas(cfg, found) {
+    return cfg.modules.filter(function (m) { return found.some(function (f) { return f.module === m.id; }); }).map(function (m) { return { id: m.id, name: m.name, icon: m.icon }; });
   }
-  function slot(step) { return step.kind + (step.person ? '.' + step.person : ''); }
+  // Whose identity details the insurance agency needs: a married couple has two places (one of them in full is enough to send), anyone else has one
+  function idPersons(answers) { return married(answers) ? ['husband', 'wife'] : ['me']; }
+
+  /* ---- after the choice: only what the chosen services need ---- */
+  // the questions that belong to a chosen service only: [{ kind: 'credit' }]
+  function intake(cfg, answers, chosen) {
+    return (cfg.intake || []).filter(function (q) { return chosen.some(function (c) { return q.offers.indexOf(c.key) !== -1; }); }).map(function (q) { return { kind: q.id }; });
+  }
   function intakeOk(cfg, answers, chosen, given) {
     given = given || {};
-    var steps = intake(cfg, answers, chosen), allowed = Object.create(null);
-    var fine = steps.every(function (s) {
-      var id = slot(s), v = given[id]; allowed[id] = true;
-      if (s.kind === 'who') return !!v && typeof v === 'object' && Object.keys(v).every(function (k) { return s.offers.indexOf(k) !== -1; }) && s.offers.every(function (k) {
-        return Array.isArray(v[k]) && v[k].length > 0 && uniq(v[k]).length === v[k].length && v[k].every(function (p) { return PEOPLE.indexOf(p) !== -1; });
-      });
-      var q = cfg.intake.filter(function (x) { return x.id === s.kind; })[0];
-      return q.options.some(function (o) { return o.id === v; });
-    });
-    return fine && Object.keys(given).every(function (k) { return allowed[k]; });
+    var steps = intake(cfg, answers, chosen);
+    return steps.every(function (s) { return cfg.intake.filter(function (q) { return q.id === s.kind; })[0].options.some(function (o) { return o.id === given[s.kind]; }); }) && Object.keys(given).every(function (k) { return steps.some(function (s) { return s.kind === k; }); });
   }
-  // The work items of a submission: one per offer. A person who turned out to have been only an employee in the years in question moves to the employees' service; everyone else stays where the accountant decides.
-  function items(cfg, answers, chosen, given, view) {
+  // The work items of a submission: one per chosen offer. "later": the family asked to be reminded another time, and nothing else about this service.
+  function items(cfg, answers, chosen, given) {
     given = given || {};
-    var out = {}, order = [];
-    function put(key, persons, sub) {
-      if (!out[key]) { out[key] = { key: key, persons: [], subtypes: [], flags: {} }; order.push(key); }
-      out[key].persons = PEOPLE.filter(function (p) { return out[key].persons.concat(persons).indexOf(p) !== -1; });
-      if (sub && !out[key].subtypes.some(function (s) { return s.id === sub.id; })) out[key].subtypes.push({ id: sub.id, persons: sub.persons });
-    }
-    chosen.forEach(function (c) {
-      var o = offer(cfg, c.key), asked = c.ask ? (married(answers) ? ((given.who || {})[c.key] || []) : ['me']) : [], moved = [];
-      c.subtypes.forEach(function (s) {
-        var m = (o.matches || []).filter(function (x) { return x.subtype === s.id; })[0] || {}, stay = s.persons;
-        if (m.clarify) {
-          var go = s.persons.filter(function (p) { return m.clarify.on.indexOf(given[m.clarify.intake + '.' + p]) !== -1 && ok(view, m.clarify.moveTo); });
-          if (go.length) { put(m.clarify.moveTo, go); moved = moved.concat(go); }
-          stay = s.persons.filter(function (p) { return go.indexOf(p) === -1; });
-          if (!stay.length) return;
-        }
-        put(c.key, stay.concat(asked), { id: s.id, persons: stay.length ? stay : asked });
-      });
-      if (!c.subtypes.length) put(c.key, c.persons.concat(asked));
-    });
-    return order.map(function (k) {
-      var it = out[k], o = offer(cfg, k);
-      if (o.creditCheck && given.credit) { it.flags.credit = given.credit; if (given.credit === 'yes') it.flags.complex = true; }
-      (o.matches || []).forEach(function (m) { if (m.clarify) it.persons.forEach(function (p) { var v = given[m.clarify.intake + '.' + p]; if (v) it.flags[m.clarify.intake + '.' + p] = v; }); });
+    return chosen.map(function (c) {
+      var o = offer(cfg, c.key), it = { key: c.key, persons: c.persons.slice(), subtypes: c.subtypes.map(function (s) { return { id: s.id, persons: s.persons }; }), flags: {} };
+      if (o.creditCheck && given.credit) it.flags.credit = given.credit;
+      if (it.subtypes.length && it.subtypes.every(function (s) { return s.id === 'later'; })) it.flags.later = true;
       return it;
     });
   }
@@ -165,7 +152,7 @@
     return (o.fields || []).map(function (id) {
       var q = question(cfg, id); if (!q || !answered(answers[id])) return null;
       if (q.person && persons.length && persons.indexOf(q.person) === -1) return null;
-      return { q: id, values: arr(answers[id]) };
+      return { q: id, label: q.factLabel || q.text, value: say(q, answers[id]) };
     }).filter(Boolean);
   }
 
@@ -177,6 +164,7 @@
       var ids = q.options.map(function (o) { return o.id; });
       if (uniq(ids).length !== ids.length) errs.push(q.id + ': duplicate option');
       q.options.forEach(function (o) { if (!o.label || !o.icon) errs.push(q.id + '.' + o.id + ': label or icon missing'); });
+      if (q.type === 'count' && (!(q.fields || []).length || !q.fields.some(function (f) { return f.id === q.flag; }) || q.fields.some(function (f) { return !f.label || !f.say || !(f.max > 0); }) || !q.none)) errs.push(q.id + ': incomplete count');
       if (q.multi && !q.options.some(function (o) { return o.exclusive; })) errs.push(q.id + ': multi without an exclusive option');
     });
     cfg.offers.forEach(function (o) { if (keys[o.key]) errs.push('duplicate offer ' + o.key); keys[o.key] = o; });
@@ -196,13 +184,13 @@
       if (!(o.matches || []).length) errs.push('offer ' + o.key + ' never comes up');
       (o.matches || []).forEach(function (m) {
         refs(m.when, 'offer ' + o.key); if (m.only) PEOPLE.forEach(function (p) { refs(m.only[p], 'offer ' + o.key); });
-        if (m.clarify && !keys[m.clarify.moveTo]) errs.push('offer ' + o.key + ': moves to an unknown offer');
         if (m.subtype && !(o.subtypeLabels || {})[m.subtype]) errs.push('offer ' + o.key + ': subtype without a label ' + m.subtype);
       });
       (o.fields || []).forEach(function (f) { if (!qs[f]) errs.push('offer ' + o.key + ': no field ' + f); });
     });
+    (cfg.intake || []).forEach(function (q) { if (!(q.offers || []).length) errs.push('after the choice: ' + q.id + ' belongs to no offer'); (q.offers || []).forEach(function (k) { if (!keys[k]) errs.push('after the choice: ' + q.id + ': no offer ' + k); }); });
     return errs;
   }
 
-  return { visible: visible, optionsOf: optionsOf, next: next, progress: progress, prune: prune, validate: validate, evaluate: evaluate, intake: intake, slot: slot, intakeOk: intakeOk, items: items, facts: facts, offer: offer, question: question, married: married, lint: lint, PEOPLE: PEOPLE };
+  return { visible: visible, optionsOf: optionsOf, next: next, progress: progress, prune: prune, validate: validate, evaluate: evaluate, areas: areas, idPersons: idPersons, intake: intake, intakeOk: intakeOk, items: items, facts: facts, countValue: countValue, counts: counts, say: say, offer: offer, question: question, married: married, lint: lint, PEOPLE: PEOPLE };
 });

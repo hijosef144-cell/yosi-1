@@ -771,8 +771,7 @@ test('wording: every deep string (route, screens, tile, load/unavailable/coming-
   lits('kaspchem/assets/deep-lanes.js');
   const wz = fs.readFileSync(path.join(root, 'kaspchem', 'assets', 'wizard.js'), 'utf8');
   (wz.match(/(dp-soon|dp-fail|loadFail|unavailable)[^\n]*/g) || []).forEach((l) => texts.push(['wizard.js deep/fail lines', l]));
-  const tile = /id="dp-tile"[\s\S]*?<\/a>/.exec(fs.readFileSync(path.join(root, 'kaspchem', 'index.html'), 'utf8'));
-  assert.ok(tile); texts.push(['index.html deep tile', tile[0]]);
+  assert.ok(!/id="dp-tile"/.test(fs.readFileSync(path.join(root, 'kaspchem', 'index.html'), 'utf8')), 'owner, 14.12: the home page leads to one full check, no tile of the extended one');
   assert.ok(texts.length > 150);
   const bad = texts.map(([p, s]) => [p, s.split(APPROVED).join('')]).filter(([, s]) => FORBID.test(s) || MINUTES.test(s)).map(([p, s]) => p + ': ' + s.slice(0, 80));
   assert.deepEqual(bad, []);

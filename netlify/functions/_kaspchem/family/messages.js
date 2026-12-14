@@ -8,17 +8,15 @@ function when(d) {
   new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(d)).forEach((x) => { p[x.type] = x.value; });
   return { date: p.day + '.' + p.month + '.' + p.year, time: p.hour + ':' + p.minute };
 }
-const PERSON = { me: 'הפונה', sp: 'הבעל או האישה' }, PERSON_FAMILY = { me: 'עבורי', sp: 'עבור הבעל או האישה' };
+const PERSON = { me: 'הפונה', sp: 'בן/בת הזוג', husband: 'הבעל', wife: 'האישה' }, PERSON_FAMILY = { me: 'עבורי', sp: 'עבור בן/בת הזוג', husband: 'הבעל', wife: 'האישה' };
 const persons = (list, names) => (list || []).map((p) => names[p]).join(' ו');
 const PRELIM = 'הבדיקה באתר היא ראשונית בלבד ואינה קובעת זכאות.';
-const PREPARE = 'יש להכין את המסמכים הנדרשים לכל שירות. ';
-const DOCUMENTS = 'אין לשלוח מסמכים בתגובה למייל זה או לכתובת הדוא״ל של כספכם. את המסמכים יש להעביר ישירות לנותן השירות הרלוונטי, בהתאם להנחיות שתקבלו ממנו ובערוץ המאובטח שיספק.';
-
-// blocks: { p } a paragraph, { b, lines, list } a box, { link, text } a button. The same content as plain text and as HTML.
+// blocks: { p } a paragraph, { b, lines, list } a box, { link, text } a button, { html, text } a drawing of our own (its words are in `text`). The same content as plain text and as HTML.
 function render(subject, blocks) {
   const list = blocks.filter(Boolean);
-  const text = list.map((x) => (x.link ? x.text + ': ' + x.link : x.b ? [x.b].concat(x.lines || [], (x.list || []).map((l) => '• ' + l)).join('\n') : x.p)).join('\n\n');
+  const text = list.map((x) => (x.html ? x.text : x.link ? x.text + ': ' + x.link : x.b ? [x.b].concat(x.lines || [], (x.list || []).map((l) => '• ' + l)).join('\n') : x.p)).join('\n\n');
   const one = (x) => {
+    if (x.html) return x.html;
     if (x.link) return '<p><a href="' + esc(x.link) + '" style="display:inline-block;background:#0e3b41;color:#f4d27f;text-decoration:none;font-weight:bold;padding:10px 20px;border-radius:10px">' + esc(x.text) + '</a></p>';
     if (x.b) return '<div style="background:#f6f1e4;padding:10px 14px;border-right:4px solid #c9a24b;margin:0 0 12px"><b>' + esc(x.b) + '</b>' + (x.lines || []).map((l) => '<br>' + esc(l)).join('') +
       ((x.list || []).length ? '<ul style="margin:6px 0 0;padding-right:18px">' + x.list.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '') + '</div>';
@@ -43,21 +41,35 @@ function providerReferral(v) {   // v: { caseId, provider, contact, consent_at, 
     { p: 'לא נמסרו בהודעה הזו: מספר זהות, מסמכים ותשובות השאלון.' }, { p: 'אפשר להשיב להודעה: התשובה תגיע ישירות לפונה.' }, { p: 'בברכה,\nצוות כספכם' }]);
 }
 
-function familySummary(v) {   // v: { caseId, items, portal, credit }
-  const missing = (it) => (it.identityMissing ? 'נשאר לכם להשלים: פרטי זיהוי באזור האישי, וחתימה על הרשאה שתקבלו מהסוכנות.' : it.identity ? 'נשאר לכם להשלים: חתימה על הרשאה שתקבלו מהסוכנות.' : null);
+function familySummary(v) {   // v: { caseId, items, portal }
+  const missing = (it) => (!it.identity ? null : it.identityNone ? 'נשאר לכם להשלים: מספר זהות ותאריך הנפקה, באזור האישי.' : it.identityMissing.length ? 'מומלץ להשלים באזור האישי גם את פרטי ' + PERSON_FAMILY[it.identityMissing[0]] + ', כדי שאפשר יהיה לבדוק את כל מה שיש למשפחה.' : null);
+  const guides = []; v.items.forEach((it) => { if (it.prep && !guides.some((g) => g.text === it.prep.text)) guides.push(it.prep); });   // the same instruction for two services is said once
   return render('כספכם | פנייתכם התקבלה – מס׳ ' + v.caseId, [
-    { p: 'שלום וברכה,' }, { p: 'פנייתכם התקבלה בכספכם.\nלהלן השירותים שבחרתם וההנחיות לקראת הטיפול.' },
+    { p: 'שלום וברכה,' }, { p: 'פנייתכם התקבלה בכספכם.\nאלה השירותים שבחרתם:' },
     ...v.items.map((it) => ({
       b: it.title,
       lines: [it.persons.length ? persons(it.persons, PERSON_FAMILY) : null,
         it.route === 'provider' ? 'נותן השירות: ' + it.provider : 'נחזור אליכם מכספכם. הפנייה עדיין לא הועברה לנותן שירות.',
-        it.price != null ? 'המחיר שהוצג: ' + shekel(it.price) : null,
-        it.prep ? 'מה להכין: ' + it.prep : it.route === 'provider' ? 'נותן השירות ימסור לכם מה להכין.' : null, missing(it)].filter(Boolean)
+        it.price != null ? 'המחיר שהוצג: ' + shekel(it.price) : null, missing(it)].filter(Boolean)
     })),
-    v.credit ? { b: 'דוח נתוני אשראי', lines: [v.credit.text, v.credit.url] } : null,
-    { p: (v.items.some((it) => it.prep) ? PREPARE : '') + DOCUMENTS },
-    { link: v.portal, text: 'לאזור האישי: מצב הטיפול ומה עליכם לעשות' },
+    ...guides.flatMap((g) => [{ b: g.title, lines: [g.text] }, g.url ? { link: g.url, text: g.link } : null]),
+    { link: v.portal, text: 'לאזור האישי: מצב הטיפול ועדכונים' },
     { p: 'הבדיקה ראשונית בלבד ואינה קובעת זכאות או מבטיחה תוצאה.' }, { p: 'בברכה, צוות כספכם\nאל תוותרו על שלכם.' }]);
+}
+
+// The certificate by e-mail, made to be passed on: the areas only. Nothing about the family, the services, the providers or any sum. The words are the ones of the printed one (kaspchem/assets/certificate.js).
+function certificate(v) {   // v: { areas: [{ name }], site }
+  const C = require('../../../../kaspchem/assets/certificate.js'), w = C.words(v.areas), serif = "font-family:'Frank Ruhl Libre','David Libre',David,Georgia,serif", names = v.areas.map((a) => a.name);
+  const html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 0 18px;background:#0e3b41"><tr><td style="padding:10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px solid #e3b04b;background:#fffaf0"><tr><td align="center" style="padding:0">' +
+    '<div style="background:#08262b;padding:18px 10px"><img src="' + esc(v.site) + '/kaspchem/assets/brand/03-transparent.png" width="240" alt="כספכם · אל תוותרו על שלכם." style="border:0;max-width:80%;height:auto"></div>' +
+    '<div style="padding:22px 20px 24px;color:#0a2a2f"><div style="' + serif + ';font-size:40px;line-height:1.15;font-weight:bold;color:#8a5d0c">' + esc(w.title) + '</div><div style="' + serif + ';font-size:22px;font-weight:bold;margin:10px 0 0">' + esc(w.praise) + '</div><div style="font-size:16px;margin:12px 0 14px">' + esc(w.body) + '</div>' +
+    '<table role="presentation" cellpadding="0" cellspacing="6" align="center">' + names.map((n) => '<tr><td align="center" style="background:#fff1c2;border:1px solid #e3b04b;padding:8px 22px;font-size:17px;font-weight:bold;color:#0a2a2f">' + esc(n) + '</td></tr>').join('') + '</table>' +
+    '<div style="' + serif + ';font-size:21px;font-weight:bold;margin:18px 0 0;color:#17756c">' + esc(w.torah) + '</div><div style="font-size:16px;margin:10px 0 0">' + esc(w.invite) + '</div><div style="margin:14px 0 0"><a href="https://kaspchem.com" style="display:inline-block;background:#e3b04b;color:#0a2a2f;font-weight:bold;font-size:18px;text-decoration:none;padding:10px 26px;border-radius:99px">kaspchem.com</a></div></div></td></tr></table></td></tr></table>';
+  return render('התעודה שלכם מכספכם: עשיתם צעד חכם!', [
+    { p: 'שלום וברכה,' }, { p: 'מזל טוב על הצעד החכם! עצרתם לרגע ובדקתם מה מגיע לכם, והנה התעודה שלכם.' },
+    { html, text: [w.title, w.praise, w.body].concat(names.map((n) => '• ' + n), [w.torah, w.invite, 'kaspchem.com']).join('\n') },
+    { b: 'מכירים עוד משפחה שזורקת כסף לפח?', lines: ['העבירו להם את המייל הזה: לחברים, למשפחה, לשכנים ולחברותא. גם להם מגיע לדעת מה מגיע להם. הבדיקה בחינם.'] },
+    { link: 'https://kaspchem.com', text: 'לבדיקה מקצועית ומקיפה' }, { p: 'בברכה, צוות כספכם\nאל תוותרו על שלכם.' }]);
 }
 
 function providerReminder(v) {   // v: { caseId, provider, items: [title], portal }
@@ -69,4 +81,4 @@ function providerReminder(v) {   // v: { caseId, provider, items: [title], porta
 const loginCode = (code) => render('כספכם | קוד הכניסה שלכם', [{ p: 'שלום וברכה,' }, { p: 'קוד הכניסה לאזור האישי בכספכם: ' + ltr(code) },
   { p: 'הקוד תקף לעשר דקות ולכניסה אחת. אם לא ביקשתם להיכנס, אפשר להתעלם מההודעה. אין למסור את הקוד לאיש.' }, { p: 'צוות כספכם' }]);
 
-module.exports = { providerReferral, familySummary, providerReminder, loginCode, PERSON, PERSON_FAMILY };
+module.exports = { providerReferral, familySummary, certificate, providerReminder, loginCode, PERSON, PERSON_FAMILY };

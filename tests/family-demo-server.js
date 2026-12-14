@@ -8,6 +8,7 @@ const { start } = require('./dev-server');
 const db = require('../netlify/functions/_kaspchem/db');
 const art = require('../kaspchem/assets/deep-art.js');
 const mailer = require('../netlify/functions/_kaspchem/provider-mailer');
+const voice = require('../netlify/functions/_kaspchem/family/voice');
 const M = require('../scripts/kaspchem-migrate.js');
 const ROOT = path.join(__dirname, '..'), FAM = path.join(ROOT, 'netlify', 'functions', '_kaspchem', 'family');
 
@@ -17,15 +18,14 @@ const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const sql = (f) => fs.readFileSync(path.join(ROOT, 'db', f), 'utf8');
 
 const put = (pg, key, value) => pg.query("INSERT INTO settings (key, value, updated_by) VALUES ($1, $2::jsonb, 'demo') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [key, JSON.stringify(value)]);
-// all: every offer open, with every confirmation marked as a demonstration. waiting: what waits for the owner stays closed. today: nothing was opened, agreements as recorded.
-const WAITING = ['22', '24', '14', 'financing'];
+// all: every offer open. waiting: what waits for the owner stays closed. today: nothing was opened, agreements as recorded.
+const WAITING = ['22', '24', 'financing'];
 async function preset(pg, content, demo, name) {
   for (const p of demo.providers) await pg.query("UPDATE provider_services SET agreement_state = CASE WHEN $2 OR ($3 AND NOT service_id = ANY($4::bigint[])) THEN 'signed' ELSE 'draft' END WHERE professional_id = $1", [p.id, name !== 'today', p.signed === true, p.unsigned || []]);
   await pg.query('DELETE FROM offer_settings');
   for (const o of content.offers) {
-    const on = name === 'all' || (name === 'waiting' && !WAITING.includes(o.key)), prep = content.prep[o.key];
-    await pg.query(`INSERT INTO offer_settings (offer_key, route_state, prep_version, prep_text, prep_source, prep_confirmed_on, credit_prep_confirmed, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, 'demo')`,
-      [o.key, on ? 'open' : 'hold', on ? 'demo' : null, on ? prep.text : null, on ? 'הדגמה בלבד. נותן השירות עוד לא אישר' : null, on ? '2026-12-14' : null, on && !!o.creditCheck]);
+    const on = name === 'all' || (name === 'waiting' && !WAITING.includes(o.key));
+    await pg.query("INSERT INTO offer_settings (offer_key, route_state, prep_when, updated_by) VALUES ($1, $2, $3, 'demo')", [o.key, on ? 'open' : 'hold', ((content.prep || {})[o.key] || {}).when || 'always']);
   }
 }
 
@@ -39,7 +39,7 @@ function overlay(original, r) {
     for (const o of q.options) { const p = 'q.' + q.id + '.o.' + o.id; text(o, 'label', p); if (art.has(icons[p])) o.icon = icons[p]; if (gone[p]) o.showIf = NEVER; }
   }
   c.intake = c.intake.filter((q) => !gone['q.' + q.id]); c.intake.forEach((q) => { const left = q.options.filter((o) => !gone['q.' + q.id + '.o.' + o.id]); if (left.length) q.options = left; });
-  for (const o of c.offers) { const p = 'offer.' + o.key; text(o, 'title', p + '.title'); text(o, 'reason', p + '.reason'); text(c.prep[o.key], 'text', p + '.prep'); for (const k of Object.keys(o.subtypeLabels || {})) text(o.subtypeLabels, k, p + '.sub.' + k); }
+  for (const o of c.offers) { const p = 'offer.' + o.key; text(o, 'title', p + '.title'); text(o, 'reason', p + '.reason'); if (c.prep[o.key]) text(c.prep[o.key], 'text', p + '.prep'); for (const k of Object.keys(o.subtypeLabels || {})) text(o.subtypeLabels, k, p + '.sub.' + k); }
   for (const k of Object.keys(c.messages)) text(c.messages, k, 'msg.' + k);
   for (const k of Object.keys(c.entries)) { text(c.entries[k], 'title', 'entry.' + k + '.title'); text(c.entries[k], 'text', 'entry.' + k + '.text'); }
   return c;
@@ -52,7 +52,7 @@ async function startFamilyDemo(port, opts) {
   fs.mkdirSync(outDir, { recursive: true }); let kept = false; const stamp = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'medium' }).format(new Date()).replace(' ', '-').replace(/:/g, '');
   const readNotes = () => (fs.existsSync(notesFile) ? readJson(notesFile) : { rev: 0, notes: {} });
   const writeNotes = (notes, rev) => { if (!kept && fs.existsSync(notesFile)) fs.copyFileSync(notesFile, path.join(outDir, 'earlier-' + stamp() + '.json')); kept = true; fs.writeFileSync(notesFile + '.tmp', JSON.stringify({ kind: 'kaspchem-family-review', content: content.version, saved: new Date().toISOString(), rev, notes }, null, 1)); fs.renameSync(notesFile + '.tmp', notesFile); };
-  mailer.setSink({});
+  mailer.setSink({}); voice.setSink(true);
   if (!process.env.KASPCHEM_IDENTITY_KEY) process.env.KASPCHEM_IDENTITY_KEY = crypto.randomBytes(32).toString('base64');   // of this process only
   if (!(opts && opts.realLimits)) process.env.KASPCHEM_RATE_MAX = '1000';
   const { server, pg } = await start(port);
@@ -69,7 +69,7 @@ async function startFamilyDemo(port, opts) {
     await pg.query("INSERT INTO provider_services (professional_id, service_id, activation, contact_state, updated_by) VALUES ($1, $2, 'pending', 'contacted', 'demo')", [s.provider, s.id]);
   }
   await pg.query("INSERT INTO questionnaire_versions (topic, version, status, content, created_by, published_at) VALUES ('family', 1, 'published', $1::jsonb, 'demo', now())", [JSON.stringify(overlay(content, readNotes().notes))]);
-  for (const [k, v] of [['public.family_enabled', true], ['private.family_mail_enabled', true], ['meta.environment', 'simulation']]) await put(pg, k, v);
+  for (const [k, v] of [['public.family_enabled', true], ['private.family_mail_enabled', true], [voice.SWITCH, true], ['meta.environment', 'simulation']]) await put(pg, k, v);
   await preset(pg, content, demo, (opts && opts.preset) || 'all');
   let current = (opts && opts.preset) || 'all';
 
@@ -96,6 +96,7 @@ async function startFamilyDemo(port, opts) {
       if (req.method !== 'GET' && req.headers['x-kaspchem'] !== '1') return send({ ok: false }, 403);
       const b = text ? JSON.parse(text) : {};
       if (p === '/__demo/content') return send({ content, demo: { families: demo.families, providers: demo.providers }, states: await require(path.join(FAM, 'offers.js')).states(content), preset: current });
+      if (p === '/__demo/calls') return send({ calls: voice.calls().reverse() });
       if (p === '/__demo/mail') return send({ mail: mailer.sinkMessages().map((m) => ({ id: m.id, at: m.at, to: m.intended_to, subject: m.subject, html: m.html, text: m.text })).reverse() });
       if (p === '/__demo/notes' && req.method === 'POST') {
         const cur = readNotes(); if (!b.notes || typeof b.notes !== 'object') return send({ ok: false }, 400);
@@ -122,7 +123,7 @@ async function startFamilyDemo(port, opts) {
       return send({ ok: false }, 404);
     } catch (e) { console.error(e); if (!res.headersSent) send({ ok: false }, 500); }
   });
-  return { server, pg, content, demo, preset: (n) => preset(pg, content, demo, n), close: () => new Promise((r) => { server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); pg.close().catch(() => {}); mailer.setSink(null); }) };
+  return { server, pg, content, demo, preset: (n) => preset(pg, content, demo, n), close: () => new Promise((r) => { server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); pg.close().catch(() => {}); mailer.setSink(null); voice.setSink(false); }) };
 }
 
 module.exports = { startFamilyDemo, privateDir, overlay };

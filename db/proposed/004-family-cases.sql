@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS family_cases (
   content_version  TEXT NOT NULL,
   answers          JSONB NOT NULL,
   consent_version  TEXT NOT NULL,
+  areas            JSONB NOT NULL DEFAULT '[]',          -- the areas in which something came up (id, name, icon): what the family's certificate says, and nothing else about them
   consent_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -34,8 +35,7 @@ CREATE TABLE IF NOT EXISTS case_items (
   flags                  JSONB NOT NULL DEFAULT '{}',
   shared_facts           JSONB NOT NULL DEFAULT '[]',                -- what the provider may see, frozen at submission; empty unless the owner allowed fields for this offer
   price_shown            NUMERIC(12,2),
-  prep_version           TEXT,
-  prep_text              TEXT,                                       -- only a preparation list the provider confirmed
+  prep                   JSONB,                                      -- what this family was asked to prepare (title, text, link), frozen at submission; NULL for most services
   status                 TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','received','contacted','not_started','in_progress','waiting_for_family','completed','not_relevant','cancelled')),
   status_changed_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   first_acknowledged_at  TIMESTAMPTZ,
@@ -71,7 +71,7 @@ CREATE INDEX IF NOT EXISTS case_item_events_idx ON case_item_events (request_id,
 CREATE TABLE IF NOT EXISTS case_outbox (
   id               BIGSERIAL PRIMARY KEY,
   dedupe_key       TEXT NOT NULL UNIQUE,
-  kind             TEXT NOT NULL CHECK (kind IN ('provider_referral','family_summary','provider_reminder')),
+  kind             TEXT NOT NULL CHECK (kind IN ('provider_referral','family_summary','provider_reminder','certificate')),
   case_id          BIGINT NOT NULL REFERENCES family_cases(id) ON DELETE CASCADE,
   professional_id  BIGINT REFERENCES professionals(id),
   recipient        TEXT,                                  -- the provider's address at the moment of the submission
@@ -90,24 +90,21 @@ CREATE INDEX IF NOT EXISTS case_outbox_case_idx ON case_outbox (case_id);
 CREATE TABLE IF NOT EXISTS offer_settings (
   offer_key          TEXT PRIMARY KEY CHECK (offer_key ~ '^[a-z0-9-]{1,30}$'),
   route_state        TEXT NOT NULL DEFAULT 'hold' CHECK (route_state IN ('hold','internal','open')),
-  prep_version       TEXT,
-  prep_text          TEXT,
+  prep_text          TEXT,                                -- what the family is asked to prepare after it sent the request. NULL: the text that came with the content, if any; empty: nothing
+  prep_url           TEXT,
+  prep_when          TEXT NOT NULL DEFAULT 'always' CHECK (prep_when IN ('always','returns')),   -- returns: only for a family that reported returned payments
   min_fields         TEXT,
   direct_channel     TEXT,
-  prep_source        TEXT,
-  prep_confirmed_on  DATE,
-  credit_prep_confirmed BOOLEAN NOT NULL DEFAULT FALSE,   -- the paid CofaceBdi report: product, persons and timing confirmed by the mortgage adviser
   share_fields       TEXT[] NOT NULL DEFAULT '{}',
   updated_by         TEXT,
-  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CHECK (route_state <> 'open' OR (prep_confirmed_on IS NOT NULL AND prep_text IS NOT NULL))     -- an offer without a confirmed preparation list cannot be opened
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- Accounts: a family proves its address; a provider exists only by invitation and belongs to one professional.
 CREATE TABLE IF NOT EXISTS portal_accounts (
   id               BIGSERIAL PRIMARY KEY,
   role             TEXT NOT NULL CHECK (role IN ('family','provider')),
-  email            TEXT NOT NULL,
+  email            TEXT NOT NULL,                         -- the proven address: an e-mail, or tel:05… for a family that entered by a phone call
   professional_id  BIGINT REFERENCES professionals(id) ON DELETE CASCADE,
   invited_by       TEXT,
   verified_at      TIMESTAMPTZ,
@@ -146,7 +143,7 @@ CREATE TABLE IF NOT EXISTS case_links (
 -- Service 23 only. The values are encrypted by the application before they arrive here; they are in no other table, no log, no message and no export.
 CREATE TABLE IF NOT EXISTS item_identity (
   request_id        BIGINT NOT NULL REFERENCES case_items(request_id) ON DELETE CASCADE,
-  person            TEXT NOT NULL CHECK (person IN ('me','sp')),
+  person            TEXT NOT NULL CHECK (person IN ('me','husband','wife')),
   payload           TEXT,                                 -- AES-256-GCM; emptied after the hand-over or at purge_after
   consent_version   TEXT,
   consent_at        TIMESTAMPTZ,

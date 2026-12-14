@@ -83,7 +83,9 @@
 
     var upd = document.getElementById('imp-upd');
     var hhmm = new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jerusalem' }).format(new Date(d.as_of));
-    upd.textContent = 'נכון ל־' + hhmm;
+    // "today" only when the figures really were computed today, by the clock of Israel; otherwise their date is said
+    var day = function (d2) { return new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'Asia/Jerusalem' }).format(d2); }, of = day(new Date(d.as_of));
+    upd.textContent = (of === day(new Date()) ? 'נכון להיום' : 'נכון ל־' + of) + ' בשעה ' + hhmm;
     upd.setAttribute('data-as-of', d.as_of);
 
     sec.classList.remove('imp-off');

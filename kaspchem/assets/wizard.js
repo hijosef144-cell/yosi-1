@@ -33,7 +33,7 @@
     var m = (topic && topic.messages) || {}, title = unavailable ? (m.unavailableTitle || 'הבדיקה המעמיקה אינה זמינה כרגע') : (deep ? (m.loadFailTitle || 'לא הצלחנו לטעון את הבדיקה') : 'לא הצלחנו לטעון את השאלון');
     var body = unavailable ? (m.unavailableBody || 'חלק מהתוכן שהבדיקה זקוקה לו אינו זמין כרגע, ולכן לא נריץ אותה בצורה חלקית. נסו שוב מאוחר יותר.') : 'נסו שוב בעוד רגע. אם זה חוזר, אפשר לחזור לדף הראשי.';
     app.innerHTML = '<div class="dp-fail" id="load-fail" role="alert"><h1>' + esc(title) + '</h1><p>' + esc(body) + '</p><div class="cta-row"><button type="button" class="btn" id="retry">נסו שוב</button>' +
-      (unavailable ? '<a class="btn link" href="/kaspchem/check/quick">לבדיקה מהירה</a>' : '') + '<a class="btn link" href="/kaspchem">חזרה לדף הראשי</a></div></div>';
+      (unavailable ? '<a class="btn link" href="/kaspchem/family">לבדיקה מקצועית ומקיפה</a>' : '') + '<a class="btn link" href="/kaspchem">חזרה לדף הראשי</a></div></div>';
     document.getElementById('retry').addEventListener('click', boot);
     var h = app.querySelector('h1'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
   }
@@ -50,10 +50,10 @@
       topic = topics.filter(function (t) { return t.id === topicId; })[0];
       if (!topic && topicId === 'deep') { // switched off (or unknown): a friendly page, nothing about the check itself is loaded or computed
         document.title = 'בדיקה מעמיקה – בקרוב – כספכם';
-        app.innerHTML = '<div class="dp-soon"><h1>הבדיקה המעמיקה תיפתח בקרוב</h1><p>אנחנו עדיין מכינים אותה. בינתיים אפשר לעשות בדיקה מהירה, או לבדוק תחום מסוים.</p><div class="cta-row dp-soon-row"><a class="btn" href="/kaspchem/check/quick">לבדיקה מהירה</a><a class="btn link" href="/kaspchem">חזרה לכל התחומים</a></div></div>';
+        app.innerHTML = '<div class="dp-soon"><h1>הבדיקה המעמיקה תיפתח בקרוב</h1><p>אנחנו עדיין מכינים אותה. בינתיים אפשר לעשות בדיקה מקצועית ומקיפה, או לבדוק תחום מסוים.</p><div class="cta-row dp-soon-row"><a class="btn" href="/kaspchem/family">לבדיקה מקצועית ומקיפה</a><a class="btn link" href="/kaspchem/topics">לכל התחומים</a></div></div>';
         return;
       }
-      if (!topic) { app.innerHTML = '<h1>התחום לא נמצא</h1><p><a href="/kaspchem">חזרה לכל התחומים</a></p>'; return; }
+      if (!topic) { app.innerHTML = '<h1>התחום לא נמצא</h1><p><a href="/kaspchem/topics">לכל התחומים</a></p>'; return; }
       document.title = topic.kind === 'router' ? topic.name + ' – כספכם' : topic.name + ' – בדיקה בכספכם';
       return withStation(function () { // station mode (?station=1) loads its own script first; every other visit goes straight on
         if (topic.kind === 'deep') return startDeep();
@@ -651,7 +651,7 @@
     var others = topics.filter(function (t) { return t.id !== topic.id && t.kind !== 'router' && t.kind !== 'deep'; });
     var slot = document.getElementById(plain ? 'ask-slot' : 'lead-slot');
     slot.innerHTML = '<div class="lead done" id="done" tabindex="-1"><div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>' +
-      coinPile() + '<h2>' + (res.multi ? 'קיבלנו, תודה' : 'הפנייה התקבלה, תודה') + '</h2>' + (res.multi ? multiDoneText(res.multi) : doneText(res)) + '<p>בינתיים אפשר להמשיך לבדוק תחומים נוספים:</p>' +
+      coinPile() + '<h2>' + (res.multi ? 'קיבלנו, תודה' : 'הפנייה התקבלה, תודה') + '</h2>' + (res.multi ? multiDoneText(res.multi) : doneText(res)) + (topic.kind === 'router' || topic.kind === 'deep' || STATION ? '' : '<p><strong>רוצים לבדוק גם את שאר התחומים?</strong></p><p><a class="btn" id="to-all" href="/kaspchem/family">לבדיקה מקצועית ומקיפה</a></p>') + '<p>אפשר גם להמשיך לתחום אחר:</p>' +
       '<div class="more">' + others.map(function (t) { return '<a href="/kaspchem/check/' + t.id + '">' + KaspIcon(t.icon, 26) + '<span>' + esc(t.name) + '</span></a>'; }).join('') + '</div></div>';
     var d = slot.querySelector('#done'); d.focus({ preventScroll: true }); d.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
     var cta = document.getElementById(plain ? 'ask' : 'cta'); if (cta) cta.hidden = true;
@@ -694,5 +694,7 @@
     (function f(t) { var k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);
   }
 
-  boot();
+  // The quick check is not used any more (owner, 14.12), neither on the site nor at the stand. It stays here, with no link to it: once the full check is open on this site, its old address leads there.
+  if (topicId === 'quick' && !PREVIEW) fetch('/api/kaspchem/family/content').then(function (r) { if (!r.ok) throw new Error('closed'); location.replace('/kaspchem/family' + (STATION ? '?station=1' : '')); }).catch(boot);
+  else boot();
 })();

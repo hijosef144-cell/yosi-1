@@ -70,34 +70,17 @@ const MORTGAGE_FIRST = require('../../kaspchem/content/topics.json').topics.find
 const NONE_PATH = { work: L.employee, home: L.owned, hb: L.hbYes, events: [L.none], lost: [L.none], cover: L.coverRecent, bills: L.recent, tax: L.taxYes, pay: L.payYes };
 const BIG_PATH = { work: L.employee, home: L.mortgageOld, hb: L.hbNo, events: [L.birth, L.job], lost: [L.jobs, L.oldacc], cover: L.coverOld, bills: L.never, tax: L.taxNo, pay: L.payNo };
 
-test('home page: the quick check button is above the list of topics and is not one of its links', async ({ page }) => {
-  await page.goto('/kaspchem');
-  const tile = page.locator('a.qk-tile');
-  await expect(tile).toBeVisible();
-  await expect(tile).toHaveAttribute('href', '/kaspchem/check/quick');
-  await expect(tile).toContainText('אני רוצה בדיקה מקצועית — תעזרו לי');
-  await expect(page.locator('.hm-hero')).toContainText('הבדיקה חינם,');
-  await expect(page.locator('a.tile')).toHaveCount(9);                                  // one link to each questionnaire shown on the page
-  await expect(page.locator('#tiles .qk-tile')).toHaveCount(0);                          // the quick check is not one of them
-  await expect(page.locator('#tiles > li')).toHaveCount(3);
-  await expect(page.locator('.qk-tile.tile')).toHaveCount(0);
-  // one snapshot of the three boxes (measured in the same frame, so a moving page cannot skew the comparison)
-  const { t, card, first } = await page.evaluate(() => { const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }; return { t: r(document.querySelector('a.qk-tile')), card: r(document.querySelector('.hm-open')), first: r(document.querySelector('#tiles > li')) }; });
-  expect(t.y + t.height).toBeLessThanOrEqual(first.y);                                   // above the grid, no overlap
-  expect(t.height).toBeGreaterThanOrEqual(44);
-  expect(t.x).toBeGreaterThanOrEqual(card.x); expect(t.x + t.width).toBeLessThanOrEqual(card.x + card.width + 1);      // inside the entrance
-  if (page.viewportSize().width < 700) expect(t.width).toBeGreaterThan(page.viewportSize().width - 80);
-  await nothingSticksOut(page);
+test('the quick check is not used any more: no page of the site leads to it (owner, 14.12); its questions stay below, in case it returns', async ({ page }) => {
+  for (const url of ['/kaspchem', '/kaspchem/topics', '/kaspchem/check/mortgage', '/kaspchem/check/deep', '/kaspchem/check/no-such']) { await page.goto(url); await page.waitForTimeout(250); await expect(page.locator('a[href*="/check/quick"]'), url).toHaveCount(0); }
+  await page.goto('/kaspchem'); const tile = page.locator('a.qk-tile'); await expect(tile).toHaveText('בדיקה מקצועית ומקיפה'); expect((await tile.boundingBox()).height).toBeGreaterThanOrEqual(44); await nothingSticksOut(page);
 });
 
-test('home page: the quick tile is reachable and works by keyboard', async ({ page }) => {
+test('home page: the main button is reachable and works by keyboard', async ({ page }) => {
   await page.goto('/kaspchem');
   let reached = false;
   for (let i = 0; i < 12 && !reached; i++) { await page.keyboard.press('Tab'); reached = await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('qk-tile')); }
-  expect(reached, 'Tab reaches the quick tile before the topic tiles').toBe(true);
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/kaspchem\/check\/quick$/);
-  await expect(page.locator('.crumb')).toContainText('בדיקה מהירה');
+  expect(reached, 'Tab reaches the main button').toBe(true);
+  await page.keyboard.press('Enter'); await expect(page).toHaveURL(/\/kaspchem\/family$/);
 });
 
 test('questions: the ten-question path of an avrech, with live progress (ring and jar rise, step back lowers), branching and no horizontal overflow', async ({ page }) => {
@@ -374,7 +357,6 @@ test('reduced motion: the whole flow works without waiting for animations and no
   const page = await ctx.newPage();
   await page.goto(baseURL + '/kaspchem');
   await page.waitForTimeout(1500);
-  await expect(page.locator('#tiles')).not.toHaveClass(/reveal/);
   await expect(page.locator('a.qk-tile')).toBeVisible();
   await page.goto(baseURL + '/kaspchem/check/quick'); await page.locator('.opt').first().waitFor();
   await answer(page, BIG_PATH);

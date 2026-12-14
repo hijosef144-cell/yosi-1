@@ -7,7 +7,8 @@ const { HttpError, json, fail, parseBody, sameOrigin, logError } = require('../h
 const offers = require('./offers');
 const portal = require('./portal');
 const admin = require('./admin');
-const { submit } = require('./submit');
+const { submit, certificate } = require('./submit');
+const voice = require('./voice');
 
 async function route(req, url, headers, event, testUser, later) {
   const method = req.method, path = url.pathname.replace(/^.*\/api\/kaspchem\/family/, '').replace(/\/$/, '') || '/';
@@ -23,6 +24,8 @@ async function route(req, url, headers, event, testUser, later) {
   }
   if (method === 'GET' && path === '/content') { const c = await offers.openContent(); return { content: offers.publicContent(c, await offers.states(c)) }; }
   if (method === 'POST' && path === '/submit') return submit(event, b);
+  if (method === 'POST' && path === '/certificate') return certificate(event, b);
+  if (method === 'GET' && path === '/ways') { const call = await voice.ready(event); return { email: true, voice: call, demo: call || undefined }; }   // the ways into the family's personal area that really work now
   if (method === 'POST' && path === '/code') return portal.requestCode(event, b, later);
   if (method === 'POST' && path === '/enter') return portal.verifyCode(event, b);
   if (method === 'POST' && path === '/leave') return portal.logout(headers, b.role);

@@ -10,6 +10,7 @@ const identity = require('./identity');
 const flow = require('./flow');
 const portal = require('./portal');
 const { PERSON } = require('./messages');
+const F = require('../../../../kaspchem/assets/family-engine.js');
 
 const idOf = (v) => { const n = Number(v); if (!Number.isInteger(n) || n < 1) throw new HttpError(400, 'bad_id'); return n; };
 async function audit(actor, action, entity, id, detail) { await db.query('INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ($1,$2,$3,$4,$5::jsonb)', [actor, action, entity, String(id || ''), JSON.stringify(detail || {})]); }
@@ -33,12 +34,12 @@ async function oneCase(me, id) {
     const ready = await identity.readiness(it.request_id), o = content && content.offers.find((x) => x.key === it.offer_key);
     const events = await db.query('SELECT actor, actor_role, kind, old_status, new_status, reason, body, visibility, created_at FROM case_item_events WHERE request_id = $1 ORDER BY id DESC', [it.request_id]);
     const [req] = await db.query('SELECT service_id FROM treatment_requests WHERE id = $1', [it.request_id]);
-    list.push({ id: Number(it.request_id), key: it.offer_key, title: it.title, provider: it.provider_name, route: it.route, persons: it.persons.map((p) => PERSON[p]), subtypes: it.subtypes.map((s) => s.label), flags: it.flags, facts: it.shared_facts, prep_version: it.prep_version, status: it.status, label: flow.STAFF[it.status],
+    list.push({ id: Number(it.request_id), key: it.offer_key, title: it.title, provider: it.provider_name, route: it.route, persons: it.persons.map((p) => PERSON[p]), subtypes: it.subtypes.map((s) => s.label), flags: it.flags, facts: it.shared_facts, prep: it.prep ? it.prep.title : null, status: it.status, label: flow.STAFF[it.status],
       next: flow.NEXT[it.status].map((s) => [s, flow.STAFF[s]]), closed: flow.CLOSED.includes(it.status), update: it.family_update, next_action: it.family_next_action, start_on: it.expected_start_on, service_id: req.service_id == null ? null : Number(req.service_id), choose_service: o && o.catalogIds.length > 1 ? o.catalogIds : null,
       identity: ready, events: events.map((e) => Object.assign(e, { from: flow.STAFF[e.old_status], to: flow.STAFF[e.new_status] })) });
   }
   const box = await db.query('SELECT o.id, o.kind, o.state, o.attempts, o.last_error, o.mail_mode, o.sent_at, p.name AS provider FROM case_outbox o LEFT JOIN professionals p ON p.id = o.professional_id WHERE o.case_id = $1 ORDER BY o.id', [c.id]);
-  const readable = content ? content.questions.filter((q) => c.answers[q.id] != null).map((q) => ({ question: q.text, answer: [].concat(c.answers[q.id]).map((v) => (q.options.find((x) => x.id === v) || {}).label || v).join(' · ') })) : [];
+  const readable = content ? content.questions.filter((q) => c.answers[q.id] != null).map((q) => ({ question: q.text, answer: F.say(q, c.answers[q.id]) })) : [];
   await audit(me.email, 'family.case.view', 'case', c.id, {});
   return { case: Object.assign(c, { id: Number(c.id), answers: undefined, readable }), items: list, outbox: box.map((x) => Object.assign(x, { id: Number(x.id) })), max_attempts: outbox.MAX_ATTEMPTS };
 }
@@ -48,22 +49,21 @@ async function offerList() {
   const content = await offers.loadContent(); if (!content) throw new HttpError(404, 'no_content', 'תוכן השאלון עדיין לא נטען.');
   const st = await offers.states(content);
   return { offers: content.offers.map((o) => { const s = st[o.key], own = s.settings; return { key: o.key, title: o.title, module: (content.modules.find((m) => m.id === o.module) || {}).name, provider: s.provider ? s.provider.name : null, catalog: o.catalogIds, state: s.state, why: s.why, price: s.price, route_state: own.route_state || 'hold',
-    prep_text: own.prep_text || null, prep_version: own.prep_version || null, prep_source: own.prep_source || null, prep_confirmed_on: own.prep_confirmed_on ? new Date(own.prep_confirmed_on).toISOString().slice(0, 10) : null, direct_channel: own.direct_channel || null, min_fields: own.min_fields || null,
-    credit: !!o.creditCheck, credit_prep_confirmed: own.credit_prep_confirmed === true, share_fields: own.share_fields || [], fields: (o.fields || []).map((f) => { const q = content.questions.find((x) => x.id === f); return { id: f, label: q.factLabel || q.text }; }), draft: (content.prep[o.key] || {}).text || null, draft_source: (content.prep[o.key] || {}).source || null, note: o.note || null }; }) };
+    prep_text: s.prep ? s.prep.text : null, prep_url: s.prep ? s.prep.url : null, prep_when: s.prep ? s.prep.when : 'always', direct_channel: own.direct_channel || null, min_fields: own.min_fields || null,
+    credit: !!o.creditCheck, share_fields: own.share_fields || [], fields: (o.fields || []).map((f) => { const q = content.questions.find((x) => x.id === f); return { id: f, label: q.factLabel || q.text }; }), note: o.note || null }; }) };
 }
 async function saveOffer(me, key, b) {
   const content = await offers.loadContent(), o = content && content.offers.find((x) => x.key === key); if (!o) throw new HttpError(404, 'not_found');
   const t = (v, max) => (v == null || v === '' ? null : cleanText(v, 1, max) || (() => { throw new HttpError(400, 'bad_text'); })());
   const state = String(b.route_state || 'hold'); if (!['hold', 'internal', 'open'].includes(state)) throw new HttpError(400, 'bad_state');
-  const prep = t(b.prep_text, 1200), on = b.prep_confirmed_on || null; if (on && !identity.validDate(on)) throw new HttpError(400, 'bad_date', 'תאריך האישור אינו תקין.');
-  if (on && (!prep || !t(b.prep_source, 200))) throw new HttpError(400, 'prep_incomplete', 'כדי לסמן שנותן השירות אישר, יש למלא את רשימת ההכנה ואת מקור האישור.');
-  if (state === 'open' && !on) throw new HttpError(409, 'prep_not_confirmed', 'אי אפשר לפתוח שירות לפני שנותן השירות אישר מה המשפחה צריכה להכין.');
+  const prep = t(b.prep_text, 1200), url = t(b.prep_url, 400); if (url && !/^https:\/\/[^\s"<>]+$/.test(url)) throw new HttpError(400, 'bad_url', 'הקישור צריך להתחיל ב־https://');
+  const when = o.creditCheck === true && b.prep_when === 'returns' ? 'returns' : 'always';
   const share = Array.isArray(b.share_fields) ? b.share_fields : []; if (!share.every((f) => (o.fields || []).includes(f))) throw new HttpError(400, 'bad_fields');
-  await db.query(`INSERT INTO offer_settings (offer_key, route_state, prep_version, prep_text, min_fields, direct_channel, prep_source, prep_confirmed_on, credit_prep_confirmed, share_fields, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::date,$9,$10::text[],$11)
-    ON CONFLICT (offer_key) DO UPDATE SET route_state = EXCLUDED.route_state, prep_version = EXCLUDED.prep_version, prep_text = EXCLUDED.prep_text, min_fields = EXCLUDED.min_fields, direct_channel = EXCLUDED.direct_channel, prep_source = EXCLUDED.prep_source, prep_confirmed_on = EXCLUDED.prep_confirmed_on,
-      credit_prep_confirmed = EXCLUDED.credit_prep_confirmed, share_fields = EXCLUDED.share_fields, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-  [key, state, on ? (t(b.prep_version, 60) || 'v-' + on) : null, prep, t(b.min_fields, 600), t(b.direct_channel, 200), t(b.prep_source, 200), on, o.creditCheck === true && b.credit_prep_confirmed === true, share, me.email]);
-  await audit(me.email, 'family.offer.update', 'offer', key, { state, prep_confirmed: !!on, shared: share });
+  await db.query(`INSERT INTO offer_settings (offer_key, route_state, prep_text, prep_url, prep_when, min_fields, direct_channel, share_fields, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text[],$9)
+    ON CONFLICT (offer_key) DO UPDATE SET route_state = EXCLUDED.route_state, prep_text = EXCLUDED.prep_text, prep_url = EXCLUDED.prep_url, prep_when = EXCLUDED.prep_when, min_fields = EXCLUDED.min_fields, direct_channel = EXCLUDED.direct_channel,
+      share_fields = EXCLUDED.share_fields, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+  [key, state, prep || '', prep ? url : null, when, t(b.min_fields, 600), t(b.direct_channel, 200), share, me.email]);   // an emptied instruction is kept as empty: nothing is asked of the family
+  await audit(me.email, 'family.offer.update', 'offer', key, { state, prep: !!prep, shared: share });
   return offerList();
 }
 

@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const db = require('../db');
 const { HttpError } = require('../http');
 
-const CONSENT = 'identity-draft-1';   // DRAFT wording: needs the owner's approval before the route is opened
+const CONSENT = 'identity-draft-1';   // the box of the personal area. DRAFT wording: needs a lawyer before the route is opened
 const KEEP_DAYS = 14;                 // a proposal, to be decided before release
 
 function key() {
@@ -46,10 +46,10 @@ function parse(list, persons) {
     return { person: x.person, id, issued };
   });
 }
-async function save(requestId, list) {
+async function save(requestId, list, consent) {   // consent: the version of the wording that was accepted: the one box of the form, or the box of the personal area
   for (const x of list) {
     await db.query(`UPDATE item_identity SET payload = $3, consent_version = $4, consent_at = now(), provided_at = now(), handed_over_at = NULL, purged_at = NULL, purge_after = now() + ($5 || ' days')::interval WHERE request_id = $1 AND person = $2`,
-      [requestId, x.person, seal(requestId, x.person, { id: x.id, issued: x.issued }), CONSENT, String(KEEP_DAYS)]);
+      [requestId, x.person, seal(requestId, x.person, { id: x.id, issued: x.issued }), consent || CONSENT, String(KEEP_DAYS)]);
   }
 }
 // The state, without any value: complete / missing per person, the agency's authorization per person, and whether the contract calls it a full lead (a couple is ONE lead).

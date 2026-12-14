@@ -44,7 +44,7 @@
     <nav aria-label="ניווט ראשי">
       <a href="#about">מי אנחנו</a>
       <a href="#contact">יש לך שאלה?</a>
-      <a class="parent" href="https://matzpenkalkali.com/" target="_blank" rel="noopener noreferrer"><span class="parent-go">למעבר לגוף המקצועי</span> <span class="parent-name">מצפן כלכלי</span><span class="sr"> (נפתח בלשונית חדשה)</span></a>
+      <a class="parent" href="https://matzpenkalkali.com" target="_blank" rel="noopener noreferrer"><img src="/kaspchem/assets/logos/matzpen-kalkali.svg" width="350" height="141" alt="מצפן כלכלי" decoding="async"><span class="sr"> (נפתח בלשונית חדשה)</span></a>
     </nav>
   </div>
 </header>
@@ -59,10 +59,10 @@
     <div class="wrap hm-open">
       <div class="hm-say">
         <p class="hero-line" id="h">אתה זורק כסף לפח...</p>
-        <h1 class="what-h" id="what-h">כספכם הוא ארגון חסד שעוזר לבדוק כסף וזכויות שאתה מפספס ומפסיד, ואולי גם להרוויח.</h1>
+        <h1 class="what-h" id="what-h">כספכם הוא ארגון חסד שעוזר לבדוק כסף וזכויות שאתה מפספס ומפסיד, ובדרך גם להרוויח, כי התורה חסה על ממונם של ישראל.</h1>
         <div class="hm-act">
-        <a class="qk-tile" href="/kaspchem/check/quick"><span class="qk-h"><span class="qk-h-a">אני רוצה בדיקה מקצועית</span><span class="sr"> — </span><span class="qk-h-b">תעזרו לי</span></span></a>
-        <a class="hm-else" href="#topics">אני רוצה לבדוק תחום ספציפי</a>
+        <a class="qk-tile" href="/kaspchem/family"><span class="qk-h">בדיקה מקצועית ומקיפה</span></a>
+        <a class="hm-else" href="/kaspchem/topics">בחירת תחום ספציפי</a>
         </div>
         <p class="hm-fine"><span class="qk-sub">הבדיקה חינם,</span> יש לנו גם שירותים מקצועיים בתשלום.</p>
       </div>
@@ -79,33 +79,7 @@
   </section>
   <script src="/kaspchem/assets/headline.js"></script>
 
-  <!-- the main button (owner, 11.12): while the extended check is open (public.deep_enabled) it asks which of the two; otherwise it goes straight to the short one -->
-  <dialog class="choose" id="choose-check" aria-labelledby="choose-check-h"><div class="ch-box"><div class="ch-head"><h2 id="choose-check-h">איזו בדיקה מתאימה לכם?</h2><button type="button" class="ch-x" aria-label="סגירה">✕</button></div><ul><li><a class="ch-item" id="ch-quick" href="/kaspchem/check/quick"><b>בדיקה קצרה</b><span>כמה שאלות, ורואים מאיפה כדאי להתחיל.</span></a></li><li><a class="ch-item" id="dp-tile" href="/kaspchem/check/deep"><b>בדיקה מורחבת</b><span>בדיקה מקיפה ומעמיקה יותר, עם שאלות המשך לפי התשובות שלכם.</span></a></li></ul></div></dialog>
-
-  <section class="hm-topics" id="topics" aria-labelledby="pick">
-    <div class="wrap">
-      <h2 id="pick">במה אפשר להתחיל?</h2>
-      <p class="hm-lead">עונים על השאלון החכם, ובתוצאות בוחרים מה לסדר לבד עם מדריכים, ומה בתשלום מנותני השירות שלנו.</p>
-      <ul class="hm-doors" id="tiles" aria-labelledby="pick">
-        <li><h3>מס וביטוח לאומי</h3><p>החזר מס, נקודות זיכוי, דמי לידה, דמי אבטלה וקצבאות.</p><span class="hm-do"><a class="tile" data-tile="tax-refunds" href="/kaspchem/check/tax-refunds">מסים והחזרים</a><a class="tile" data-tile="national-insurance" href="/kaspchem/check/national-insurance">ביטוח לאומי</a></span></li>
-        <li><h3>דירה ומשכנתא</h3><p>מחזור משכנתא, הנחה בארנונה וסיוע בשכר דירה.</p><span class="hm-do"><a class="tile" data-tile="housing" href="/kaspchem/check/housing">סיוע בשכר דירה</a><a class="tile" data-tile="mortgage" href="/kaspchem/check/mortgage">מחזור משכנתא/משכנתא חדשה</a></span></li>
-        <li><h3>פנסיה, ביטוח וחסכונות</h3><p>דמי ניהול, ביטוח כפול, והפקדות לקרן השתלמות או גמל.</p><span class="hm-do"><a class="tile" data-tile="insurance-pension" href="/kaspchem/check/insurance-pension">ביטוחים ופנסיה</a><a class="tile" data-tile="savings-investment" href="/kaspchem/check/savings-investment">חיסכון והשקעה</a></span></li>
-      </ul>
-      <p class="hm-more" id="more-h">עוד נושאים לבדיקה:</p>
-      <ul class="hm-rest" aria-labelledby="more-h"><li><a class="tile" data-tile="lost-funds" href="/kaspchem/check/lost-funds">כספים אבודים</a></li><li><a class="tile" data-tile="payslip-rights" href="/kaspchem/check/payslip-rights">תלוש וזכויות עובדים</a></li><li><a class="tile" data-tile="household" href="/kaspchem/check/household">הוצאות הבית</a></li></ul>
-      <!--tile-extras:start-->
-      <ul class="strips">
-        <li class="strip" data-strip="bureaucracy"><h3 id="strip-bureaucracy">מס הכנסה? ביטוח לאומי? נמאס לך להסתבך עם הבירוקרטיה הזאת?</h3><a class="strip-go" href="/kaspchem/check/national-insurance" data-choose="choose-bureaucracy" aria-describedby="strip-bureaucracy"><span>בוא נבדוק איך לסדר את זה</span><svg class="arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a></li>
-        <li class="strip" data-strip="business"><h3 id="strip-business">יש לך עסק? לא פתחת אותו בשביל לרדוף אחרי טפסים!</h3><p class="strip-note">בינתיים: הכוונה לעשייה עצמאית בלבד.</p><a class="strip-go" href="/kaspchem/check/quick" data-choose="choose-business" aria-describedby="strip-business"><span>בוא נראה מאיפה מתחילים בעסק שלך</span><svg class="arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a></li>
-      </ul>
-      <dialog class="choose" id="choose-bureaucracy" aria-labelledby="choose-bureaucracy-h" aria-describedby="choose-bureaucracy-d"><div class="ch-box"><div class="ch-head"><h2 id="choose-bureaucracy-h">מה אפשר לעשות כבר עכשיו, בעצמך</h2><button type="button" class="ch-x" aria-label="סגירה">✕</button></div><p class="ch-lead" id="choose-bureaucracy-d">כדי שלא תשבור את הראש, ריכזנו כאן מאיפה להתחיל. את הבקשות וההגשה אתה עושה בעצמך.</p><h3 class="ch-group">פעולה באתר הרשמי</h3><ul><li><a class="ch-item out" href="https://www.gov.il/he/service/tax-coordination-online" target="_blank" rel="noopener noreferrer"><b>עריכת תיאום מס מקוון</b><span>באתר רשות המסים<span class="sr"> (נפתח בלשונית חדשה)</span></span></a></li></ul><h3 class="ch-group">בדיקה קצרה כאן באתר</h3><ul><li><a class="ch-item" href="/kaspchem/check/national-insurance"><b>ביטוח לאומי</b><span>קצבאות, דמי לידה, אבטלה ועוד</span></a></li><li><a class="ch-item" href="/kaspchem/check/tax-refunds"><b>מסים והחזרים</b><span>החזרי מס, נקודות זיכוי והטבות שלא תמיד מנוצלות</span></a></li></ul><div class="ch-off"><h3>עדיין אין כאן</h3><ul><li>בעל מקצוע שיטפל בזה במקומך, כולל תיאום מס. שירות כזה עדיין לא פעיל דרך כספכם.</li><li>קישור או שאלון לקוד אישי ולפתיחת אזור אישי בביטוח לאומי.</li></ul></div></div></dialog>
-      <dialog class="choose" id="choose-business" aria-labelledby="choose-business-h" aria-describedby="choose-business-d"><div class="ch-box"><div class="ch-head"><h2 id="choose-business-h">מאיפה מתחילים בעסק שלך</h2><button type="button" class="ch-x" aria-label="סגירה">✕</button></div><p class="ch-lead" id="choose-business-d">בינתיים זו הכוונה לעשייה עצמאית בלבד: את הניירת אתה מגיש בעצמך.</p><h3 class="ch-group">פעולה באתר הרשמי</h3><ul><li><a class="ch-item out" href="https://www.gov.il/he/service/reporting-and-payment-2025-annual-tax-report-for-individuals" target="_blank" rel="noopener noreferrer"><b>בדיקה אם חייבים בדוח שנתי, טופס 1301</b><span>באתר רשות המסים<span class="sr"> (נפתח בלשונית חדשה)</span></span></a></li><li><a class="ch-item out" href="https://www.gov.il/he/service/itc-2216a" target="_blank" rel="noopener noreferrer"><b>ביטול או הקטנה של מקדמות מס, טופס 2216א׳</b><span>באתר רשות המסים<span class="sr"> (נפתח בלשונית חדשה)</span></span></a></li></ul><h3 class="ch-group">בדיקה קצרה כאן באתר</h3><ul><li><a class="ch-item" href="/kaspchem/check/quick"><b>השאלון המהיר</b><span>על הכסף והזכויות שלך בכלל, לא על ניירת העסק</span></a></li></ul><div class="ch-off"><h3>עדיין אין כאן</h3><ul><li>ליווי של בעל מקצוע לעסק. שירות כזה עדיין לא פעיל דרך כספכם.</li><li>קישור או שאלון לפתיחת תיק עצמאי ולהצהרת הון.</li></ul></div></div></dialog>
-      <!--tile-extras:end-->
-      <noscript><p>האתר דורש הפעלת JavaScript כדי להציג את השאלונים.</p></noscript>
-    </div>
-  </section>
-
-  <!-- the counter sits below the topics: when its data arrives it only pushes content that is below the fold -->
+  <!-- the counter sits below the entrance: when its data arrives it only pushes content that is below the fold -->
   <section class="imp imp-off on-dark" id="impact" aria-labelledby="imp-h">
     <div class="wrap">
       <h2 id="imp-h">כמה עזרנו <span class="imp-bsd">בס״ד</span> עד היום <span class="imp-klal">לכלל ישראל</span>?...</h2>
@@ -115,6 +89,14 @@
       </div>
       <p class="imp-again-row"><button type="button" class="imp-again" id="imp-again" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 3.5V8h-4.5"/></svg><span>לחץ לריענון הנתונים</span></button></p>
       <p class="imp-upd" id="imp-upd"></p>
+    </div>
+  </section>
+
+  <section class="hm-ask" id="ask-us" aria-labelledby="ask-us-h">
+    <div class="wrap">
+      <svg class="hm-ask-art" viewBox="0 0 120 92" aria-hidden="true" focusable="false"><path class="p" d="M30 8h60v46H30z"/><path class="l" d="M40 20h40M40 30h40M40 40h24"/><path class="e" d="M10 34 60 66l50-32v48a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6z"/><path class="s" d="m12 86 32-28M108 86 76 58"/><circle class="c" cx="94" cy="20" r="13"/><path class="h" d="M94 27c-5-3.500-7-5.600-7-8.600a3.600 3.600 0 0 1 7-1.200 3.600 3.600 0 0 1 7 1.200c0 3-2 5.100-7 8.600z"/></svg>
+      <div class="hm-ask-say"><h2 id="ask-us-h">זקוקים לעזרה בתחום מסוים?</h2><p>מחפשים כבר הרבה זמן מישהו שיעזור לכם בתחום ספציפי?</p><p>שלחו לנו מייל, כתבו לנו בחופשיות במה אתם זקוקים לעזרה, ונשמח לסייע לכם בסייעתא דשמיא.</p></div>
+      <p class="hm-ask-go"><a class="btn" href="mailto:A2682426824@gmail.com">כתבו לנו מייל</a><a class="hm-ask-mail" dir="ltr" href="mailto:A2682426824@gmail.com">A2682426824@gmail.com</a></p>
     </div>
   </section>
 
@@ -139,9 +121,9 @@
             <ul class="prov-list" id="prov-list" hidden></ul>
           </section>
           <section class="section" id="free" aria-labelledby="free-h" data-stop="כמה זה עולה">
-            <h3 id="free-h">כמה זה עולה?</h3>
-            <p class="pay-free"><strong>בחינם:</strong> הבדיקה והשאלונים, ההסברים, והמדריכים המקצועיים.</p>
-            <p class="pay-paid"><strong>בתשלום, רק אם תבחר:</strong> לקבל שירות מאיתנו, כמובן שנציג לך ליד כל שירות מה מחיר החסד של כספכם, או שירות מקצועי גבוה.</p>
+            <h3 id="free-h">כמה זה עולה</h3>
+            <p class="pay-free">הבדיקה והשאלונים, ההסברים וההדרכה המקצועית: <strong>בחינם</strong></p>
+            <p class="pay-paid">קבלת שירות על ידי אנשי מקצוע הראשונים בתחום מוצגת ליד כל פריט, וכמובן עם מחיר המיוחד שעל ידי ארגון החסד של כספכם: <strong>בתשלום</strong> <bdi dir="ltr">:-)</bdi></p>
           </section>
           <section class="section faq" aria-labelledby="faq-h" data-stop="יש לך שאלה">
             <h3 id="faq-h">יש לך שאלה?</h3>

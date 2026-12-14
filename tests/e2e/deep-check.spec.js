@@ -119,32 +119,12 @@ test.describe('deep check on the published ten', () => {
   test.beforeAll(async ({}, ti) => { await serve(ti, 0, 'ten', true, true); });
   test.afterAll(stop);
 
-  test('home page: only because the switch is on, the main button asks short or extended, and the whole way works by keyboard', async ({ page }) => {
+  test('home page: the main button leads straight to the full check, also while the extended check is switched on (owner, 14.12: no choice between two checks)', async ({ page }) => {
     await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/kaspchem/config')), page.goto(base + '/kaspchem')]);
-    const main = page.locator('a.qk-tile'), box = page.locator('#choose-check'), tile = page.locator('#dp-tile');
-    await expect(main).toHaveCount(1);
-    await expect(main).toHaveAttribute('aria-haspopup', 'dialog');
-    await expect(box).toBeHidden();
-    await main.click();
-    await expect(box).toBeVisible();
-    await expect(page.locator('#ch-quick')).toHaveAttribute('href', '/kaspchem/check/quick');
-    await expect(tile).toHaveAttribute('href', '/kaspchem/check/deep');
-    await expect(tile).toContainText('בדיקה מורחבת');
-    await expect(tile).toContainText('בדיקה מקיפה ומעמיקה יותר, עם שאלות המשך לפי התשובות שלכם');
-    expect(await box.innerText()).not.toMatch(/דקות/);   // no time is promised anywhere
-    for (const s of ['#ch-quick', '#dp-tile']) expect((await page.locator(s).boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const main = page.locator('a.qk-tile');
+    await expect(main).toHaveCount(1); await expect(main).toHaveAttribute('href', '/kaspchem/family'); await expect(main).toHaveText('בדיקה מקצועית ומקיפה');
+    expect(await main.getAttribute('aria-haspopup')).toBeNull(); await expect(page.locator('#choose-check, a[href="/kaspchem/check/quick"], a[href="/kaspchem/check/deep"]')).toHaveCount(0);
     await noHScroll(page);
-    await page.keyboard.press('Escape');
-    await expect(box).toBeHidden();
-    await expect(main).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(box).toBeVisible();
-    let reached = false;
-    for (let i = 0; i < 6 && !reached; i++) { await page.keyboard.press('Tab'); reached = await page.evaluate(() => document.activeElement && document.activeElement.id === 'dp-tile'); }
-    expect(reached, 'Tab reaches the extended check').toBe(true);
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/\/kaspchem\/check\/deep$/);
-    await expect(page.locator('.crumb')).toContainText('בדיקה מעמיקה');
   });
 
   test('flow on the published ten: phases, progress that never goes down, the profile once, a result with one plain request and no open form, a request of topic deep stored through the API and from the screen', async ({ page, request }) => {
@@ -553,18 +533,13 @@ test.describe('deep check switched off (the default)', () => {
   test.beforeAll(async ({}, ti) => { await serve(ti, 2, 'ten', undefined, true); });
   test.afterAll(stop);
 
-  test('home page: no choice, the main button goes straight to the short check, and nothing shifts', async ({ page }) => {
+  test('home page: the main button goes straight to the full check, and nothing shifts', async ({ page }) => {
     await watchShifts(page);
     await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/kaspchem/config')), page.goto(base + '/kaspchem')]);
-    const main = page.locator('a.qk-tile');
-    await expect(main).toBeVisible();
-    await expect(page.locator('#dp-tile')).toBeHidden();
-    expect(await main.getAttribute('aria-haspopup')).toBeNull();
-    expect(await page.evaluate(() => localStorage.getItem('kasp:dp'))).toBeNull();
-    await page.waitForLoadState('load'); await page.waitForTimeout(300);
+    await expect(page.locator('a.qk-tile')).toBeVisible(); await page.waitForLoadState('load'); await page.waitForTimeout(300);
     expect(await page.evaluate(() => window.__mine)).toBeLessThan(0.01);
-    await main.click();
-    await expect(page).toHaveURL(/\/kaspchem\/check\/quick$/);
+    await page.locator('a.qk-tile').click(); await expect(page).toHaveURL(/\/kaspchem\/family$/);
+    await expect(page.locator('h1')).toHaveText('הבדיקה תיפתח בקרוב'); await expect(page.locator('a[href="/kaspchem/topics"]')).toBeVisible();   // its own switch is closed here: a friendly page with the other way on
   });
 
   test('the config has no trace of the check, and /kaspchem/check/deep shows a friendly "coming soon" page with the other ways to check', async ({ page }) => {
@@ -573,8 +548,8 @@ test.describe('deep check switched off (the default)', () => {
     expect(JSON.stringify(j)).not.toMatch(/בדיקה מעמיקה|profile\./);
     await page.goto(base + '/kaspchem/check/deep');
     await expect(page.locator('h1')).toHaveText('הבדיקה המעמיקה תיפתח בקרוב');
-    await expect(page.locator('a[href="/kaspchem/check/quick"]')).toBeVisible();
-    await expect(page.locator('a[href="/kaspchem"]').last()).toBeVisible();
+    await expect(page.locator('.dp-soon a[href="/kaspchem/family"]')).toBeVisible();
+    await expect(page.locator('.dp-soon a[href="/kaspchem/topics"]')).toBeVisible();
     await expect(page.locator('.opt')).toHaveCount(0); await expect(page.locator('.q')).toHaveCount(0); await expect(page.locator('.dp-phases')).toHaveCount(0);
     expect(await page.evaluate(() => [].map.call(document.scripts, (s) => s.src).filter((s) => /deep\.js/.test(s)))).toEqual([]); // the check's code is not even loaded
     await nothingSticksOut(page); await noHScroll(page);
@@ -588,36 +563,6 @@ test.describe('deep check switched off (the default)', () => {
     await expect(page.locator('h1')).toHaveText('הבדיקה המעמיקה תיפתח בקרוב');
   });
 
-  test('switching it on later is seen by the next visitor: the choice is offered, remembered by this browser, and forgotten once switched off', async ({ page }) => {
-    await setFlag(true);
-    await watchShifts(page);
-    const main = page.locator('a.qk-tile'), box = page.locator('#choose-check');
-    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/kaspchem/config')), page.goto(base + '/kaspchem')]);
-    await expect(main).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(await page.evaluate(() => localStorage.getItem('kasp:dp'))).toBe('1');
-    await page.reload();                                            // a returning visitor
-    await main.click();
-    await expect(box).toBeVisible();
-    await page.waitForLoadState('load'); await page.waitForTimeout(300);
-    expect(await page.evaluate(() => window.__mine)).toBeLessThan(0.01);   // the choice takes no room on the page
-    // switching it off again: the next visitor gets no choice and the memory is cleared
-    await setFlag(false);
-    // the config answer may be cached by the browser for up to 60 s (public, max-age=60) like every config read: this visitor asks again explicitly
-    await page.route('**/api/kaspchem/config', (r) => r.continue({ headers: Object.assign({}, r.request().headers(), { 'cache-control': 'no-cache' }) }));
-    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/kaspchem/config')), page.reload()]);
-    await expect(main).not.toHaveAttribute('aria-haspopup', 'dialog');
-    expect(await page.evaluate(() => localStorage.getItem('kasp:dp'))).toBeNull();
-    await main.click();
-    await expect(page).toHaveURL(/\/kaspchem\/check\/quick$/);
-  });
-});
-
-// =====================================================================================================================
-// Switched on, but the content lacks what the route requires: for a visitor it is the same as off (nothing is shown, nothing is reserved).
-// =====================================================================================================================
-test.describe('deep check switched on but not runnable (a required part is not served)', () => {
-  test.beforeAll(async ({}, ti) => { await serve(ti, 4, 'ten', undefined, true); });
-  test.afterAll(stop);
 
   test('nothing about it is shown: no tile, the "coming soon" page, the lead refused, the code never loaded; the real requirements are what decides', async ({ page }) => {
     // the switch was turned on while the content satisfied the route (the readiness gate refuses it otherwise); then the content no longer does
@@ -704,7 +649,7 @@ test.describe('content does not load: a clear message and a retry, never partial
     await page.goto(base + '/kaspchem/check/deep');
     await failState(page, 'הבדיקה המעמיקה אינה זמינה כרגע');
     await expect(page.locator('#load-fail')).toContainText('לא נריץ אותה בצורה חלקית');
-    await expect(page.locator('#load-fail a[href="/kaspchem/check/quick"]')).toBeVisible();
+    await expect(page.locator('#load-fail a[href="/kaspchem/family"]')).toBeVisible();
     expect(await page.evaluate(() => [].map.call(document.scripts, (s) => s.src).filter((s) => /deep\.js/.test(s)))).toEqual([]); // the check's own code is not even loaded
     await page.unroute(CFG);
     await page.locator('#retry').click(); await expect(page.locator('.q h1')).toBeVisible();

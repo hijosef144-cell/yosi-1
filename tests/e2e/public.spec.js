@@ -31,8 +31,8 @@ const noHelpOffer = async (page) => {
 // (tests/e2e/inquiry-no-provider.spec.js), so the page's configuration is answered here with the gate closed.
 const closeGate = (page) => page.route('**/api/kaspchem/config', async (route) => { const res = await route.fetch({ maxRetries: 3 }); const j = await res.json(); await route.fulfill({ response: res, json: { ...j, settings: { ...j.settings, legal_approved: false } } }); });
 
-test('landing: ten topics, RTL, no horizontal scroll', async ({ page }, ti) => {
-  await page.goto('/kaspchem');
+test('the page of the areas: RTL, no horizontal scroll', async ({ page }, ti) => {
+  await page.goto('/kaspchem/topics');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.locator('.tile')).toHaveCount(9);
   await noHScroll(page);
@@ -41,7 +41,7 @@ test('landing: ten topics, RTL, no horizontal scroll', async ({ page }, ti) => {
 
 test('landing: reduced motion keeps tiles static', async ({ browser, baseURL }, ti) => {
   const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: ti.project.use.viewport });
-  const page = await ctx.newPage(); await page.goto(baseURL + '/kaspchem');
+  const page = await ctx.newPage(); await page.goto(baseURL + '/kaspchem/topics');
   await expect(page.locator('.tile')).toHaveCount(9);
   await expect(page.locator('#tiles')).not.toHaveClass(/reveal/);
   await expect(page.locator('#tiles > li').last()).toHaveCSS('opacity', '1');
@@ -128,8 +128,8 @@ test('branding: Kaspchem is a charity organization with Matzpen Kalkali as the p
   }
   await page.goto('/kaspchem');
   await expect(page.locator('#free .pay-free')).toContainText('הבדיקה והשאלונים');
-  await expect(page.locator('#free .pay-paid')).toContainText('בתשלום, רק אם תבחר');
-  await expect(page.locator('#free .pay-paid')).toContainText('מה מחיר החסד של כספכם');
+  await expect(page.locator('#free .pay-free')).toContainText('ההסברים וההדרכה המקצועית: בחינם');
+  await expect(page.locator('#free .pay-paid')).toContainText('אנשי מקצוע הראשונים בתחום'); await expect(page.locator('#free .pay-paid')).toContainText('בתשלום');
   await expect(page.locator('#org-details')).toBeHidden(); // nothing about legal form is asserted until an admin fills it
 });
 

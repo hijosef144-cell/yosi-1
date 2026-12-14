@@ -23,6 +23,13 @@ async function openContent() {
   return c;
 }
 
+// What a family is asked to prepare after it sent its request. Only what the owner wrote: the text saved in the administration, else the one that came with the content, else nothing at all (an emptied text stays empty).
+// when: 'returns' belongs only to a family that reported returned payments.
+function guidance(content, key, s) {
+  const own = s && s.prep_text != null, base = (content.prep || {})[key] || null, g = own ? { text: s.prep_text, url: s.prep_url || null, when: s.prep_when || 'always' } : base;
+  return g && g.text ? { title: (base && base.title) || 'לקראת הטיפול', text: g.text, url: g.url || null, link: g.url ? (base && base.url === g.url && base.link) || 'לקישור' : null, when: g.when === 'returns' ? 'returns' : 'always' } : null;
+}
+
 // Per offer: state 'open' (a provider receives it), 'internal' (the owner allowed a call back from Kaspchem, and it is called that) or 'off', with every reason that holds it back.
 // Matching is by the offer's own key and the provider named for it, never by a field of interest: two services of one field can never stand in for each other.
 async function states(content) {
@@ -40,7 +47,6 @@ async function states(content) {
     const mine = eng.filter((e) => Number(e.professional_id) === o.providerId), forOffer = o.catalogIds.map((id) => mine.find((e) => Number(e.service_id) === id));
     const signed = (e) => !!e && e.agreement_state === 'signed' && e.activation !== 'paused' && e.activation !== 'retired';
     if (s.route_state !== 'open') why.push(s.route_state === 'internal' ? 'internal_only' : 'not_opened');
-    if (!s.prep_confirmed_on) why.push('prep_not_confirmed');
     if (!p) why.push('no_provider'); else {
       if (p.archived) why.push('provider_archived');
       if (p.paused) why.push('provider_paused');
@@ -52,29 +58,28 @@ async function states(content) {
       key: o.key, state: !why.length ? 'open' : s.route_state === 'internal' ? 'internal' : 'off', why,
       provider: p ? { id: Number(p.id), name: p.name, email: p.contact_email || null, phone: p.contact_phone || null } : null,
       price: pr.length === 1 ? Number(pr[0].price) : null,   // an approved, public price of exactly this service; otherwise no price is shown and none is invented
-      prep: s.prep_confirmed_on ? { version: s.prep_version, text: s.prep_text, channel: s.direct_channel || null } : null, creditPrep: s.credit_prep_confirmed === true, share: s.share_fields || [], settings: s
+      prep: guidance(content, o.key, s), share: s.share_fields || [], settings: s
     };
   });
   return out;
 }
 // A fingerprint of everything the form says about an offer: who receives it, for what price, and which answers go with it. The browser sends back the one it was shown; a different one now means the family
 // confirmed something else, and the submission is refused before anything is stored.
-const mark = (s, credit) => crypto.createHash('sha256').update(JSON.stringify([s.key, s.state, s.state === 'open' ? [s.provider.id, s.provider.name, s.price, s.share.slice().sort(), !!(credit && s.creditPrep)] : null])).digest('hex').slice(0, 16);
+const mark = (s) => crypto.createHash('sha256').update(JSON.stringify([s.key, s.state, s.state === 'open' ? [s.provider.id, s.provider.name, s.price, s.share.slice().sort()] : null])).digest('hex').slice(0, 16);
 const available = (st) => { const a = {}; Object.keys(st).forEach((k) => { if (st[k].state !== 'off') a[k] = true; }); return a; };
 
 // What the browser receives: an allow-list. Working notes, sources, the owner's review remarks and unconfirmed preparation lists stay here.
 const pick = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined) r[k] = o[k]; }); return r; };
-const option = (o) => pick(o, ['id', 'label', 'icon', 'exclusive', 'no', 'showIf', 'offers']);
+const option = (o) => pick(o, ['id', 'label', 'note', 'icon', 'exclusive', 'no', 'showIf', 'offers']);
 function publicContent(c, st) {
   return {
-    id: c.id, name: c.name, version: c.versionLabel, modules: c.modules, entries: c.entries, messages: c.messages,
-    questions: c.questions.map((q) => Object.assign(pick(q, ['id', 'module', 'scope', 'text', 'help', 'multi', 'showIf', 'person']), { options: q.options.map(option) })),
-    offers: c.offers.map((o) => Object.assign(pick(o, ['key', 'module', 'modules', 'title', 'icon', 'reason', 'matches', 'subtypeLabels', 'askWho', 'askWhoFor', 'identity', 'creditCheck']), {
+    id: c.id, name: c.name, version: c.versionLabel, modules: c.modules, entries: Object.fromEntries(Object.entries(c.entries).filter((e) => !e[1].off)), messages: c.messages,   // an entrance that is off (the quick check) is not sent at all
+    questions: c.questions.map((q) => Object.assign(pick(q, ['id', 'module', 'scope', 'text', 'help', 'info', 'multi', 'showIf', 'person', 'type', 'flag', 'fields', 'total', 'totalOne', 'none']), { options: q.options.map(option) })),
+    offers: c.offers.map((o) => Object.assign(pick(o, ['key', 'module', 'modules', 'title', 'icon', 'reason', 'matches', 'subtypeLabels', 'subtypeReason', 'identity', 'creditCheck']), {
       state: st[o.key].state, provider: st[o.key].state === 'open' ? st[o.key].provider.name : null, price: st[o.key].state === 'open' ? st[o.key].price : null,
-      seen: mark(st[o.key], o.creditCheck),
+      seen: mark(st[o.key]),
       shares: st[o.key].state === 'open' ? (o.fields || []).filter((f) => st[o.key].share.includes(f)).map((f) => { const q = c.questions.find((x) => x.id === f); return q.factLabel || q.text; }) : [] })),
-    intake: c.intake.map((q) => Object.assign(pick(q, ['id', 'perSubtype', 'offers', 'text', 'help']), { options: q.options.map(option) })),
-    creditNotice: Object.values(st).some((s) => s.creditPrep) ? c.creditPrep : null
+    intake: c.intake.map((q) => Object.assign(pick(q, ['id', 'offers', 'text', 'help', 'info']), { options: q.options.map(option) }))
   };
 }
 

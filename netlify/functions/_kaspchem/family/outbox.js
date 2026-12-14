@@ -24,9 +24,10 @@ async function itemsOf(caseId, professionalId) {
   return db.query("SELECT ci.*, p.name AS provider_name FROM case_items ci LEFT JOIN professionals p ON p.id = ci.professional_id WHERE ci.case_id = $1 AND ($2::bigint IS NULL OR (ci.professional_id = $2 AND ci.route = 'provider')) ORDER BY ci.request_id", [caseId, professionalId || null]);
 }
 
-const waits = (it) => it.status === 'new' && !it.first_acknowledged_at;
+const waits = (it) => it.status === 'new' && !it.first_acknowledged_at && !(it.flags && it.flags.later);   // "remind me another time" is not waiting for anybody
 async function build(row, event) {
   const [c] = await db.query('SELECT * FROM family_cases WHERE id = $1', [row.case_id]);
+  if (row.kind === 'certificate') return Object.assign({ to: c.contact_email }, messages.certificate({ areas: c.areas, site: base(event) }));
   let list = await itemsOf(row.case_id, row.kind === 'family_summary' ? null : row.professional_id); const out = [];
   if (row.kind === 'provider_referral') list = list.filter((it) => !flow.CLOSED.includes(it.status));   // sent again later: what was closed meanwhile is not passed on
   if (row.kind === 'provider_reminder') list = list.filter(waits);
@@ -34,7 +35,7 @@ async function build(row, event) {
   for (const it of list) {
     const ready = await identity.readiness(it.request_id);
     out.push({ title: it.title, persons: it.persons, subtypes: it.subtypes, facts: it.shared_facts, price: it.price_shown == null ? null : Number(it.price_shown), provider: it.provider_name, route: it.route,
-      prep: it.prep_text, identity: !!ready, identityMissing: !!ready && ready.persons.some((p) => !p.provided), status: it.status });
+      prep: it.prep, identity: !!ready, identityMissing: ready ? ready.persons.filter((p) => !p.provided).map((p) => p.person) : [], identityNone: !!ready && ready.persons.every((p) => !p.provided), status: it.status });
   }
   const caseId = Number(c.id), provider = list[0] && list[0].provider_name;
   if (row.kind === 'provider_referral') {
@@ -42,10 +43,7 @@ async function build(row, event) {
       consent_at: c.consent_at, consent_version: c.consent_version, items: out, portal: base(event) + '/kaspchem/provider' }));
   }
   if (row.kind === 'provider_reminder') return Object.assign({ to: row.recipient }, messages.providerReminder({ caseId, provider, items: out.map((x) => x.title), portal: base(event) + '/kaspchem/provider' }));
-  // the paid credit report: once for the whole case, and only when a financing service was chosen, returned payments were reported and the adviser confirmed which report it is
-  let credit = null;
-  if (list.some((x) => x.flags && x.flags.creditPrep)) { const content = await offers.loadContent(); credit = (content && content.creditPrep) || null; }
-  return Object.assign({ to: c.contact_email }, messages.familySummary({ caseId, items: out, portal: base(event) + '/kaspchem/my', credit }));
+  return Object.assign({ to: c.contact_email }, messages.familySummary({ caseId, items: out, portal: base(event) + '/kaspchem/my' }));
 }
 
 async function finish(id, patch) {
@@ -106,7 +104,7 @@ async function retry(id, event, confirmed, familyAsked) {
   if (r.state === 'sent') throw new HttpError(409, 'already_sent', 'ההודעה כבר נשלחה. שליחה נוספת אינה מתבצעת.');
   if (r.attempts >= MAX_ATTEMPTS) throw new HttpError(409, 'attempts_exhausted', 'הגיעו למספר הניסיונות המרבי. יש לטפל ידנית.');
   if ((r.state === 'unconfirmed' || r.state === 'sending') && !confirmed) throw new HttpError(409, 'confirm_required', 'לא ידוע אם ההודעה הקודמת נמסרה. בדקו בתיבת ״נשלחו״ ואז אשרו שליחה נוספת.');
-  if (r.kind !== 'family_summary') await stillRight(r, familyAsked);
+  if (r.kind === 'provider_referral' || r.kind === 'provider_reminder') await stillRight(r, familyAsked);
   return { state: await deliver(id, event, { confirmed: confirmed === true, again: true }) };
 }
 
@@ -115,7 +113,7 @@ async function retry(id, event, confirmed, familyAsked) {
 const DUE = `INSERT INTO case_outbox (dedupe_key, kind, case_id, professional_id, recipient)
   SELECT 'rem:' || o.case_id || ':' || o.professional_id, 'provider_reminder', o.case_id, o.professional_id, o.recipient FROM case_outbox o
   WHERE o.kind = 'provider_referral' AND o.state = 'sent' AND o.sent_at <= now() - ($1 || ' hours')::interval
-    AND EXISTS (SELECT 1 FROM case_items ci WHERE ci.case_id = o.case_id AND ci.professional_id = o.professional_id AND ci.route = 'provider' AND ci.status = 'new' AND ci.first_acknowledged_at IS NULL)
+    AND EXISTS (SELECT 1 FROM case_items ci WHERE ci.case_id = o.case_id AND ci.professional_id = o.professional_id AND ci.route = 'provider' AND ci.status = 'new' AND ci.first_acknowledged_at IS NULL AND NOT COALESCE((ci.flags->>'later')::boolean, false))
   ON CONFLICT (dedupe_key) DO NOTHING RETURNING id, case_id, professional_id`;
 async function remind(event) {
   await identity.purgeDue();   // the same run empties identity details whose time is over. Nothing runs this by itself yet: today it is a button in the administration (a schedule is a step before release)

@@ -55,15 +55,16 @@ function withoutGatedHome(html) {
   const rest = html.replace(/<(p|span) class="when-open">[\s\S]*?<\/\1>/g, '');
   assert.ok(!rest.includes('class="when-open"'), 'every gated sentence is a closed element');
   assert.match(read('kaspchem/assets/kaspchem.css'), /^\.when-open \{ display: none; \}\r?$/m, 'hidden by default');
-  return rest.replace('אנחנו נשמח לשמוע ממך הערות והארות.', '');   // the owner's own words (11.12): an invitation to comment, not an offer of help
+  return rest.replace('אנחנו נשמח לשמוע ממך הערות והארות.', '')   // the owner's own words (11.12): an invitation to comment, not an offer of help
+    .replace('שלחו לנו מייל, כתבו לנו בחופשיות במה אתם זקוקים לעזרה, ונשמח לסייע לכם בסייעתא דשמיא.', '');   // the owner's own words (14.12, remark 9): a letter to Kaspchem's mailbox, which a person reads
 }
 
 test('no text on the public pages promises help, a call back or personal advice from Kaspchem', () => {
   const BAD = /נעזור|נחזור אליכם|נטפל|נסייע|נלווה|נשמח|אשמח|להשאיר פרטים|השארת פרטים|יחזרו אליכם|נציג(ה|י)? (כספכם|שלנו|מטעמנו)|ייעוץ אישי|הכוונה אישית|אני רוצה עזרה/;
   const all = strings(topics, [], 'topics').concat(strings(routes, [], 'routes'));
   all.forEach(([p, s]) => assert.doesNotMatch(s, BAD, p + ': ' + s.slice(0, 80)));
-  ['kaspchem/index.html', 'kaspchem/check.html', 'kaspchem/assets/wizard.js', 'kaspchem/assets/deep.js', 'kaspchem/assets/deep-lanes.js', 'kaspchem/assets/landing.js', 'kaspchem/assets/headline.js'].forEach((f) => {
-    assert.doesNotMatch(f.endsWith('wizard.js') ? withoutGatedReferral(read(f)) : f.endsWith('index.html') ? withoutGatedHome(read(f)) : read(f), BAD, f);
+  ['kaspchem/index.html', 'kaspchem/topics.html', 'kaspchem/check.html', 'kaspchem/assets/wizard.js', 'kaspchem/assets/deep.js', 'kaspchem/assets/deep-lanes.js', 'kaspchem/assets/landing.js', 'kaspchem/assets/headline.js'].forEach((f) => {
+    assert.doesNotMatch(f.endsWith('wizard.js') ? withoutGatedReferral(read(f)) : /(index|topics)\.html$/.test(f) ? withoutGatedHome(read(f)) : read(f), BAD, f);
   });
 });
 

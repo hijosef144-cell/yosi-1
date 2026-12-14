@@ -38,7 +38,7 @@
     'home-bill': '<rect class="ill-w" x="11" y="9" width="17" height="30" rx="2"/><path class="ill-s" d="M15 15h3M21 15h3M15 21h3M21 21h3M15 27h3M21 27h3"/><path class="ill-g" d="M30 20h10v19l-2-1.500-2 1.500-2-1.500-2 1.500z"/><path class="ill-s" d="M33 25h4M33 29h4"/>',
     'home-family': '<path class="ill-s" d="M6 22 24 8l18 14"/>' + person(17, 25, .55, 'ill-g') + person(31, 25, .55, 'ill-t') + '<path class="ill-s" d="M10 40h28"/>',
     // mortgage
-    'mortgage-yes': HOUSE + '<circle class="ill-g" cx="34" cy="33" r="7"/><path class="ill-s" d="M34 29v8M31.500 31.500c0-1.100 1-1.700 2.500-1.700s2.500.8 2.500 1.800c0 2.300-5 1.400-5 3.700 0 1 1 1.700 2.500 1.700s2.500-.6 2.500-1.600"/>',
+    'mortgage-yes': HOUSE + '<circle class="ill-g" cx="34" cy="33" r="7"/><path class="ill-s" d="M30.600 36.500v-7h3a1.300 1.300 0 0 1 1.300 1.300v3M37.400 29.500v7h-3"/>',
     'mortgage-plan': HOUSE + '<circle class="ill-w" cx="33" cy="31" r="6"/><path class="ill-s" d="m37.500 35.500 5 5"/>',
     'mortgage-no': HOUSE + '<circle class="ill-g" cx="34" cy="33" r="7"/><path class="ill-s" d="m30.500 33 2.800 2.800 5-5.300"/>',
     // work
@@ -73,7 +73,7 @@
     'mid': CAL + '<circle class="ill-g" cx="24" cy="29" r="4"/>',
     'money': '<rect class="ill-w" x="8" y="15" width="32" height="19" rx="3"/><circle class="ill-g" cx="24" cy="24.500" r="5.500"/><path class="ill-s" d="M13 20v1M35 28v1"/>',
     'coins': COIN(18, 28, 8) + COIN(31, 20, 8),
-    'savings': '<ellipse class="ill-w" cx="23" cy="26" rx="13" ry="10"/><path class="ill-s" d="M16 34v5M30 34v5M36 24h5v6h-6M18 17l-3-5 8 3"/><circle cx="30" cy="23" r="1.400" fill="#0a2a2f"/><path class="ill-g" d="M20 16h7v-3h-7z"/>',
+    'savings': '<rect class="ill-w" x="9" y="21" width="30" height="18" rx="3"/><path class="ill-s" d="M18 21h12M13 39v2M35 39v2"/><circle class="ill-g" cx="24" cy="12.500" r="5.500"/><path class="ill-s" d="M24 10v5"/><circle class="ill-t" cx="24" cy="30" r="5"/><path class="ill-s" d="M24 30v-3M31.500 27v6"/>',   // a money box with a coin above it (owner, 14.12: never the animal bank)
     'bank': BANK,
     'card': '<rect class="ill-w" x="8" y="13" width="32" height="22" rx="3"/><path class="ill-s" d="M8 20h32M13 29h9"/><rect class="ill-g" x="29" y="26" width="7" height="5" rx="1"/>',
     'loan': '<rect class="ill-w" x="9" y="22" width="30" height="16" rx="3"/><circle class="ill-g" cx="24" cy="30" r="4"/><path class="ill-s" d="M24 8v10m-4-4 4 4 4-4"/>',
@@ -114,6 +114,7 @@
     'elder': person(20, 17, .9, 'ill-t') + '<path class="ill-s" d="M37 27v13M37 27q4 0 4 4"/>',
     'unemployed': '<rect class="ill-w" x="10" y="17" width="28" height="19" rx="3"/><path class="ill-s" d="M18 17v-4h12v4M19 27h10"/>',
     'severance': '<rect class="ill-w" x="9" y="15" width="20" height="24" rx="2"/><path class="ill-s" d="M15 22h8M15 28h8"/>' + COIN(34, 29, 8),
+    'chuppah': '<path class="ill-s" d="M9 13v27M39 13v27"/><path class="ill-g" d="M6 9h36v4c-4.500 7-13.500 7-18 0-4.500 7-13.500 7-18 0z"/><circle class="ill-g" cx="9" cy="7" r="1.800"/><circle class="ill-g" cx="39" cy="7" r="1.800"/><path class="ill-t" d="M14 40c0-6 2.500-9 5.500-9s4.500 3 4.500 9z"/><circle class="ill-w" cx="19.500" cy="26.500" r="3.800"/><path class="ill-s" d="M14.500 24.500h10M17 24v-2.500h5V24"/><path class="ill-w" d="M24 40c0-5 1.500-9 1.500-13a4 4 0 0 1 8 0c0 4 1.500 8 1.500 13z"/>',   // the couple under the chuppah (owner, 14.12)
     'ring': '<circle class="ill-w" cx="19" cy="29" r="10"/><circle class="ill-s" cx="29" cy="29" r="10"/><path class="ill-g" d="m19 9-4 5 4 5 4-5z"/>',
     'separation': '<path class="ill-w" d="M22 37C13 31 10 26 10 21a6.500 6.500 0 0 1 12-3l-3 6 5 4z"/><path class="ill-g" d="M27 37c9-6 12-11 12-16a6.500 6.500 0 0 0-12-3l-2 6 5 4z"/>',
     'shtender': '<path class="ill-t" d="M9 23 35 12l4 7-26 11z"/><path class="ill-w" d="m17 17 8-3.400 3.400 6.800-8 3.400z"/><rect class="ill-w" x="22" y="27" width="6" height="10"/><rect class="ill-g" x="15" y="37" width="20" height="4" rx="1.500"/>',

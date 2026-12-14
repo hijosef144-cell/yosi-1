@@ -25,7 +25,8 @@ const named = (id) => d.demo.providers.find((p) => p.id === id).name;   // the n
 let n = 0;
 function form(over) { n++; return Object.assign({ submission: crypto.randomUUID(), entry: 'family', name: 'משפחת דוגמה ' + n, phone: '052000' + String(1000 + n), email: 'family' + n + '@example.test', consent: true, consentVersion: CONSENT, intake: {} }, over); }
 const marks = async () => Object.fromEntries((await api('GET', '/content')).j.content.offers.map((o) => [o.key, o.seen]));   // what the form said about every offer, as the page sends it back
-const send = async (over) => { const b = form(Object.assign({ seen: await marks() }, over)), r = await api('POST', '/submit', b); return Object.assign(r, { b }); };
+const ID = { me: '000000018', husband: '000000018', wife: '000000026' }, ident = (...who) => who.map((p) => ({ person: p, id: ID[p], issued: '2020-05-04' })), WITH_ID = CONSENT + '+identity-draft-2';
+const send = async (over) => { const b = form(Object.assign({ seen: await marks() }, over && over.identity && !over.consentVersion ? { consentVersion: WITH_ID } : {}, over)), r = await api('POST', '/submit', b); return Object.assign(r, { b }); };
 const sink = (email) => mailer.sinkMessages().filter((m) => m.intended_to === email);
 async function enter(role, email) {
   const { ticket } = (await api('POST', '/code', { role, email })).j; const code = /\d{6}/.exec(sink(email).filter((m) => /קוד/.test(m.subject)).pop().text)[0];
@@ -40,7 +41,7 @@ test('the content is sound and every walk through it ends', { skip }, () => {
   for (let w = 0; w < 400; w++) {
     const v = view(); d.content.offers.forEach((o) => { if (rnd(4) === 0) delete v.available[o.key]; });
     let a = {}, steps = 0, q;
-    while ((q = F.next(d.content, a, v)) && steps++ < 60) { assert.ok(q.options.length >= 2, q.id); const o = q.options[rnd(q.options.length)]; a[q.id] = q.multi ? [o.id] : o.id; a = F.prune(d.content, a, v); }
+    while ((q = F.next(d.content, a, v)) && steps++ < 60) { assert.ok(q.options.length >= 2, q.id); const o = q.options[rnd(q.options.length)]; a[q.id] = q.type === 'count' ? F.countValue(q, { minor: rnd(4), adult: rnd(3) }) : q.multi ? [o.id] : o.id; a = F.prune(d.content, a, v); }
     assert.equal(F.next(d.content, a, v), null); assert.equal(F.validate(d.content, a, v), true);
     F.evaluate(d.content, a, v).offers.forEach((o) => assert.ok(v.available[o.key]));
   }
@@ -48,8 +49,9 @@ test('the content is sound and every walk through it ends', { skip }, () => {
 test('A01: each service goes to its own provider, and the neighbours of the field are not offered', { skip }, async () => {
   const offers = d.content.offers, of = (k) => offers.find((o) => o.key === k);
   assert.ok(!offers.some((o) => o.catalogIds.includes(4) || o.catalogIds.includes(21)));
-  assert.deepEqual([of('8').providerId, of('14').providerId, of('23').providerId, of('refi').catalogIds], [2, 2, 5, [19, 20]]);
-  const r = await send({ answers: family('mixed'), chosen: ['8', '14'], intake: { who: { 8: ['sp'], 14: ['me'] } } });
+  assert.deepEqual([of('8').providerId, of('23').providerId, of('refi').catalogIds], [2, 5, [19, 20]]);
+  assert.ok(!of('14')); const fees = F.evaluate(d.content, family('mixed'), view()).offers.find((o) => o.key === '23'); assert.deepEqual(fees.subtypes.map((s) => s.id), ['fees']);   // the owners, 14.12: management fees too belong to the insurance agency
+  const r = await send({ answers: family('mixed'), chosen: ['8', '9'] });
   assert.equal(r.s, 200, JSON.stringify(r.j));
   assert.ok(r.j.items.every((i) => i.provider === named(2)));
   assert.equal((await sql("SELECT count(*)::int n FROM case_outbox WHERE case_id = $1 AND kind = 'provider_referral'", [r.j.case]))[0].n, 1);
@@ -66,13 +68,11 @@ test('A03: the kind of income is judged per person', { skip }, async () => {
   assert.deepEqual(one.persons, ['me']); assert.deepEqual(five.persons, ['sp']);   // he stays an employee although she has a business
   const both = family('owner'); both.histMe = ['self'];
   const u2 = F.evaluate(d.content, both, view()).offers; assert.deepEqual(u2.find((o) => o.key === '1').persons, ['sp']); assert.deepEqual(u2.find((o) => o.key === '5').persons, ['me']);
-  const chosen = [u2.find((o) => o.key === '5')];
-  assert.deepEqual(F.intake(d.content, both, chosen), [{ kind: 'refundIncome', person: 'me' }]);
-  const go = (v) => F.items(d.content, both, chosen, { 'refundIncome.me': v }, view()).map((i) => i.key);
-  assert.deepEqual([go('employee'), go('business'), go('unsure')], [['1'], ['5'], ['5']]);
+  const chosen = [u2.find((o) => o.key === '5')]; assert.deepEqual(F.intake(d.content, both, chosen), []);   // nothing is asked after the choice any more: the accountant decides
+  assert.deepEqual(F.items(d.content, both, chosen, {}).map((i) => [i.key, i.persons]), [['5', ['me']]]);
 });
 test('A04: identity details reach the assigned agency only, and a lead is full only when everyone signed', { skip }, async () => {
-  const ID = '000000018', r = await send({ answers: family('owner'), chosen: ['23', '10'], intake: { who: { 23: ['me', 'sp'] } }, identity: [{ person: 'me', id: ID, issued: '2020-05-04' }], identityConsent: 'identity-draft-1' });
+  const ID = '000000018', r = await send({ answers: family('owner'), chosen: ['23', '10'], identity: ident('husband') });
   assert.equal(r.s, 200, JSON.stringify(r.j)); assert.equal(r.j.items.find((i) => i.identity).identity, 'missing');
   const [it] = await sql("SELECT request_id FROM case_items WHERE case_id = $1 AND offer_key = '23'", [r.j.case]), item = Number(it.request_id);
   for (const t of ['family_cases', 'case_items', 'case_item_events', 'case_outbox', 'treatment_requests', 'request_notes', 'audit_log', 'item_identity']) assert.ok(!JSON.stringify(await sql('SELECT * FROM ' + t)).includes(ID), t);
@@ -80,46 +80,80 @@ test('A04: identity details reach the assigned agency only, and a lead is full o
   const agency = await enter('provider', 'provider5@example.test'), other = await enter('provider', 'provider2@example.test'), fam = await enter('family', r.b.email);
   assert.equal((await api('POST', '/provider/items/' + item + '/identity', {}, other)).s, 404);
   assert.equal((await api('POST', '/provider/items/' + item + '/identity', {}, fam)).s, 401);
-  const seen = await api('POST', '/provider/items/' + item + '/identity', {}, agency); assert.deepEqual(seen.j.persons.map((p) => [p.person, p.id, p.issued]), [['me', ID, '2020-05-04']]);
+  const seen = await api('POST', '/provider/items/' + item + '/identity', {}, agency); assert.deepEqual(seen.j.persons.map((p) => [p.person, p.id, p.issued]), [['husband', ID, '2020-05-04']]);
   await api('POST', '/my/link', { case: r.j.case, last4: r.b.phone.slice(-4) }, fam);
-  const home = await api('GET', '/my', null, fam); assert.ok(!JSON.stringify(home.j).includes(ID)); assert.ok(home.j.items.find((i) => i.identity).todo.includes('להשלים פרטי זיהוי'));
-  assert.equal((await api('POST', '/my/identity', { item, consent: 'identity-draft-1', persons: [{ person: 'sp', id: '123456789', issued: '2020-01-01' }] }, fam)).j.error, 'bad_identity');
-  assert.equal((await api('POST', '/my/identity', { item, consent: 'identity-draft-1', persons: [{ person: 'sp', id: '000000026', issued: '2020-01-01' }] }, fam)).s, 200);
+  const home = await api('GET', '/my', null, fam); assert.ok(!JSON.stringify(home.j).includes(ID)); const ins = home.j.items.find((i) => i.identity); assert.match(ins.identity.advice, /פרטי האישה/); assert.ok(ins.todo.some((t) => /Surense/.test(t)) && !ins.todo.includes('להשלים פרטי זיהוי'));   // one of the couple is enough; the other is recommended
+  assert.equal((await api('POST', '/my/identity', { item, consent: 'identity-draft-1', persons: [{ person: 'wife', id: '123456789', issued: '2020-01-01' }] }, fam)).j.error, 'bad_identity');
+  assert.equal((await api('POST', '/my/identity', { item, consent: 'identity-draft-1', persons: [{ person: 'wife', id: '000000026', issued: '2020-01-01' }] }, fam)).s, 200);
   const state = async () => (await api('GET', '/provider/items/' + item, null, agency)).j.identity;
   assert.equal((await state()).qualified, false);
-  await api('POST', '/provider/items/' + item + '/authorization', { person: 'me', state: 'signed' }, agency); assert.equal((await state()).qualified, false);
-  await api('POST', '/provider/items/' + item + '/authorization', { person: 'sp', state: 'signed' }, agency); assert.equal((await state()).qualified, true);
+  await api('POST', '/provider/items/' + item + '/authorization', { person: 'husband', state: 'signed' }, agency); assert.equal((await state()).qualified, false);
+  await api('POST', '/provider/items/' + item + '/authorization', { person: 'wife', state: 'signed' }, agency); assert.equal((await state()).qualified, true);
   assert.equal((await api('POST', '/provider/items/' + item + '/identity/done', { seen: seen.j.persons }, agency)).s, 200);   // the first person only: the other's details came after the agency looked
-  assert.deepEqual((await state()).persons.map((p) => [p.person, p.waiting_here, p.handed_over]), [['me', false, true], ['sp', true, false]]);
+  assert.deepEqual((await state()).persons.map((p) => [p.person, p.waiting_here, p.handed_over]), [['husband', false, true], ['wife', true, false]]);
   const second = await api('POST', '/provider/items/' + item + '/identity', {}, agency); assert.equal(second.j.persons.length, 1);
   assert.equal((await api('POST', '/provider/items/' + item + '/identity/done', { seen: second.j.persons }, agency)).s, 200); assert.equal((await state()).qualified, true);
   assert.equal((await sql('SELECT count(*)::int n FROM item_identity WHERE payload IS NOT NULL AND request_id = $1', [item]))[0].n, 0);
-  const late = await send({ answers: family('owner'), chosen: ['23'], intake: { who: { 23: ['me'] } }, identity: [{ person: 'me', id: ID, issued: '2020-05-04' }], identityConsent: 'identity-draft-1' });
+  const late = await send({ answers: family('single'), chosen: ['23'], identity: ident('me') });   // not married: one person
   const li = Number((await sql('SELECT request_id FROM case_items WHERE case_id = $1', [late.j.case]))[0].request_id); await sql("UPDATE item_identity SET purge_after = now() - interval '1 minute' WHERE request_id = $1", [li]);
   assert.equal((await api('POST', '/provider/items/' + li + '/identity', {}, agency)).s, 404); await api('GET', '/provider', null, agency); assert.equal((await sql('SELECT payload FROM item_identity WHERE request_id = $1', [li]))[0].payload, null);
   await api('POST', '/provider/items/' + li + '/authorization', { person: 'me', state: 'signed' }, agency); assert.equal((await api('GET', '/provider/items/' + li, null, agency)).j.identity.qualified, false);   // signed, but the details are gone: not a full lead
   const lf = await enter('family', late.b.email); await api('POST', '/my/link', { case: late.j.case, last4: late.b.phone.slice(-4) }, lf); assert.equal((await api('POST', '/my/identity', { item: li, consent: 'identity-draft-1', persons: [{ person: 'me', id: ID, issued: '2020-05-04' }] }, lf)).s, 200);
-  assert.equal((await send({ answers: family('owner'), station: true, chosen: ['23'], intake: { who: { 23: ['me'] } }, identity: [{ person: 'me', id: ID, issued: '2020-05-04' }], identityConsent: 'identity-draft-1' })).j.error, 'identity_not_here');
+  assert.equal((await send({ answers: family('owner'), station: true, chosen: ['23'], identity: ident('husband') })).j.error, 'identity_not_here');
+  // who must give what: a couple at least one of the two, in full; anyone else one person; a family that did not choose this service nobody; at the stand it is completed from home
+  assert.equal((await send({ answers: family('owner'), chosen: ['23'] })).j.error, 'identity_required'); assert.equal((await send({ answers: family('single'), chosen: ['23'] })).j.error, 'identity_required');
+  assert.equal((await send({ answers: family('owner'), chosen: ['23'], identity: [{ person: 'husband', id: ID, issued: '' }] })).j.error, 'bad_issue_date'); assert.equal((await send({ answers: family('owner'), chosen: ['23'], identity: ident('me') })).j.error, 'bad_person');
+  assert.equal((await send({ answers: family('owner'), chosen: ['10'], identity: ident('husband') })).j.error, 'identity_not_here'); assert.equal((await send({ answers: family('owner'), chosen: ['23'], identity: ident('husband', 'wife') })).j.items[0].identity, 'provided');
+  assert.equal((await send({ answers: family('owner'), station: true, chosen: ['23'] })).s, 200);
+  // one box: with identity details only the wording that names them is accepted, and without them only the general one
+  assert.equal((await send({ answers: family('owner'), chosen: ['23'], identity: ident('husband'), consentVersion: CONSENT })).j.error, 'consent_outdated'); assert.equal((await send({ answers: family('owner'), chosen: ['10'], consentVersion: WITH_ID })).j.error, 'consent_outdated');
+  assert.equal((await sql('SELECT consent_version FROM family_cases WHERE id = $1', [r.j.case]))[0].consent_version, WITH_ID);
 });
-test('A05: an offer opens only with a confirmed preparation list, and only a confirmed list is written to the family', { skip }, async () => {
-  const save = (key, b) => api('PUT', '/admin/offers/' + key, b, ADMIN);
-  assert.equal((await save('15', { route_state: 'open' })).j.error, 'prep_not_confirmed');
-  await assert.rejects(sql("UPDATE offer_settings SET prep_confirmed_on = NULL WHERE offer_key = '15'"));   // the database refuses it as well
-  assert.equal((await save('15', { route_state: 'open', prep_text: 'רשימה מאושרת לבדיקה', prep_source: 'מייל', prep_confirmed_on: '2026-12-14', prep_version: 'בדיקה-1' })).s, 200);
-  const r = await send({ answers: family('kollel'), chosen: ['15'], intake: { who: { 15: ['sp'] } } });
-  assert.match(sink(r.b.email)[0].text, /מה להכין: רשימה מאושרת לבדיקה/); assert.match(sink(r.b.email)[0].text, /אין לשלוח מסמכים בתגובה/);
-  await d.preset('all');
-});
-test('A06: the paid credit report is said once, and only for a chosen financing service with returned payments', { skip }, async () => {
-  const count = (m) => (m.text.match(/CofaceBdi/g) || []).length;
-  const two = await send({ answers: family('owner'), chosen: ['refi', 'financing'], intake: { credit: 'yes' } }); assert.equal(count(sink(two.b.email)[0]), 1);
-  const no = await send({ answers: family('owner'), chosen: ['refi'], intake: { credit: 'no' } }); assert.equal(count(sink(no.b.email)[0]), 0);
-  const unk = await send({ answers: family('owner'), chosen: ['refi'], intake: { credit: 'unk' } }); assert.equal(count(sink(unk.b.email)[0]), 0);
-  const other = await send({ answers: family('owner'), chosen: ['10'] }); assert.equal(count(sink(other.b.email)[0]), 0);
+test('A05 and A06: only two instructions exist, each for the right family, after the sending; the owner can write, change and empty them', { skip }, async () => {
+  const mail = (r) => sink(r.b.email)[0].text, count = (t, w) => t.split(w).length - 1, plain = /להכין|CofaceBDI|Surense|אין לשלוח/;
+  assert.deepEqual(Object.keys(d.content.prep).sort(), ['17', '18', '23', 'financing', 'refi']);
+  const two = mail(await send({ answers: family('owner'), chosen: ['refi', 'financing'], intake: { credit: 'yes' } })); assert.equal(count(two, 'https://www.bdicoface.co.il/'), 1); assert.match(two, /בתשלום/); assert.match(two, /זה לא הדוח החינמי של בנק ישראל/); assert.match(two, /ישירות לנותן השירות. אין לשלוח אותם לכספכם או בתשובה למייל/); assert.ok(!/Surense/.test(two));
+  for (const credit of ['no', 'unk']) assert.doesNotMatch(mail(await send({ answers: family('owner'), chosen: ['refi'], intake: { credit } })), plain);
+  const ins = mail(await send({ answers: family('owner'), chosen: ['23'], identity: ident('husband') })); assert.match(ins, /Surense \(שורנס\)/); assert.match(ins, /אין לשלוח אותם לכספכם/); assert.ok(!/CofaceBDI/.test(ins)); assert.match(ins, /מומלץ להשלים.*פרטי האישה/);
+  assert.doesNotMatch(mail(await send({ answers: family('kollel'), chosen: ['15', '10', '13', '1', '22', '24'] })), plain);   // every other service: nothing to prepare
   assert.equal((await send({ answers: family('owner'), chosen: ['refi'] })).j.error, 'intake_missing');
-  await sql("UPDATE offer_settings SET credit_prep_confirmed = false");
-  const off = await send({ answers: family('owner'), chosen: ['refi'], intake: { credit: 'yes' } }); assert.equal(count(sink(off.b.email)[0]), 0);
+  assert.ok(!/CofaceBDI|Surense/.test(JSON.stringify((await api('GET', '/content')).j)), 'nothing about documents is shown before the sending');
+  const save = (key, b) => api('PUT', '/admin/offers/' + key, b, ADMIN), shown = async (key) => (await api('GET', '/admin/offers', null, ADMIN)).j.offers.find((o) => o.key === key).prep_text;
+  assert.match(await shown('23'), /Surense/); assert.equal((await save('15', { route_state: 'open', prep_text: 'הנחיה לבדיקה', prep_url: 'http://x.test' })).j.error, 'bad_url');
+  await save('15', { route_state: 'open', prep_text: 'הנחיה לבדיקה', prep_url: 'https://example.test/a' }); assert.match(mail(await send({ answers: family('kollel'), chosen: ['15'] })), /הנחיה לבדיקה[\s\S]*https:\/\/example\.test\/a/);
+  await save('23', { route_state: 'open', prep_text: '' }); assert.equal(await shown('23'), null); assert.ok(!/Surense/.test(mail(await send({ answers: family('owner'), chosen: ['23'], identity: ident('wife') }))));
   await d.preset('all');
+});
+test('the adviser alone learns about returned payments, in his area and never by e-mail; "remind me another time" waits in a place of its own', { skip }, async () => {
+  const froy = await enter('provider', 'provider3@example.test'), item = async (r) => Number((await sql('SELECT request_id FROM case_items WHERE case_id = $1 ORDER BY request_id', [r.j.case]))[0].request_id);
+  const r = await send({ answers: family('owner'), chosen: ['refi', '10'], intake: { credit: 'yes' } }); assert.match((await api('GET', '/provider/items/' + (await item(r)), null, froy)).j.item.returns, /חזרו תשלומים/);
+  assert.ok(mailer.sinkMessages().filter((m) => /provider/.test(m.intended_to)).every((m) => !/חזרו תשלומים|החזרות/.test(m.text))); const askal = await enter('provider', 'provider2@example.test'); assert.ok(!JSON.stringify((await api('GET', '/provider', null, askal)).j).includes('חזרו'));
+  const later = await send({ answers: Object.assign(family('owner'), { refi: 'later' }), chosen: ['refi'], intake: { credit: 'no' } }), list = (await api('GET', '/provider', null, froy)).j.items.find((i) => i.case === later.j.case); assert.equal(list.later, true);
+  assert.match(sink('provider3@example.test').filter((m) => m.subject.includes('מס׳ ' + later.j.case + ' '))[0].text, /תזכורת לפעם אחרת, לא עכשיו/);
+  await sql("UPDATE case_outbox SET sent_at = sent_at - interval '25 hours' WHERE case_id = $1", [later.j.case]); await api('POST', '/admin/reminders', {}, ADMIN); assert.equal((await sql("SELECT count(*)::int n FROM case_outbox WHERE case_id = $1 AND kind = 'provider_reminder'", [later.j.case]))[0].n, 0);
+});
+test('children are counted, the sum decides nothing, and a crooked number is refused', { skip }, async () => {
+  const q = d.content.questions.find((x) => x.id === 'kids'); assert.deepEqual(F.countValue(q, { minor: 3, adult: 2 }), ['yes', 'minor:3', 'adult:2']); assert.equal(F.say(q, ['yes', 'minor:3', 'adult:2']), '3 מתחת לגיל 18 · 2 מגיל 18 ומעלה'); assert.equal(F.say(q, F.countValue(q, {})), 'אין ילדים');
+  for (const bad of ['yes', ['yes'], ['no', 'minor:3', 'adult:0'], ['yes', 'minor:99', 'adult:0'], ['yes', 'minor:3', 'adult:0', 'x:1'], ['yes', 'minor:03', 'adult:0']]) assert.equal(F.validate(d.content, Object.assign(family('owner'), { kids: bad }), view()), false, JSON.stringify(bad));
+  const grown = F.prune(d.content, Object.assign(family('owner'), { kids: ['no', 'minor:0', 'adult:4'] }), view()); assert.ok(!('childsave' in grown));
+  assert.deepEqual(d.content.questions.slice(0, 5).map((x) => x.id), ['spouse', 'work', 'histMe', 'spwork', 'histSp']);
+});
+test('the certificate: the areas alone, to the address of the case, once, and only for the window that sent it', { skip }, async () => {
+  const r = await send({ answers: family('owner'), chosen: ['refi', '23'], intake: { credit: 'yes' }, identity: ident('husband') }), cert = () => sink(r.b.email).filter((m) => /התעודה/.test(m.subject)); assert.equal(cert().length, 0, 'never by itself');
+  assert.equal((await api('POST', '/certificate', { submission: crypto.randomUUID() })).s, 404); assert.equal((await api('POST', '/certificate', { submission: 'x' })).s, 404); assert.equal((await api('POST', '/certificate', { submission: r.b.submission, email: 'other@example.test' })).s, 200);
+  assert.equal((await api('POST', '/certificate', { submission: r.b.submission })).s, 200); assert.equal(cert().length, 1); assert.equal(sink('other@example.test').length, 0);
+  const m = cert()[0], all = m.text + m.html; for (const t of ['וזאת לתעודה', 'התורה חסה על ממונם של ישראל', 'ארבעה תחומים', 'משכנתאות ומימון', 'ביטוחים ופנסיה', 'מיסוי ועסקים', 'חיסכון והשקעות', 'kaspchem.com', 'העבירו להם']) assert.ok(all.includes(t), t);
+  for (const t of [r.b.name, r.b.phone, r.b.email, '000000018', '₪', String('מס׳ ' + r.j.case)].concat(d.demo.providers.map((p) => p.name))) assert.ok(!all.includes(t), 'must not say: ' + t);
+  assert.ok(!/<script|data:image/.test(m.html)); const W = require('../kaspchem/assets/certificate.js'); assert.match(W.words([{}]).body, /נמצא עבורכם תחום אחד שבו/); assert.match(W.words(Array(7).fill({})).body, /שבעה תחומים שבהם/);
+});
+test('entering by a phone call: refused while nothing is connected; with the stand-in, the same limits and the other detail of the case', { skip }, async () => {
+  const voice = require('../netlify/functions/_kaspchem/family/voice'), r = await send({ answers: family('owner'), chosen: ['10'] }), ask = (b) => api('POST', '/code', Object.assign({ role: 'family', way: 'voice', phone: r.b.phone }, b));
+  voice.setSink(false); assert.equal((await api('GET', '/ways')).j.voice, false); assert.equal((await ask()).j.error, 'voice_not_ready'); voice.setSink(true); assert.equal((await api('GET', '/ways')).j.voice, true);
+  await sql("UPDATE settings SET value = 'false' WHERE key = 'private.family_voice_enabled'"); assert.equal((await ask()).j.error, 'voice_not_ready'); await sql("UPDATE settings SET value = 'true' WHERE key = 'private.family_voice_enabled'");
+  assert.equal((await ask({ role: 'provider' })).s, 400); assert.equal((await ask({ phone: '12' })).j.error, 'bad_phone'); const no = await ask({ phone: '0529999999' }); assert.equal(no.s, 200); assert.equal(voice.calls().length, 0, 'an unknown number is not called, and the answer is the same');
+  const t = (await ask()).j, call = voice.calls()[0]; assert.equal(call.to, r.b.phone); const code = /: ((?:\d, ){5}\d)\./.exec(call.text)[1].replace(/\D/g, ''); assert.equal(call.text.split(code.split('').join(', ')).length, 3, 'read twice, digit by digit');
+  const into = await api('POST', '/enter', { role: 'family', way: 'voice', phone: r.b.phone, code, ticket: t.ticket }); assert.equal(into.s, 200); const me = { cookie: into.cookie }, home = (await api('GET', '/my', null, me)).j; assert.deepEqual([home.by, home.items.length, home.unlinked.map((c) => c.case)], ['phone', 0, [r.j.case]]);
+  assert.equal((await api('POST', '/my/link', { case: r.j.case, email: 'wrong@example.test' }, me)).s, 400); assert.equal((await api('POST', '/my/link', { case: r.j.case, last4: r.b.phone.slice(-4) }, me)).s, 400); assert.equal((await api('POST', '/my/link', { case: r.j.case, email: r.b.email }, me)).s, 200); assert.equal((await api('GET', '/my', null, me)).j.items.length, 1);
 });
 test('A07: an e-mail is required, nobody reads what is not theirs, and a number in an address opens nothing', { skip }, async () => {
   assert.equal((await send({ answers: family('owner'), chosen: ['10'], email: '' })).j.error, 'bad_email');
@@ -151,7 +185,7 @@ test('A07: an e-mail is required, nobody reads what is not theirs, and a number 
   assert.equal((await api('POST', '/submit', {}, { 'x-kaspchem': '' })).s, 403);
 });
 test('A08: one message per provider, one case for a repeated send, and one state everywhere', { skip }, async () => {
-  const r = await send({ answers: family('kollel'), chosen: ['15', '10', '13', '1'], intake: { who: { 15: ['sp'] } } });
+  const r = await send({ answers: family('kollel'), chosen: ['15', '10', '13', '1'] });
   assert.deepEqual((await sql("SELECT kind, count(*)::int n FROM case_outbox WHERE case_id = $1 GROUP BY kind ORDER BY kind", [r.j.case])), [{ kind: 'family_summary', n: 1 }, { kind: 'provider_referral', n: 2 }]);
   const mail = sink('provider2@example.test').filter((m) => m.subject.includes('מס׳ ' + r.j.case + ' ')); assert.equal(mail.length, 1); assert.match(mail[0].subject, /3 שירותים/);
   assert.ok(!mail[0].text.includes('החזר מס')); assert.equal(sink(r.b.email).length, 1);   // nothing about the other provider's service
@@ -174,7 +208,7 @@ test('the answer to "send me a code" takes the same time for a known and an unkn
   const { run } = require('../netlify/functions/_kaspchem/family/index.js'), real = mailer.send, later = []; process.env.KASPCHEM_CODE_ANSWER_MS = '150';
   mailer.send = async (...a) => { await new Promise((r) => setTimeout(r, 1200)); return real(...a); };
   const time = async (email) => { const t = Date.now(); await run(new Request(base + '/api/kaspchem/family/code', { method: 'POST', headers: { 'content-type': 'application/json', 'x-kaspchem': '1', host: 'localhost' }, body: JSON.stringify({ role: 'provider', email }) }), undefined, (w) => later.push(w)); return Date.now() - t; };
-  try { const a = await time('provider4@example.test'), b = await time('nobody@example.test'); assert.ok(Math.abs(a - b) < 100 && a < 600, a + ' / ' + b); await Promise.all(later); assert.equal(sink('provider4@example.test').length, 1); }
+  try { const a = await time('provider4@example.test'), b = await time('nobody@example.test'); assert.ok(Math.abs(a - b) < 100 && a < 600, a + ' / ' + b); await Promise.all(later); assert.equal(sink('provider4@example.test').filter((m) => /קוד/.test(m.subject)).length, 1); }
   finally { mailer.send = real; process.env.KASPCHEM_CODE_ANSWER_MS = '0'; }
 });
 test('what the form said is what is stored: a service that changed while the page was open is refused', { skip }, async () => {
@@ -215,19 +249,18 @@ test('A08: a message that failed is tried again without a second one, and is nev
   for (const x of box) assert.equal((await api('POST', '/admin/outbox/' + x.id + '/retry', {}, ADMIN)).j.error, 'already_sent');
   assert.equal(sink(r.b.email).length, 1);
 });
-test('A09: what was not collected is said to be missing, and a person is asked for only after the choice', { skip }, async () => {
+test('A09: what was not collected is said to be missing, and nobody is asked "for whom"', { skip }, async () => {
   const a = family('single'), up = F.evaluate(d.content, a, view()).offers; assert.ok(up.some((o) => o.key === '12'));   // no children under 18, and still a way on
-  assert.deepEqual(F.intake(d.content, a, up.filter((o) => ['16', '23', '12'].includes(o.key))), []);   // not married: nobody to ask about
+  assert.deepEqual(d.content.intake.map((q) => q.id), ['credit']); assert.deepEqual(F.intake(d.content, a, up.filter((o) => ['16', '23', '12'].includes(o.key))), []);
   const r = await send({ answers: a, chosen: ['12', '16'] }); const t = sink('provider2@example.test').filter((m) => m.subject.includes('מס׳ ' + r.j.case + ' '))[0].text;
   assert.match(t, /גיל הילד לא נאסף/); assert.ok(!/מספר ילדים/.test(t));
-  const k = F.evaluate(d.content, family('kollel'), view()).offers.filter((o) => o.key === '15'); assert.deepEqual(F.intake(d.content, family('kollel'), k), [{ kind: 'who', offers: ['15'] }]);
-  assert.equal((await send({ answers: family('kollel'), chosen: ['15'] })).j.error, 'intake_missing');
+  assert.equal((await send({ answers: family('kollel'), chosen: ['15'] })).s, 200);
 });
 test('A10: facts are passed on only when the owner allowed them, and only about the right person', { skip }, async () => {
   const off = await send({ answers: family('kollel'), chosen: ['13'] }), find = (r) => sink('provider2@example.test').filter((m) => m.subject.includes('מס׳ ' + r.j.case + ' '))[0].text; assert.ok(!/מצב תעסוקתי/.test(find(off)));
   await sql("UPDATE offer_settings SET share_fields = '{work,spwork}' WHERE offer_key = '13'");
   assert.deepEqual((await api('GET', '/content')).j.content.offers.find((o) => o.key === '13').shares.length, 2);   // and the form says so
-  const on = find(await send({ answers: family('kollel'), chosen: ['13'] })); assert.match(on, /מצב תעסוקתי \(הבעל או האישה\): שכיר/); assert.ok(!/אברך כולל/.test(on));
+  const on = find(await send({ answers: family('kollel'), chosen: ['13'] })); assert.match(on, /מצב תעסוקתי \(בן\/בת הזוג\): שכיר/); assert.ok(!/אברך כולל/.test(on));
   await d.preset('all');
   for (const q of [...d.content.questions, ...d.content.intake]) assert.ok(q.review && q.review.serves, q.id + ' says what it serves');
 });
@@ -237,11 +270,11 @@ test('A11: "none" stands alone and a changed answer leaves nothing behind it', {
   const c = F.prune(d.content, Object.assign({}, a, { spouse: 'no' }), view()); assert.ok(!('spwork' in c) && !('refund' in c));   // "for both of us" no longer exists
   for (const q of d.content.questions) for (const o of q.options) assert.ok(!/דלג/.test(o.label) && !('checked' in o));
 });
-test('A12: three entrances, one bank of facts and the same rules; the route is closed until it is opened', { skip }, async () => {
-  const full = family('owner'), quick = { available: view().available, questions: d.content.entries.quick.questions }, focus = { available: view().available, modules: ['mort'] };
-  const q = F.prune(d.content, full, quick), f = F.prune(d.content, full, focus);
-  assert.ok(Object.keys(q).length < Object.keys(full).length); assert.deepEqual(Object.keys(f).sort(), ['buy', 'debt', 'home', 'mortgage', 'refi', 'repair']);
-  assert.equal((await send({ entry: 'quick', answers: q, chosen: ['refi'], intake: { credit: 'no' } })).s, 200);
+test('A12: two entrances (the quick one is off), one bank of facts and the same rules; the route is closed until it is opened', { skip }, async () => {
+  const full = family('owner'), focus = { available: view().available, modules: ['mort'] };
+  const f = F.prune(d.content, full, focus);
+  assert.deepEqual(Object.keys(f).sort(), ['buy', 'debt', 'home', 'mortgage', 'refi', 'repair']);
+  assert.equal((await send({ entry: 'quick', answers: full, chosen: ['refi'], intake: { credit: 'no' } })).j.error, 'bad_entry'); assert.deepEqual(Object.keys((await api('GET', '/content')).j.content.entries).sort(), ['family', 'focus']);
   assert.equal((await send({ entry: 'focus', areas: ['mort'], answers: f, chosen: ['refi'], intake: { credit: 'no' } })).s, 200);
   assert.equal((await send({ entry: 'focus', areas: ['mort'], answers: f, chosen: ['refi'], intake: { credit: 'no' }, email: 'x' })).j.error, 'bad_email');
   const pub = (await api('GET', '/content')).j; for (const w of ['"serves"', '"review":{', '"prep"', '"factLabel"', '"providerId"', 'example.test', '"removed"', 'להחלטתך']) assert.ok(!JSON.stringify(pub).includes(w), w);
@@ -272,15 +305,16 @@ test('A14: one reminder after 24 hours without an update, never for a closed ite
   assert.deepEqual(await run().then((r) => [r.due, r.sent]), [1, 1]); assert.equal((await run()).due, 0);   // only the one without an update, and only once
   assert.equal(sink('provider3@example.test').filter((m) => /תזכורת/.test(m.subject) && m.subject.includes('מס׳ ' + b.j.case + ' ')).length, 1);
   // while sending is closed a reminder is not used up; an action that is not a status counts as an update
-  const c = await send({ answers: family('owner'), chosen: ['refi'], intake: { credit: 'no' } }), e = await send({ answers: family('owner'), chosen: ['23'], intake: { who: { 23: ['me'] } } });
+  const c = await send({ answers: family('owner'), chosen: ['refi'], intake: { credit: 'no' } }), e = await send({ answers: family('owner'), chosen: ['23'], identity: ident('husband') });
   await sql("UPDATE case_outbox SET sent_at = sent_at - interval '25 hours' WHERE kind = 'provider_referral'"); await sql("UPDATE settings SET value = 'false' WHERE key = 'private.family_mail_enabled'");
   assert.deepEqual(await run().then((r) => [r.due, r.stopped]), [0, true]); await sql("UPDATE settings SET value = 'true' WHERE key = 'private.family_mail_enabled'");
-  const agency = await enter('provider', 'provider5@example.test'), ie = Number((await sql('SELECT request_id FROM case_items WHERE case_id = $1', [e.j.case]))[0].request_id); await api('POST', '/provider/items/' + ie + '/authorization', { person: 'me', state: 'link_sent' }, agency);
+  const agency = await enter('provider', 'provider5@example.test'), ie = Number((await sql('SELECT request_id FROM case_items WHERE case_id = $1', [e.j.case]))[0].request_id); await api('POST', '/provider/items/' + ie + '/authorization', { person: 'husband', state: 'link_sent' }, agency);
   assert.deepEqual(await run().then((r) => [r.due, r.sent]), [1, 1]); assert.equal(sink('provider3@example.test').filter((m) => /תזכורת/.test(m.subject) && m.subject.includes('מס׳ ' + c.j.case + ' ')).length, 1); assert.equal(sink('provider5@example.test').filter((m) => /תזכורת/.test(m.subject)).length, 0);
   const home = (await api('GET', '/provider', null, askal)).j; assert.ok(!('score' in home.figures)); assert.equal(typeof home.figures.open, 'number');
 });
 test('the consent box is word for word the one that was approved, and the pages pass the request guard', () => {
   const fs = require('fs'), read = (f) => fs.readFileSync(require('path').join(__dirname, '..', 'kaspchem', 'assets', f), 'utf8'), approved = /function consentText\(\) \{ return '([^\n]+)'; \}/.exec(read('wizard.js'))[1];
   assert.ok(read('family.js').includes("var CONSENT = '" + approved + "';")); assert.ok(read('family.js').includes("SHOWN_CONSENT = '" + CONSENT + "'"));
+  assert.ok(read('family.js').includes("ID_CONSENT = SHOWN_CONSENT + '+identity-draft-2'") && approved.includes('שהוצגו לי, בהתאם') && approved.includes('אנחנו לא שולחים מיילים שיווקיים כלל!'));   // the clause about identity details is added to the same sentence
 });
 test('nothing of this route can leave by a live mail connection from here', { skip }, () => { assert.ok(mailer.sinkMessages().every((m) => m.mode === 'sink' && /@example\.test$/.test(m.intended_to))); });
