@@ -299,6 +299,9 @@ test('A12: two entrances (the quick one is off), one bank of facts and the same 
   await sql("UPDATE settings SET value = 'false' WHERE key = 'public.family_enabled'");
   for (const p of ['/content', '/my', '/provider']) assert.equal((await api('GET', p, null, ADMIN)).s, 404);
   assert.equal((await api('GET', '/admin/prices', null, ADMIN)).s, 200); assert.equal((await api('GET', '/admin/prices')).s, 401);   // the owner prepares the prices while it is still closed
+  await sql("UPDATE settings SET value = '\"admins\"' WHERE key = 'public.family_enabled'");   // the test window: a signed-in administrator only
+  assert.equal((await api('GET', '/content')).s, 404); assert.equal((await api('POST', '/submit', form({ answers: {}, chosen: [] }))).s, 404); assert.equal((await api('GET', '/content', null, ADMIN)).s, 200); assert.equal((await api('GET', '/admin/prices', null, ADMIN)).s, 200);
+  await sql("UPDATE settings SET value = 'false' WHERE key = 'public.family_enabled'");
   await sql("UPDATE settings SET key = 'x' WHERE key = 'public.family_enabled'"); assert.equal((await api('GET', '/admin/prices', null, ADMIN)).s, 404); await sql("UPDATE settings SET key = 'public.family_enabled' WHERE key = 'x'");
   await sql("UPDATE settings SET value = 'true' WHERE key = 'public.family_enabled'");
 });

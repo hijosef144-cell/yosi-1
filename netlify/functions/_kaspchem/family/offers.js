@@ -13,14 +13,15 @@ async function settings(keys) {
   const out = {}; rows.forEach((r) => { out[r.key] = r.value; }); return out;
 }
 async function isOpen() { return (await settings([GATE]))[GATE] === true; }
-async function isInstalled() { return typeof (await settings([GATE]))[GATE] === 'boolean'; }   // the switch exists, open or closed: the administration may prepare the prices and the services
+async function gateValue() { return (await settings([GATE]))[GATE]; }   // true: open to all; 'admins': only a signed-in administrator (the test before opening); false: closed
+async function isInstalled() { const g = await gateValue(); return typeof g === 'boolean' || g === 'admins'; }   // the switch exists, open or closed: the administration may prepare the prices and the services
 async function loadContent() {
   const rows = await db.query("SELECT version, content FROM questionnaire_versions WHERE topic = 'family' AND status = 'published'");
   if (!rows.length) return null;
   return Object.assign({}, rows[0].content, { versionLabel: 'family:v' + rows[0].version });
 }
 async function openContent() {
-  if (!(await isOpen())) throw new HttpError(404, 'not_open', 'השאלון המשפחתי עדיין לא פתוח.');
+  const g = await gateValue(); if (g !== true && g !== 'admins') throw new HttpError(404, 'not_open', 'השאלון המשפחתי עדיין לא פתוח.');   // 'admins': the route itself already let only an administrator in
   const c = await loadContent(); if (!c) throw new HttpError(404, 'not_open', 'השאלון המשפחתי עדיין לא פתוח.');
   return c;
 }
@@ -89,4 +90,4 @@ function publicContent(c, st) {
   };
 }
 
-module.exports = { labelOf, GATE, MAIL_SWITCH, settings, isOpen, isInstalled, loadContent, openContent, states, available, mark, publicContent };
+module.exports = { labelOf, GATE, MAIL_SWITCH, settings, isOpen, isInstalled, gateValue, loadContent, openContent, states, available, mark, publicContent };
