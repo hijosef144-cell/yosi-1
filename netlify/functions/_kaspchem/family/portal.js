@@ -187,7 +187,7 @@ async function providerStatus(me, requestId, b) {
 // The identity details themselves: one explicit request, only for the assigned agency, recorded without the values.
 async function providerIdentity(me, requestId) {
   const it = await theirs(me, requestId);
-  const rows = await db.query('SELECT person, payload, provided_at FROM item_identity WHERE request_id = $1 AND payload IS NOT NULL AND purge_after > now() ORDER BY person', [it.request_id]);
+  const rows = await db.query('SELECT person, payload, provided_at FROM item_identity WHERE request_id = $1 AND payload IS NOT NULL ORDER BY person', [it.request_id]);
   if (!rows.length) throw new HttpError(404, 'nothing_here', 'אין כאן פרטי זיהוי להצגה.');
   await flow.acknowledge(it.request_id); await flow.addEvent(it.request_id, me.email, 'provider', 'identity', 'פרטי הזיהוי הוצגו לנותן השירות.', 'internal');
   return { persons: rows.map((r) => Object.assign({ person: r.person, at: new Date(r.provided_at).toISOString(), label: messages.PERSON[r.person] }, identity.open(String(it.request_id), r.person, r.payload))) };
@@ -195,9 +195,9 @@ async function providerIdentity(me, requestId) {
 async function providerIdentityDone(me, requestId, b) {   // only what was on the screen: details that arrived since stay
   const it = await theirs(me, requestId);
   const rows = [];
-  for (const s of Array.isArray(b.seen) ? b.seen.slice(0, 2) : []) rows.push(...await db.query("UPDATE item_identity SET payload = NULL, handed_over_at = now(), purged_at = now() WHERE request_id = $1 AND person = $2 AND payload IS NOT NULL AND date_trunc('milliseconds', provided_at) = $3::timestamptz RETURNING person", [it.request_id, String(s.person), String(s.at)]));
+  for (const s of Array.isArray(b.seen) ? b.seen.slice(0, 2) : []) rows.push(...await db.query("UPDATE item_identity SET handed_over_at = now() WHERE request_id = $1 AND person = $2 AND payload IS NOT NULL AND date_trunc('milliseconds', provided_at) = $3::timestamptz RETURNING person", [it.request_id, String(s.person), String(s.at)]));
   if (!rows.length) throw new HttpError(409, 'nothing_here', 'אין כאן פרטי זיהוי.');
-  await flow.addEvent(it.request_id, me.email, 'provider', 'identity', 'נותן השירות אישר שקלט את פרטי הזיהוי, והם נמחקו מכספכם.', 'internal');
+  await flow.addEvent(it.request_id, me.email, 'provider', 'identity', 'נותן השירות אישר שקלט את פרטי הזיהוי.', 'internal');
   return { ok: true };
 }
 async function providerAuthorization(me, requestId, b) {

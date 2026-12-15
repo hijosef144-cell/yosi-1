@@ -113,6 +113,7 @@ async function handle(method, path, me, b, event) {
   if (method === 'POST' && (m = /^\/items\/(\d+)\/status$/.exec(path))) return changeItem(me, m[1], b);
   if (method === 'POST' && (m = /^\/items\/(\d+)\/reopen$/.exec(path))) return reopenItem(me, m[1], b);
   if (method === 'POST' && (m = /^\/items\/(\d+)\/note$/.exec(path))) return noteItem(me, m[1], b);
+  if (method === 'POST' && (m = /^\/items\/(\d+)\/identity\/erase$/.exec(path))) { const n = await identity.erase(idOf(m[1])); if (!n) throw new HttpError(404, 'nothing_here'); await flow.addEvent(idOf(m[1]), me.email, 'admin', 'identity', 'פרטי הזיהוי נמחקו לבקשת המשפחה.', 'internal'); await audit(me.email, 'family.identity.erase', 'request', m[1], { persons: n }); return { ok: true }; }
   if (method === 'POST' && (m = /^\/items\/(\d+)\/service$/.exec(path))) return classify(me, m[1], b);
   if (method === 'POST' && (m = /^\/outbox\/(\d+)\/retry$/.exec(path))) { const r = await outbox.retry(idOf(m[1]), event, b.confirmed === true, b.family_asked === true); await audit(me.email, 'family.mail.retry', 'outbox', m[1], r); return r; }
   if (method === 'POST' && path === '/reminders') { const r = await outbox.remind(event); await audit(me.email, 'family.reminders', 'outbox', '', r); return r; }

@@ -107,7 +107,7 @@
   function identity(id) {
     var here = id.persons.some(function (p) { return p.waiting_here; });
     return '<section class="pa-box"><h2>פרטי זיהוי והרשאות</h2><p class="pa-state' + (id.qualified ? '' : ' wait') + '">' + (id.qualified ? 'הפנייה הושלמה: פרטים והרשאות של כולם' : 'ממתין להשלמה') + '</p><p class="pa-meta">בני זוג נחשבים פנייה אחת.</p>' + id.persons.map(function (p) {
-      return '<h3>' + esc(p.label) + '</h3><p>פרטי זיהוי: ' + (p.handed_over ? 'נקלטו אצלכם ונמחקו מכאן' : p.waiting_here ? 'מוכנים לצפייה' : 'ממתינים להשלמה של המשפחה') + ' · הרשאה: ' + { pending: 'עוד לא נשלחה', link_sent: 'הקישור נשלח, ממתין לחתימה', signed: 'נחתמה' }[p.authorization] + '</p>' +
+      return '<h3>' + esc(p.label) + '</h3><p>פרטי זיהוי: ' + (p.handed_over ? 'נקלטו אצלכם' : p.waiting_here ? 'מוכנים לצפייה' : 'ממתינים להשלמה של המשפחה') + ' · הרשאה: ' + { pending: 'עוד לא נשלחה', link_sent: 'הקישור נשלח, ממתין לחתימה', signed: 'נחתמה' }[p.authorization] + '</p>' +
         (p.authorization !== 'signed' ? '<div class="pa-row">' + (p.authorization === 'pending' ? '<button type="button" class="btn mini ghost" data-auth="link_sent" data-p="' + p.person + '">שלחתי קישור לחתימה</button>' : '') + '<button type="button" class="btn mini ghost" data-auth="signed" data-p="' + p.person + '">ההרשאה נחתמה</button></div>' : '');
     }).join('') + (here ? '<div id="sec"><button type="button" class="btn mini" id="see">הצגת פרטי הזיהוי</button><p class="pa-meta">כל צפייה נרשמת.</p></div>' : '') + '</section>';
   }
@@ -115,7 +115,7 @@
     all('[data-auth]').forEach(function (b) { b.onclick = function () { api('POST', '/provider/items/' + item + '/authorization', { person: b.dataset.p, state: b.dataset.auth }).then(function () { open(item); }, fail); }; });
     var see = $('see'); if (!see) return;
     see.onclick = function () { api('POST', '/provider/items/' + item + '/identity', {}).then(function (d) {
-      $('sec').innerHTML = '<div class="pa-secret">' + d.persons.map(function (p) { return '<p><b>' + esc(p.label) + '</b><br>מספר זהות: <bdi dir="ltr">' + esc(p.id) + '</bdi> · הונפקה: ' + day(p.issued) + '</p>'; }).join('') + '<button type="button" class="btn mini" id="got">קלטתי אצלי, למחוק מכאן</button></div>';
+      $('sec').innerHTML = '<div class="pa-secret">' + d.persons.map(function (p) { return '<p><b>' + esc(p.label) + '</b><br>מספר זהות: <bdi dir="ltr">' + esc(p.id) + '</bdi> · הונפקה: ' + day(p.issued) + '</p>'; }).join('') + '<button type="button" class="btn mini" id="got">קלטתי אצלי</button></div>';
       $('got').onclick = function () { api('POST', '/provider/items/' + item + '/identity/done', { seen: d.persons.map(function (p) { return { person: p.person, at: p.at }; }) }).then(function () { open(item); }, fail); };
     }, fail); };
   }

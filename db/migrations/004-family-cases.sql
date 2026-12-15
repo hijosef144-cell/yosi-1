@@ -108,7 +108,7 @@ CREATE TABLE IF NOT EXISTS price_list (
   professional_id BIGINT      NOT NULL REFERENCES professionals(id) ON DELETE RESTRICT,
   offer_key       TEXT,
   label           TEXT        NOT NULL,
-  price_model     TEXT        NOT NULL CHECK (price_model IN ('fixed','percent','percent_min','range','quote')),
+  price_model     TEXT        NOT NULL CHECK (price_model IN ('fixed','percent','percent_min','percent_or','range','quote','free')),
   price           NUMERIC(12,2) CHECK (price > 0),
   percent_low     NUMERIC(5,2)  CHECK (percent_low > 0 AND percent_low <= 100),
   percent_high    NUMERIC(5,2)  CHECK (percent_high > percent_low AND percent_high <= 100),
@@ -125,8 +125,8 @@ CREATE TABLE IF NOT EXISTS price_list (
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   CHECK ((service_id IS NULL) = (offer_key IS NOT NULL)),
   CHECK (NOT shown OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
-  CHECK ((price IS NOT NULL) = (price_model = 'fixed') AND (percent_low IS NOT NULL) = (price_model IN ('percent','percent_min','range')) AND (percent_high IS NOT NULL) = (price_model = 'range')
-    AND (minimum_amount IS NOT NULL) = (price_model = 'percent_min') AND (headline IS NOT NULL) = (price_model = 'quote'))
+  CHECK ((price IS NOT NULL) = (price_model = 'fixed') AND (percent_low IS NOT NULL) = (price_model IN ('percent','percent_min','percent_or','range')) AND (percent_high IS NOT NULL) = (price_model = 'range')
+    AND (minimum_amount IS NOT NULL) = (price_model IN ('percent_min','percent_or')) AND (headline IS NOT NULL) = (price_model = 'quote'))
 );
 
 -- Accounts: a family proves its address; a provider exists only by invitation and belongs to one professional.

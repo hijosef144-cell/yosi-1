@@ -1,12 +1,12 @@
 'use strict';
 // Service 23 only: the identity number and its issue date, per person. Encrypted before they reach the database (AES-256-GCM, a key of its own), shown to the assigned agency alone, after sign-in, and each view is recorded.
-// They are in no message, log line, audit detail, export, print or answer to a family: those learn only "complete / missing". After the agency confirms it copied them, or after KEEP_DAYS, the values are emptied.
+// They are in no message, log line, audit detail, export, print or answer to a family: those learn only "complete / missing".
+// Kept, encrypted, until the family asks to erase them (the owner, 15.12.2026: no automatic deletion after a number of days, and none when the agency confirms it received them). The erasure is done by an administrator.
 const crypto = require('crypto');
 const db = require('../db');
 const { HttpError } = require('../http');
 
 const CONSENT = 'identity-draft-1';   // the box of the personal area. DRAFT wording: needs a lawyer before the route is opened
-const KEEP_DAYS = 14;                 // a proposal, to be decided before release
 
 function key() {
   const k = Buffer.from(String(process.env.KASPCHEM_IDENTITY_KEY || ''), 'base64');
@@ -48,17 +48,18 @@ function parse(list, persons) {
 }
 async function save(requestId, list, consent) {   // consent: the version of the wording that was accepted: the one box of the form, or the box of the personal area
   for (const x of list) {
-    await db.query(`UPDATE item_identity SET payload = $3, consent_version = $4, consent_at = now(), provided_at = now(), handed_over_at = NULL, purged_at = NULL, purge_after = now() + ($5 || ' days')::interval WHERE request_id = $1 AND person = $2`,
-      [requestId, x.person, seal(requestId, x.person, { id: x.id, issued: x.issued }), consent || CONSENT, String(KEEP_DAYS)]);
+    await db.query(`UPDATE item_identity SET payload = $3, consent_version = $4, consent_at = now(), provided_at = now(), handed_over_at = NULL, purged_at = NULL, purge_after = NULL WHERE request_id = $1 AND person = $2`,
+      [requestId, x.person, seal(requestId, x.person, { id: x.id, issued: x.issued }), consent || CONSENT]);
   }
 }
 // The state, without any value: complete / missing per person, the agency's authorization per person, and whether the contract calls it a full lead (a couple is ONE lead).
 async function readiness(requestId) {
-  const rows = await db.query('SELECT person, (payload IS NOT NULL AND purge_after > now()) AS here, (handed_over_at IS NOT NULL) AS handed, authorization_state FROM item_identity WHERE request_id = $1 ORDER BY person', [requestId]);
+  const rows = await db.query('SELECT person, (payload IS NOT NULL) AS here, (handed_over_at IS NOT NULL) AS handed, authorization_state FROM item_identity WHERE request_id = $1 ORDER BY person', [requestId]);
   if (!rows.length) return null;
-  const persons = rows.map((r) => ({ person: r.person, provided: r.here || r.handed, waiting_here: r.here, handed_over: r.handed && !r.here, authorization: r.authorization_state }));
+  const persons = rows.map((r) => ({ person: r.person, provided: r.here || r.handed, waiting_here: r.here, handed_over: r.handed, authorization: r.authorization_state }));
   return { persons, qualified: persons.every((p) => p.provided && p.authorization === 'signed'), leads: 1 };
 }
-async function purgeDue() { const r = await db.query('UPDATE item_identity SET payload = NULL, purged_at = now() WHERE payload IS NOT NULL AND purge_after <= now() RETURNING request_id'); return r.length; }
+async function purgeDue() { const r = await db.query('UPDATE item_identity SET payload = NULL, purged_at = now() WHERE payload IS NOT NULL AND purge_after <= now() RETURNING request_id'); return r.length; }   // only a date set on purpose; none is set today
+async function erase(requestId) { const r = await db.query('UPDATE item_identity SET payload = NULL, purged_at = now() WHERE request_id = $1 AND payload IS NOT NULL RETURNING person', [requestId]); return r.length; }
 
-module.exports = { CONSENT, KEEP_DAYS, parse, save, open, readiness, purgeDue, validId, validDate };
+module.exports = { CONSENT, erase, parse, save, open, readiness, purgeDue, validId, validDate };

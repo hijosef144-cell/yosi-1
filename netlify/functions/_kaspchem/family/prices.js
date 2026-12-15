@@ -6,7 +6,7 @@ const { HttpError } = require('../http');
 const { cleanText } = require('../validate');
 const T = require('../../../../kaspchem/assets/price-text.js');
 
-const MODELS = ['fixed', 'percent', 'percent_min', 'range', 'quote'];
+const MODELS = ['fixed', 'percent', 'percent_min', 'percent_or', 'range', 'quote', 'free'];
 const COLS = 'item_key, service_id, professional_id, offer_key, label, price, price_model AS model, percent_low, percent_high, minimum_amount, basis_text, headline, terms_text, open_question, source_note, shown, approved_by, approved_at, updated_by, updated_at';
 
 async function all() { return db.query('SELECT ' + COLS + ' FROM price_list'); }
@@ -39,9 +39,9 @@ async function save(me, key, b, content, audit) {
   const model = String(b.model || ''); if (!MODELS.includes(model)) throw bad('bad_model', 'יש לבחור איך נקבע המחיר.');
   const r = { price: null, percent_low: null, percent_high: null, minimum_amount: null, basis_text: null, headline: null };
   if (model === 'fixed') r.price = amount(b.price, 'את המחיר בשקלים', 1e6);
-  if (model === 'percent' || model === 'percent_min' || model === 'range') { r.percent_low = amount(b.percent_low, 'את האחוז', 100); r.basis_text = text(b.basis_text, 80, 'ממה מחושב האחוז'); }
+  if (model === 'percent' || model === 'percent_min' || model === 'percent_or' || model === 'range') { r.percent_low = amount(b.percent_low, 'את האחוז', 100); r.basis_text = text(b.basis_text, 80, 'ממה מחושב האחוז'); }
   if (model === 'range') { r.percent_high = amount(b.percent_high, 'את האחוז הגבוה', 100); if (r.percent_high <= r.percent_low) throw bad('bad_range', 'האחוז השני צריך להיות גבוה מהראשון.'); }
-  if (model === 'percent_min') r.minimum_amount = amount(b.minimum_amount, 'את סכום המינימום', 1e6);
+  if (model === 'percent_min' || model === 'percent_or') r.minimum_amount = amount(b.minimum_amount, 'את סכום המינימום', 1e6);
   if (model === 'quote') { r.headline = text(b.headline, 80, 'הנוסח'); if (!r.headline) throw bad('headline_required', 'יש לכתוב איך המחיר נקבע, למשל ״לפי מורכבות התיק״.'); }
   const terms = text(b.terms_text, 300, 'תנאי התמחור'), label = text(b.label, 160, 'שם השירות') || x.service, question = text(b.question, 300, 'מה עוד צריך להחליט'), source = text(b.source, 600, 'מקור המחיר'), show = b.shown === true;
   await db.query(`INSERT INTO price_list (item_key, service_id, professional_id, offer_key, label, price, price_model, percent_low, percent_high, minimum_amount, basis_text, headline, terms_text, open_question, source_note, shown, approved_by, approved_at, updated_by)
