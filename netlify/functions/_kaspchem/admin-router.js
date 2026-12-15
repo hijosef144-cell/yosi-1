@@ -527,6 +527,7 @@ async function handle(event, me) {
     return fail(404, 'not_found');
   } catch (e) {
     if (e instanceof HttpError) return fail(e.status, e.code, e.userMessage);
+    if (e && /managed_in_case/.test(String(e.message))) return fail(409, 'managed_in_case', 'הבקשה הזו מנוהלת בתיק משפחה. המצב ונותן השירות משתנים רק שם.'); // family route
     logError('admin', e);
     return fail(500, 'server_error');
   }

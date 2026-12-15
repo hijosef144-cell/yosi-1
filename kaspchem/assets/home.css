@@ -2,13 +2,10 @@
  * Order on the page: the entrance (headline, one sentence, one button, the glass), what one can start with, the figures, what a family asks before trusting. */
 
 /* ---- the header on this page: the two things a visitor asks for stay on a phone too; the partner stays below and at the foot ---- */
-.top nav a.parent { display: inline-flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.25; }
-.top .parent-go { font-size: .75rem; color: var(--gold-l); }
 .top .bsd { position: absolute; top: .2rem; right: .45rem; font-size: .72rem; line-height: 1; color: #a9cbc6; }
 @media (max-width: 559px) {
   .top nav { gap: .9rem; }
   .top nav a:not(.parent) { display: inline-flex; align-items: center; min-height: 40px; white-space: nowrap; font-size: .92rem; }
-  .top nav a.parent { display: none; }
   .top .brand-logo { width: 8.8rem; height: auto; }
 }
 
@@ -24,15 +21,14 @@
 /* the one thing to press */
 .qk-tile { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 4.4rem; padding: .6rem 2.8rem; border-radius: 999px; color: var(--ink); text-decoration: none;
   background: linear-gradient(180deg, var(--gold-l), var(--gold)); box-shadow: 0 .35rem 0 #8a5d0c, 0 1.2rem 2.4rem rgba(0,0,0,.32); transition: transform .15s ease, box-shadow .15s ease, filter .2s ease; }
-.qk-tile .qk-h { display: grid; line-height: 1.3; font-family: var(--font-body); font-size: 1rem; overflow-wrap: normal; }
-.qk-tile .qk-h-a { font-size: .95rem; font-weight: 500; }
-.qk-tile .qk-h-b { font-size: 1.4rem; font-weight: 800; }
+.qk-tile .qk-h { line-height: 1.3; font-family: var(--font-body); font-size: 1.4rem; font-weight: 800; overflow-wrap: normal; }
 .qk-tile:hover { filter: brightness(1.05); }
 .qk-tile:active { transform: translateY(.2rem); box-shadow: 0 .15rem 0 #8a5d0c, 0 .6rem 1.2rem rgba(0,0,0,.3); }
 .qk-tile:focus-visible, .hm-else:focus-visible { outline: 3px solid var(--gold-l); outline-offset: 4px; }
 .hm-fine { margin: 1.1rem 0 0; color: #a9cbc6; font-size: .98rem; }
 .hm-fine .qk-sub { color: inherit; font-size: inherit; }
-.hm-else { display: inline-flex; align-items: center; min-height: 44px; color: var(--gold-l); text-underline-offset: .35em; }
+.hm-else { display: inline-flex; align-items: center; justify-content: center; min-height: 4.4rem; padding: .6rem 2rem; border: 2px solid var(--gold); border-radius: 999px; color: var(--gold-l); font-size: 1.2rem; font-weight: 700; text-align: center; text-decoration: none; transition: background .2s ease; }
+.hm-else:hover { background: rgba(227,176,75,.16); }
 
 /* ---- the glass over the things a family can check (home-lens.js moves it) ---- */
 .lens { position: relative; aspect-ratio: 1.08; width: 100%; max-width: 40rem; justify-self: end; container-type: inline-size; }
@@ -51,7 +47,7 @@
   .lens { order: 2; align-self: center; aspect-ratio: 1.6; margin-block: .3rem 1.2rem; }
   .hm-hero .what-h { order: 3; margin-top: .2rem; }
   .hm-act { order: 4; flex-direction: column; align-items: stretch; gap: .6rem; margin-top: 1.5rem; }
-  .hm-else { align-self: flex-start; }
+  .hm-else { width: 100%; min-height: 3.8rem; }
   .hm-fine { order: 5; margin-top: .7rem; }
   .qk-tile { width: 100%; }
   .lens-words span { left: var(--nx); top: var(--ny); font-size: 4.9cqw; }
@@ -68,7 +64,7 @@
 
 /* ---- what one can start with: three wide rows and two short lines, every questionnaire one press away ---- */
 .hm-topics { background: #f7fbfa; padding: clamp(2.6rem, 4vw, 4rem) 0 clamp(3rem, 6vw, 5rem); }
-.hm-topics h2, .hm-trust h2 { font-size: clamp(1.9rem, 3.2vw, 3rem); font-weight: 900; text-wrap: balance; }
+.hm-topics h1, .hm-topics h2, .hm-trust h2 { font-size: clamp(1.9rem, 3.2vw, 3rem); font-weight: 900; text-wrap: balance; }
 .hm-lead { margin: .6rem 0 0; color: #41625f; }
 .hm-doors { list-style: none; margin: 2rem 0 0; padding: 0; border-top: 2px solid var(--ink); }
 .hm-doors li { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr) auto; gap: .4rem 2rem; align-items: center; padding: 1.6rem 0; border-bottom: 1px solid var(--line); }
@@ -91,6 +87,21 @@
 @media (max-width: 56rem) {
   .hm-doors li { grid-template-columns: minmax(0, 1fr); gap: .6rem; padding: 1.35rem 0; }
 }
+
+/* the page of the areas: all of them at once, under the list */
+.hm-allin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.2rem 2rem; margin: 2.4rem 0 0; padding: 1.6rem 1.8rem 1.8rem; border-radius: 24px; background: radial-gradient(40rem 20rem at 20% 0%, #155259, var(--deep) 70%); color: #fff; }
+.hm-allin h2 { font-size: clamp(1.5rem, 2.4vw, 2.1rem); } .hm-allin p { margin: .3rem 0 0; color: #cfe3e0; }
+
+/* ---- "do you need help in some other field?": a letter to a person ---- */
+.hm-ask { background: linear-gradient(180deg, #fff7e3, #fdebc0); border-block: 3px solid var(--gold); padding: clamp(2.2rem, 4vw, 3.4rem) 0; }
+.hm-ask .wrap { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1.4rem 2.4rem; }
+.hm-ask-art { width: 10.5rem; height: auto; fill: none; stroke: #0a2a2f; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.hm-ask-art .p { fill: #fff; } .hm-ask-art .e { fill: #7fd0c7; } .hm-ask-art .l { stroke: #b98417; } .hm-ask-art .c { fill: #e3b04b; } .hm-ask-art .h { fill: #fff; stroke-width: 2; }
+.hm-ask h2 { font-size: clamp(1.7rem, 2.9vw, 2.6rem); font-weight: 900; } .hm-ask-say p { margin: .4rem 0 0; max-width: 52ch; font-size: 1.12rem; }
+.hm-ask-go { display: grid; justify-items: center; gap: .5rem; margin: 0; } .hm-ask-go .btn { min-width: 14rem; min-height: 3.6rem; font-size: 1.15rem; } .hm-ask-mail { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: var(--ink); text-underline-offset: .3em; }
+@media (max-width: 56rem) { .hm-ask .wrap { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; } .hm-ask-art { width: 8.5rem; } .hm-ask-go { width: 100%; } .hm-ask-go .btn { width: 100%; max-width: 26rem; } }
+@media (prefers-reduced-motion: no-preference) { html:not(.a11y-still) .hm-ask-art .p, html:not(.a11y-still) .hm-ask-art .l { animation: hmLetter 4.5s ease-in-out infinite; } }
+@keyframes hmLetter { 0%, 100% { transform: translateY(5px); } 50% { transform: translateY(-3px); } }
 
 /* ---- before trusting ---- */
 .hm-trust { background: #fff; padding: clamp(3.2rem, 7vw, 6rem) 0; }

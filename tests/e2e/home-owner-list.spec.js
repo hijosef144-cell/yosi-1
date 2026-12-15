@@ -54,6 +54,12 @@ test('requests open and no provider offered yet: a request can be left, so the o
   }
 });
 
+test('a letter to a person: the banner stands on the home page and on the page of the areas, and opens a message to the official address', async ({ page }) => {
+  for (const url of ['/kaspchem', '/kaspchem/topics']) {
+    await page.goto(url); const b = page.locator('#ask-us'); await expect(b).toContainText('זקוקים לעזרה בתחום מסוים?'); await expect(b).toContainText('בסייעתא דשמיא'); await expect(b.locator('.btn')).toHaveAttribute('href', 'mailto:A2682426824@gmail.com'); await expect(b.locator('.hm-ask-mail')).toHaveText('A2682426824@gmail.com'); await noHScroll(page);
+  }
+});
+
 test('the address: shown large, copied with one press, and the mail link opens a message to it', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/kaspchem#contact');
@@ -67,14 +73,15 @@ test('the address: shown large, copied with one press, and the mail link opens a
   for (const b of await page.locator('.contact-actions > *').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
 });
 
-test('Matzpen Kalkali opens in a new tab; the quick questionnaire opens from the entrance', async ({ page }) => {
+test('Matzpen Kalkali opens in a new tab from its own logo; the full check opens from the entrance', async ({ page }) => {
   await page.goto('/kaspchem');
   const out = page.locator('a[href^="https://matzpenkalkali.com"]');
-  await expect(out).toHaveCount(3);
-  for (let i = 0; i < 3; i++) { await expect(out.nth(i)).toHaveAttribute('target', '_blank'); await expect(out.nth(i)).toHaveAttribute('rel', 'noopener noreferrer'); }
+  await expect(out).toHaveCount(2);
+  for (let i = 0; i < 2; i++) { await expect(out.nth(i)).toHaveAttribute('target', '_blank'); await expect(out.nth(i)).toHaveAttribute('rel', 'noopener noreferrer'); }
+  await expect(page.locator('.top a[href*="matzpen"]')).toHaveCount(0); const logo = page.locator('.foot .foot-pro img'); await logo.scrollIntoViewIfNeeded(); await expect(logo).toBeVisible(); await expect(logo).toHaveAttribute('alt', 'מצפן כלכלי'); const b = await logo.boundingBox(); if (page.viewportSize().width > 900) { expect(b.x + b.width / 2).toBeLessThan(page.viewportSize().width / 2); expect((await page.locator('.foot-own .foot-logo').boundingBox()).x).toBeGreaterThan(b.x + b.width); }   // at the left, opposite Kaspchem's own
+  const [opened] = await Promise.all([page.context().waitForEvent('page'), page.locator('.foot-pro').click()]); await opened.close(); await expect(page).toHaveURL(/\/kaspchem$/);   // a new tab; this page stays
   await page.locator('.hm-hero a.qk-tile').click();
-  await expect(page).toHaveURL(/\/kaspchem\/check\/quick$/);
-  await expect(page.locator('.opt').first()).toBeVisible();
+  await expect(page).toHaveURL(/\/kaspchem\/family$/);
 });
 
 test('the header stays on top and never covers the target of an anchor', async ({ page }) => {
@@ -125,21 +132,19 @@ test('the two floating buttons: accessibility is a small round button at the low
   await expect(page.locator('#a11y-panel')).toBeHidden();
 });
 
-test('what one can start with: three rows and two short links, then the two self-help lines; right to left, easy to press, nothing sticks out', async ({ page }, ti) => {
+test('the page of the areas: three rows and two short links, then the two self-help lines; right to left, easy to press, nothing sticks out', async ({ page }, ti) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/kaspchem');
-  await expect(page.locator('#pick')).toHaveText('במה אפשר להתחיל?');
+  await page.goto('/kaspchem'); await expect(page.locator('#tiles')).toHaveCount(0); await page.locator('.hm-else').click(); await expect(page).toHaveURL(/\/kaspchem\/topics$/);
+  await expect(page.locator('#pick')).toHaveText('בחר את התחום שאתה רוצה להתחיל'); await expect(page.locator('.hm-allin a')).toHaveAttribute('href', '/kaspchem/family');
   await expect(page.locator('#tiles > li')).toHaveCount(3);
   await expect(page.locator('#tiles h3')).toHaveText(['מס וביטוח לאומי', 'דירה ומשכנתא', 'פנסיה, ביטוח וחסכונות']);
   await expect(page.locator('a.tile')).toHaveText(['מסים והחזרים', 'ביטוח לאומי', 'סיוע בשכר דירה', 'מחזור משכנתא/משכנתא חדשה', 'ביטוחים ופנסיה', 'חיסכון והשקעה', 'כספים אבודים', 'תלוש וזכויות עובדים', 'הוצאות הבית']);
   await expect(page.locator('.strip-go > span')).toHaveText(['בוא נבדוק איך לסדר את זה', 'בוא נראה מאיפה מתחילים בעסק שלך']);
   await expect(page.locator('.strip[data-strip="business"] .strip-note')).toHaveText('בינתיים: הכוונה לעשייה עצמאית בלבד.');
-  for (const b of await page.locator('a.tile, .strip-go, .hm-else').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+  for (const b of await page.locator('a.tile, .strip-go').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
   const first = await page.evaluate(() => { const li = document.querySelector('#tiles > li'); const x = (e) => e.getBoundingClientRect(); return { name: x(li.querySelector('h3')), go: x(li.querySelector('.hm-do')) }; });
   if (page.viewportSize().width > 900) expect(first.name.left).toBeGreaterThan(first.go.right - 1);   // right to left: the name, then at the end the links
   else expect(first.go.top).toBeGreaterThan(first.name.bottom - 1);                                      // on a phone one under the other
-  await page.locator('.hm-else').click();
-  await expect(page.locator('#pick')).toBeInViewport();
   await noHScroll(page);
   await page.screenshot({ path: `tests/shots/${ti.project.name}-home-topics.png`, fullPage: true });
   expect(errors).toEqual([]);
@@ -147,7 +152,7 @@ test('what one can start with: three rows and two short links, then the two self
 
 test('a link of the list goes straight to its questionnaire', async ({ page }) => {
   for (const id of ['mortgage', 'tax-refunds', 'housing', 'household', 'savings-investment', 'lost-funds']) {
-    await page.goto('/kaspchem');
+    await page.goto('/kaspchem/topics');
     await page.locator(`a.tile[data-tile="${id}"]`).click();
     await expect(page).toHaveURL(new RegExp('/kaspchem/check/' + id + '$'));
     await expect(page.locator('.opt').first()).toBeVisible();
@@ -156,9 +161,9 @@ test('a link of the list goes straight to its questionnaire', async ({ page }) =
 
 test('a strip opens a short choice: only what exists, closed by the button, the backdrop or Escape, and focus comes back', async ({ page }, ti) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/kaspchem'); await arriveAll(page);
+  await page.goto('/kaspchem/topics'); await arriveAll(page);
   const want = { bureaucracy: ['https://www.gov.il/he/service/tax-coordination-online', '/kaspchem/check/national-insurance', '/kaspchem/check/tax-refunds'],
-    business: ['https://www.gov.il/he/service/reporting-and-payment-2025-annual-tax-report-for-individuals', 'https://www.gov.il/he/service/itc-2216a', '/kaspchem/check/quick'] };
+    business: ['https://www.gov.il/he/service/reporting-and-payment-2025-annual-tax-report-for-individuals', 'https://www.gov.il/he/service/itc-2216a', '/kaspchem/family'] };
   for (const [id, hrefs] of Object.entries(want)) {
     const go = page.locator(`.strip[data-strip="${id}"] .strip-go`), dialog = page.locator('#choose-' + id);
     await go.scrollIntoViewIfNeeded(); await go.click();
@@ -174,7 +179,7 @@ test('a strip opens a short choice: only what exists, closed by the button, the 
     await dialog.getByRole('button', { name: 'סגירה' }).click(); await expect(dialog).toBeHidden(); await expect(go).toBeFocused();
     await go.press('Enter'); await expect(dialog).toBeVisible(); await page.keyboard.press('Escape'); await expect(dialog).toBeHidden(); await expect(go).toBeFocused();
     await go.click(); await expect(dialog).toBeVisible(); await page.mouse.click(4, 4); await expect(dialog).toBeHidden();
-    await expect(page).toHaveURL(/\/kaspchem$/);
+    await expect(page).toHaveURL(/\/kaspchem\/topics$/);
   }
   await page.locator('.strip[data-strip="bureaucracy"] .strip-go').click();
   await page.locator('#choose-bureaucracy a[href="/kaspchem/check/national-insurance"]').click();
@@ -216,8 +221,8 @@ test('no motion with the system setting or with animations stopped here, and wit
     await page.waitForTimeout(3200);
     expect(await glassAt(page)).toBe(a);
     if (o.noScript) {
-      await page.locator('.strip[data-strip="business"] .strip-go').click();
-      await expect(page).toHaveURL(/\/kaspchem\/check\/quick$/);
+      await page.goto('/kaspchem/topics'); await page.locator('.strip[data-strip="business"] .strip-go').click();
+      await expect(page).toHaveURL(/\/kaspchem\/family$/);
     }
     await ctx.close();
   }

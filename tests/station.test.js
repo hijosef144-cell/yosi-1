@@ -158,7 +158,7 @@ test('privacy: the station scripts send nothing anywhere (no POST, no beacon, no
     assert.doesNotMatch(src, /method\s*:\s*['"]POST|localStorage\.setItem|sessionStorage\.setItem/, name + ' sends and stores nothing');
   }
   assert.doesNotMatch(st, /\bfetch\s*\(/, 'station.js makes no request of its own (it only loads its own style and the QR script)');
-  assert.deepEqual([...start.matchAll(/fetch\(\s*'([^']+)'/g)].map((m) => m[1]), ['/api/kaspchem/config']);
+  assert.deepEqual([...start.matchAll(/fetch\(\s*'([^']+)'/g)].map((m) => m[1]), ['/api/kaspchem/family/content', '/api/kaspchem/config'], 'two public reads: is the full check open, and the configuration');
   assert.doesNotMatch(st + start, /https?:\/\/(?!www\.w3\.org)[a-z0-9.-]+\.[a-z]{2,}/i, 'no outside address is written in the scripts');
 });
 

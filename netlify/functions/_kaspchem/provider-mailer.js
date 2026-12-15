@@ -77,9 +77,10 @@ async function send(msg, ctx) {
   if (d.mode === 'sink') {
     const nodemailer = require('nodemailer');
     const t = nodemailer.createTransport({ jsonTransport: true });   // builds the full message, has no network
-    const info = await t.sendMail({ from: 'כספכם (תיבת בדיקות) <sink@kaspchem.invalid>', to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html, headers: m.headers });
+    const info = await t.sendMail({ from: 'כספכם (תיבת בדיקות) <sink@kaspchem.invalid>', to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html, headers: m.headers, attachments: m.attachments });
     const parsed = JSON.parse(info.message); const s = ensureSink();
     const rec = { id: s.box.length + 1, at: new Date().toISOString(), mode: 'sink', intended_to: m.to, replyTo: m.replyTo || null, subject: m.subject, text: m.text, html, from: parsed.from || null, headers: parsed.headers || null, messageId: info.messageId || (parsed.messageId || null) };
+    if (m.attachments) rec.attachments = m.attachments.map((a) => ({ filename: a.filename, type: a.contentType, cid: a.cid || null, size: a.content.length, content: a.content.toString('base64') }));
     s.box.push(rec);
     if (s.dir) { try { const fs = require('fs'), path = require('path'); fs.mkdirSync(s.dir, { recursive: true }); fs.writeFileSync(path.join(s.dir, String(rec.id).padStart(4, '0') + '.json'), JSON.stringify(rec, null, 1)); } catch (e) { logError('mail-sink', e); } }
     return { mode: 'sink', messageId: rec.messageId || ('sink-' + rec.id) };
@@ -89,7 +90,7 @@ async function send(msg, ctx) {
   try { transport = liveFactory ? liveFactory() : require('nodemailer').createTransport({ service: 'gmail', auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD }, connectionTimeout: 4000, greetingTimeout: 4000, socketTimeout: 5000 }); }
   catch (e) { throw Object.assign(new Error('mail transport failed'), { code: 'mail_failed', cause: e, delivery: 'not_sent' }); }
   try {
-    const info = await withTimeout(transport.sendMail({ from: { name: 'כספכם', address: process.env.GMAIL_USER }, to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html, headers: m.headers }), SEND_TIMEOUT_MS());
+    const info = await withTimeout(transport.sendMail({ from: { name: 'כספכם', address: process.env.GMAIL_USER }, to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html, headers: m.headers, attachments: m.attachments }), SEND_TIMEOUT_MS());   // attachments: only the certificate of the family route has them (the picture and its PDF, made here)
     return { mode: 'live', messageId: (info && info.messageId) || null };
   } catch (e) { throw Object.assign(new Error('mail failed'), { code: 'mail_failed', cause: e, delivery: delivery(e) }); }
 }

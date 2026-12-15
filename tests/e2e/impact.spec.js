@@ -37,7 +37,7 @@ test('counter: absent while switched off, even with data; the headline stays as 
   await page.goto('/kaspchem'); await page.waitForTimeout(500);
   await expect(page.locator('#impact')).toBeHidden();
   expect(await page.evaluate(() => document.body.innerText)).not.toContain('₪');
-  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
+  await expect(page.locator('#h .sr')).toHaveText([S1, 'לא חבל?', S2, S3].join(' '));
   await noHScroll(page);
   expect(await (await request.get('/api/kaspchem/impact')).json()).toEqual({ ok: true, enabled: false });
 });
@@ -56,7 +56,8 @@ test('counter: shows exactly two figures, families and shekels (agorot only when
   await expect(sec.locator('#imp-money .imp-cap')).toHaveText('נחסכו או הושגו עבור משפחות');
   await expect(sec.locator('#imp-money .imp-v')).toHaveText('3,000.50 ₪', { timeout: 6000 });    // the count-up ends on the exact figure
   const hhmm = new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jerusalem' }).format(new Date(api.as_of));
-  await expect(page.locator('#imp-upd')).toHaveText('נכון ל־' + hhmm);
+  await expect(page.locator('#imp-upd')).toHaveText('נכון להיום בשעה ' + hhmm);   // the hour of Israel at which the figures were computed
+  await page.route('**/api/kaspchem/impact', (x) => x.fulfill({ json: { ...api, as_of: '2026-03-01T22:30:00.000Z' } })); await page.reload(); await expect(page.locator('#imp-upd')).toHaveText('נכון ל־2.3.2026 בשעה 00:30'); await page.unroute('**/api/kaspchem/impact'); await page.reload();   // figures of another day never say "today"
   const txt = await sec.innerText();
   for (const gone of ['בזמן אמת', 'מתעדכן אחת לשעה', 'חיסכון שנתי', 'החזרים', 'כספים שאותרו', 'בנפרד לפי סוג']) expect(txt).not.toContain(gone);
   await expect(sec.locator('[data-kind], .imp-kind, .imp-kinds, .imp-lab')).toHaveCount(0);   // the three kind boxes are gone
@@ -138,12 +139,12 @@ test('headline: sentence 3 stays OFF even with the counter on (there is no hones
   await expect(page.locator('#h')).toHaveClass(/tw-done/, { timeout: 20000 });
   await expect(page.locator('#h .tw-t')).toHaveText(S1);                                        // rests on sentence 1, as without data
   await expect(page.locator('#impact')).toBeVisible({ timeout: 6000 });                          // the counter itself still appears once the answer arrives
-  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
+  await expect(page.locator('#h .sr')).toHaveText([S1, 'לא חבל?', S2, S3].join(' '));
   expect(await page.evaluate(() => document.body.innerText)).not.toContain('ברגע זה');
   // a fast answer: the same
   await page.unroute('**/api/kaspchem/impact'); await page.route('**/api/kaspchem/impact', (r) => r.continue());
   await page.reload(); await expect(page.locator('#impact')).toBeVisible(); await page.waitForTimeout(1500);
-  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
+  await expect(page.locator('#h .sr')).toHaveText([S1, 'לא חבל?', S2, S3].join(' '));
   expect(await page.evaluate(() => typeof window.KaspHeadline.impact + typeof window.KaspHeadline.setThird)).toBe('functionfunction');  // the hook is still there
 });
 
@@ -151,8 +152,8 @@ test('counter: a failing endpoint leaves the page exactly as before', async ({ p
   await page.route('**/api/kaspchem/impact', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"ok":false}' }));
   await page.goto('/kaspchem'); await page.waitForTimeout(900);
   await expect(page.locator('#impact')).toBeHidden();
-  await expect(page.locator('#h .sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);
-  await expect(page.locator('.tile')).toHaveCount(9);
+  await expect(page.locator('#h .sr')).toHaveText([S1, 'לא חבל?', S2, S3].join(' '));
+  await expect(page.locator('a.qk-tile')).toBeVisible(); await expect(page.locator('#ask-us')).toBeVisible();
 });
 
 // ---------------- dashboard tab ----------------

@@ -71,9 +71,11 @@ async function start(port, opts) {
         const out = await require('../netlify/functions/' + FUNCS[m[1]]).handler(event, context);
         res.writeHead(out.statusCode, out.headers); return res.end(out.body);
       }
+      if (p.startsWith('/api/kaspchem/family/')) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end('{"ok":false,"error":"not_open"}'); }   // the family route is closed here, with the answer of the real function (tests/family-demo-server.js runs it open)
       if (/^\/kaspchem\/check\/[a-z-]+\/?$/.test(p)) p = '/kaspchem/check.html';
       else if (p === '/kaspchem' || p === '/kaspchem/') p = '/kaspchem/index.html';
       else if (p === '/kaspchem/station') p = '/kaspchem/station.html'; // the stand's start screen (Netlify serves it without .html)
+      else if (p === '/kaspchem/topics' || p === '/kaspchem/family') p += '.html';   // the page of the areas and the full check (Netlify serves them without .html)
       else if (/^\/kaspchem\/guides\/[a-z-]+$/.test(p)) p += '.html'; // the guides (Netlify serves them without .html)
       else if (p === '/admin/kaspchem' || p === '/admin/kaspchem/') p = '/admin/kaspchem/index.html';
       else if (p === '/admin/' ) p = '/admin/index.html';   // the content administration (Netlify Identity links land here)

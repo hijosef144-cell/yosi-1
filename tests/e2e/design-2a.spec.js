@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 
 // Stage 2a: typed headline (three fixed lines; the sentence with a number stays off), the single short caveat on results, ring + coin jar around the question.
 // Runs at 360 / 390 / 768 / 1440 (all projects). No data is sent anywhere; nothing here needs the database.
-const S1 = 'אתה זורק כסף לפח...', S2 = 'כולם חוגגים על הכסף שלך!', S3 = 'למה לתת להם לקחת?'; // owner decision 8 of 10.11 and issue #19, word for word
+const S1 = 'אתה זורק כסף לפח...', ASK = 'לא חבל?', S2 = 'כולם חוגגים על הכסף שלך!', S3 = 'למה לתת להם לקחת?'; // owner decision 8 of 10.11, issue #19 and remark 1 of 14.12, word for word
 const pick = async (page, label) => {
   const prev = await page.locator('.q h1').first().textContent();
   if (label === 'דלג על השאלה') await page.locator('#dp-skip').click(); else await page.getByRole('radio', { name: label, exact: true }).first().click();
@@ -14,15 +14,16 @@ const nothingSticksOut = async (page) => expect(await page.evaluate(() => { cons
 const frac = (page) => page.locator('.kp-ring:visible').first().getAttribute('data-frac').then(Number);
 const coins = (page) => page.locator('.kp-jar:visible').first().getAttribute('data-coins').then(Number);
 
-test('headline: loops through its three lines until the visitor acts, then rests on line 1; no sentence with a number; the page does not move', async ({ page }) => {
+test('headline: loops through its lines until the visitor acts, then rests on line 1; no sentence with a number; the page does not move', async ({ page }) => {
   await page.goto('/kaspchem');
   const h1 = page.locator('#h');
-  await expect(h1.locator('.sr')).toHaveText(S1 + ' ' + S2 + ' ' + S3);               // screen readers get every enabled sentence, once
+  await expect(h1.locator('.sr')).toHaveText([S1, ASK, S2, S3].join(' '));               // screen readers get every enabled sentence, once
   await expect(h1.locator('.tw-vis')).toHaveAttribute('aria-hidden', 'true');           // the typed layer is decoration
   await expect(h1.locator('.tw-cur')).toHaveText('_');
   await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(400); // fonts settled: the reserved height is final
   const h0 = (await h1.boundingBox()).height;
-  await expect(h1.locator('.tw-t')).toHaveText(S2, { timeout: 12000 });               // line 2 is typed...
+  await expect(h1.locator('.tw-t')).toHaveText(ASK, { timeout: 12000 });               // the short question right after line 1...
+  await expect(h1.locator('.tw-t')).toHaveText(S2, { timeout: 12000 });
   await expect(h1.locator('.tw-t')).toHaveText(S3, { timeout: 12000 });               // ...then line 3...
   await expect(h1.locator('.tw-t')).toHaveText(S1, { timeout: 12000 });               // ...and the loop comes back to line 1 (no end of its own)
   await expect(h1).not.toHaveClass(/tw-done/);
@@ -38,7 +39,6 @@ test('headline: loops through its three lines until the visitor acts, then rests
   expect(look.curTop).toBeLessThan(look.txtBottom - 4);                                // the cursor is on a text line, never alone on a line of its own
   expect(await page.evaluate(() => document.body.innerText)).not.toContain('ברגע זה');  // sentence 3 stays off until stage 3
   expect(await page.evaluate(() => /\d/.test(document.getElementById('h').innerText))).toBe(false); // no number anywhere in the headline
-  await expect(page.locator('.tile')).toHaveCount(9);
   await noHScroll(page);
 });
 
@@ -68,12 +68,12 @@ test('headline: any interaction stops the animation and shows the resting senten
   await expect(page.locator('#h .tw-t')).toHaveText(S1);
 });
 
-test('headline: with reduced motion nothing is animated and all three sentences are simply shown', async ({ browser }, ti) => {
+test('headline: with reduced motion nothing is animated and all the sentences are simply shown', async ({ browser }, ti) => {
   const ctx = await browser.newContext({ baseURL: ti.project.use.baseURL, viewport: ti.project.use.viewport, reducedMotion: 'reduce', locale: 'he-IL' });
   const page = await ctx.newPage();
   await page.goto('/kaspchem');
   await expect(page.locator('#h')).toHaveClass(/tw-static/);
-  await expect(page.locator('#h .tw-line')).toHaveText([S1, S2, S3]);
+  await expect(page.locator('#h .tw-line')).toHaveText([S1, ASK, S2, S3]);
   await expect(page.locator('#h .tw-cur')).toHaveCount(0);
   await noHScroll(page);
   await ctx.close();

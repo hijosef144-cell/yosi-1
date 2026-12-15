@@ -100,6 +100,9 @@ test('admin-router.js differs from the live version in exactly these places: the
     return '';
   });
   assert.equal(five.length, 4, 'the four item 5 blocks are there'); assert.equal(sha(five.join('')), '1219c1766535c753', 'the item 5 blocks are pinned');
+  // the family route: the one line that turns the database's own refusal (a request that is managed in its case) into a plain 409 instead of a server error
+  const caseLine = src.split('\n').filter((l) => l.endsWith('// family route')); assert.equal(caseLine.length, 1); assert.match(caseLine[0], /^    if \(e && \/managed_in_case\/\.test\(String\(e\.message\)\)\) return fail\(409, 'managed_in_case', '[^']+'\); \/\/ family route$/);
+  src = src.split('\n').filter((l) => !l.endsWith('// family route')).join('\n');
   const wired = src.split('\n').filter((l) => /^const overview = require\('\.\/admin-overview-routes'\);|^overview\.register\(on\);$/.test(l));
   assert.equal(wired.length, 2, 'the read-only routes are registered once');
   src = src.split('\n').filter((l) => !wired.includes(l)).join('\n').replace('r.created_at, r.updated_at, r.consent_marketing', 'r.created_at, r.consent_marketing');

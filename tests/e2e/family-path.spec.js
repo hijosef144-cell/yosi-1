@@ -17,7 +17,7 @@ async function pick(page, label) {
   await page.waitForFunction((p) => { const h = document.querySelector('.q h1'); return !h || h.textContent !== p; }, prev);
 }
 async function runTaxCheck(page) {
-  await page.goto('/kaspchem');
+  await page.goto('/kaspchem/topics');
   await page.locator('a[href="/kaspchem/check/tax-refunds"]').first().click();   // the home tile: found by its address, not its wording (the tile wording was rewritten in PR 34)
   await expect(page).toHaveURL(/\/kaspchem\/check\/tax-refunds/);
   await pick(page, 'שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)');

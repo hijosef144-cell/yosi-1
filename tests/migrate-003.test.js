@@ -15,7 +15,8 @@ const { upTo002 } = require('./fixtures/migrations-002.js');
 test.after(closeAll);
 
 const ROOT = path.join(__dirname, '..');
-const FULL = M.loadMigrations(), ROLLBACK = fs.readFileSync(path.join(ROOT, 'db', 'rollback', '003-price-race-guard.rollback.sql'), 'utf8');
+const ALL = M.loadMigrations(), FULL = { problems: ALL.problems, migrations: ALL.migrations.filter((m) => m.id < '004') },   // this file is about the state right after 003; 004 has its own
+  ROLLBACK = fs.readFileSync(path.join(ROOT, 'db', 'rollback', '003-price-race-guard.rollback.sql'), 'utf8');
 const open = [];
 const mkdb = () => { const pg = new PGlite(); open.push(pg); return { pg, q: async (t, p) => (await pg.query(t, p || [])).rows }; };
 test.after(async () => { for (const pg of open) { try { await pg.close(); } catch (e) { /* closed */ } } });

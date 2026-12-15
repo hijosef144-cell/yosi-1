@@ -207,7 +207,7 @@ function evaluate(phase, rawState, rawBefore, opts) {
   return { ok: problems.length === 0, problems };
 }
 
-module.exports = { APPLY, ROLLBACK, NEW_APP, NEW_RELATIONS, CHANGED, CLOSED, BASE_TODAY, NEON_TARGET, productionTarget, MIGRATION_003, MIGRATIONS, historyOf, loadStatements, statementsOf, sql, stateSql, guardsSql, evaluate, parseState, sha256 };
+module.exports = { APPLY, ROLLBACK, NEW_APP, NEW_RELATIONS, CHANGED, CLOSED, BASE_TODAY, BASE_SEQUENCES, NEON_TARGET, productionTarget, MIGRATION_003, MIGRATIONS, historyOf, loadStatements, statementsOf, sql, stateSql, guardsSql, evaluate, parseState, sha256 };
 
 // ---- command line ---------------------------------------------------------------------------------------------------------------------------------------------
 // --target production --expect-endpoint=ep-... [--after-003]: the production target (the endpoint is never read from this file). Without --target the temporary branch's target is used, and on any other database its guards refuse.

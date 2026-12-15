@@ -1,11 +1,11 @@
 (function () {
   'use strict';
-  // A link that opens a short choice: the two self-help lines under the questionnaires, and the main button. Nothing here sends or stores anything.
-  function chooser(link, box, when) {
+  // A link that opens a short choice: the two self-help lines of the page of the areas. Nothing here sends or stores anything.
+  function chooser(link, box) {
     if (!link || !box || typeof box.showModal !== 'function') return; // an old browser keeps the plain link
     link.addEventListener('click', function (e) {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // "open in a new tab" stays what it is
-      if (when && !when()) return; // nothing to choose from: the plain link
+      if (link.getAttribute('data-live')) return; // the service is here now (topics.js): the plain link
       e.preventDefault(); box.showModal();
     });
     box.addEventListener('click', function (e) { if (e.target === box || e.target.closest('.ch-x, a.out')) box.close(); }); // outside the panel, the close button, or a page that opens beside this one
@@ -18,16 +18,8 @@
       chooser(link, document.getElementById(link.getAttribute('data-choose')));
     });
   }
-  // The main button (owner, 11.12): while the extended check is open it asks which of the two checks. This browser remembers that it was open (a flag, nothing
-  // personal), so a returning visitor gets the choice even before the config answers.
-  var main = document.querySelector('a.qk-tile'), pick = document.getElementById('choose-check'), deepOpen = false;
-  function offerChoice(on) {
-    deepOpen = on;
-    if (!main || !pick) return;
-    if (on) main.setAttribute('aria-haspopup', 'dialog'); else { main.removeAttribute('aria-haspopup'); if (pick.open) pick.close(); }
-  }
-  chooser(main, pick, function () { return deepOpen; });
-  try { offerChoice(localStorage.getItem('kasp:dp') === '1'); } catch (e) {}
+  // The main button leads straight to the full check (owner, 14.12): no choice between two checks.
+  try { localStorage.removeItem('kasp:dp'); } catch (e) {}
   // the address: one press copies it. The button appears only where copying works; the address itself is always on the page and selects with one press.
   function copying() {
     var btn = document.getElementById('contact-copy'), mail = document.getElementById('contact-mail'), said = document.getElementById('contact-said'), back = 0;
@@ -68,10 +60,6 @@
       var open = !!(c.settings && c.settings.legal_approved === true);
       document.documentElement.classList.toggle('kasp-open', open);
       if (open) providers(c, checks);
-      // The extended check (stage 5) is offered only when the config says it is switched on and can run.
-      var dpOn = !!(c.settings && c.settings.deep_enabled === true && (c.topics || []).some(function (t) { return t.kind === 'deep'; }));
-      offerChoice(dpOn);
-      try { if (dpOn) localStorage.setItem('kasp:dp', '1'); else localStorage.removeItem('kasp:dp'); } catch (e) {}
       // Legal-entity details are shown only if an admin entered them (nothing is assumed about registration or who receives payments).
       var d = c.settings && c.settings.org_details;
       if (d) ['org-details', 'org-details-foot'].forEach(function (id) { var el = document.getElementById(id); if (el) { el.textContent = d; el.hidden = false; } });
