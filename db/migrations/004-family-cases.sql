@@ -173,12 +173,12 @@ CREATE TABLE IF NOT EXISTS case_links (
 CREATE TABLE IF NOT EXISTS item_identity (
   request_id        BIGINT NOT NULL REFERENCES case_items(request_id) ON DELETE CASCADE,
   person            TEXT NOT NULL CHECK (person IN ('me','husband','wife')),
-  payload           TEXT,                                 -- AES-256-GCM; emptied after the hand-over or at purge_after
+  payload           TEXT,                                 -- AES-256-GCM; kept until the family asks to erase it (no automatic erasure, the owner 15.12.2026)
   consent_version   TEXT,
   consent_at        TIMESTAMPTZ,
   provided_at       TIMESTAMPTZ,
   handed_over_at    TIMESTAMPTZ,
-  purge_after       TIMESTAMPTZ,
+  purge_after       TIMESTAMPTZ,                          -- unused: nothing erases by date
   purged_at         TIMESTAMPTZ,
   authorization_state TEXT NOT NULL DEFAULT 'pending' CHECK (authorization_state IN ('pending','link_sent','signed')),
   authorization_at  TIMESTAMPTZ,

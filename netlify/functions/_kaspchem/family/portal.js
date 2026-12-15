@@ -154,7 +154,6 @@ const FIGURES = `SELECT ci.professional_id, count(*) FILTER (WHERE ci.status = '
   FROM case_items ci LEFT JOIN case_outbox o ON o.kind = 'provider_referral' AND o.case_id = ci.case_id AND o.professional_id = ci.professional_id WHERE ci.route = 'provider'`;
 const figure = (r) => ({ fresh: r ? r.fresh : 0, open: r ? r.open : 0, completed: r ? r.completed : 0, closed_other: r ? r.closed_other : 0, overdue: r ? r.overdue : 0, median_hours: r && r.median_hours != null ? Math.round(Number(r.median_hours) * 10) / 10 : null });
 async function providerHome(me) {
-  await identity.purgeDue();
   const items = await db.query(`SELECT ci.request_id, ci.case_id, ci.title, ci.status, ci.status_changed_at, ${LATER} AS later, c.contact_name AS name, (SELECT o.sent_at FROM case_outbox o WHERE o.kind = 'provider_referral' AND o.case_id = ci.case_id AND o.professional_id = ci.professional_id) AS received_at
     FROM case_items ci JOIN family_cases c ON c.id = ci.case_id WHERE ${THEIRS} ORDER BY ci.request_id DESC LIMIT 500`, [me.professionalId]);
   const [f] = await db.query(FIGURES + ' AND ci.professional_id = $1 GROUP BY ci.professional_id', [me.professionalId]);

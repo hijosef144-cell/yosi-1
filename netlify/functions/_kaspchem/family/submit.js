@@ -148,7 +148,6 @@ async function submit(event, b) {
     const target = made.find((m) => m.offer_key === idItem.key);
     try { if (target) await identity.save(Number(target.request_id), ids, CONSENT_WITH_ID); } catch (e) { logError('family-identity', e); }
   }
-  await identity.purgeDue();
   const sent = await outbox.deliverCase(caseId, event), trouble = Object.values(sent).some((s) => s !== 'sent');
   await opsAlert('התקבלה פנייה משפחתית חדשה', 'תיק מספר ' + caseId + ', ' + rows.length + ' שירותים. הפרטים זמינים בדשבורד בלבד.' + (trouble ? ' לפחות הודעה אחת לא נשלחה: נדרשת בדיקה.' : ''));
   return answerFor(caseId, typed, { duplicates: dupTitles });

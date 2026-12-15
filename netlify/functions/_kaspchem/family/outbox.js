@@ -116,7 +116,6 @@ const DUE = `INSERT INTO case_outbox (dedupe_key, kind, case_id, professional_id
     AND EXISTS (SELECT 1 FROM case_items ci WHERE ci.case_id = o.case_id AND ci.professional_id = o.professional_id AND ci.route = 'provider' AND ci.status = 'new' AND ci.first_acknowledged_at IS NULL AND NOT COALESCE((ci.flags->>'later')::boolean, false))
   ON CONFLICT (dedupe_key) DO NOTHING RETURNING id, case_id, professional_id`;
 async function remind(event) {
-  await identity.purgeDue();   // the same run empties identity details whose time is over. Nothing runs this by itself yet: today it is a button in the administration (a schedule is a step before release)
   if (!(await context(event)).switchOpen) return { due: 0, sent: 0, stopped: true };   // a reminder that cannot go out is not used up
   await db.query(DUE, [String(REMIND_AFTER_HOURS)]);
   const due = await db.query("SELECT id, case_id, professional_id FROM case_outbox WHERE kind = 'provider_reminder' AND state IN ('queued','failed','blocked') AND last_error IS DISTINCT FROM 'nothing_open' AND attempts < $1 ORDER BY id", [MAX_ATTEMPTS]);

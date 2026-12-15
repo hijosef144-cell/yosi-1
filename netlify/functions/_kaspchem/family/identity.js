@@ -59,7 +59,6 @@ async function readiness(requestId) {
   const persons = rows.map((r) => ({ person: r.person, provided: r.here || r.handed, waiting_here: r.here, handed_over: r.handed, authorization: r.authorization_state }));
   return { persons, qualified: persons.every((p) => p.provided && p.authorization === 'signed'), leads: 1 };
 }
-async function purgeDue() { const r = await db.query('UPDATE item_identity SET payload = NULL, purged_at = now() WHERE payload IS NOT NULL AND purge_after <= now() RETURNING request_id'); return r.length; }   // only a date set on purpose; none is set today
 async function erase(requestId) { const r = await db.query('UPDATE item_identity SET payload = NULL, purged_at = now() WHERE request_id = $1 AND payload IS NOT NULL RETURNING person', [requestId]); return r.length; }
 
-module.exports = { CONSENT, erase, parse, save, open, readiness, purgeDue, validId, validDate };
+module.exports = { CONSENT, erase, parse, save, open, readiness, validId, validDate };
