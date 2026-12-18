@@ -42,7 +42,7 @@ async function route(req, url, headers, event, testUser, later) {
   if (method === 'POST' && path === '/certificate') return certificate(event, b);
   if (method === 'POST' && path === '/results') return results.send(event, headers, b);
   if (method === 'POST' && path === '/stop') return contact.stop(b);   // the link in a reminder: stops the messages, no sign-in (s-16)   // the results-only mail (s-9): no case, no provider, no account
-  if (method === 'GET' && path === '/ways') { const call = await voice.ready(event); return { email: true, voice: call, demo: call || undefined, turnstile: call && process.env.TURNSTILE_SITE_KEY ? process.env.TURNSTILE_SITE_KEY : undefined }; }   // the ways into the family's personal area that really work now
+  if (method === 'GET' && path === '/ways') { const call = await voice.ready(event); return { email: true, voice: call, demo: call && voice.demo() ? true : undefined, turnstile: call && process.env.TURNSTILE_SITE_KEY ? process.env.TURNSTILE_SITE_KEY : undefined }; }   // the ways into the family's personal area that really work now
   if (method === 'POST' && path === '/code') return portal.requestCode(event, b, later);
   if (method === 'POST' && path === '/enter') return portal.verifyCode(event, b);
   if (method === 'POST' && path === '/leave') return portal.logout(headers, b.role);

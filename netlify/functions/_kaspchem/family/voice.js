@@ -32,6 +32,8 @@ const CAPS = () => ({ perHour: Number(process.env.VOICE_CAP_NUMBER_HOUR) || 3, p
   newPerDay: Number(process.env.VOICE_CAP_NEW_NUMBER_DAY) || 3, ipNumbersDay: Number(process.env.VOICE_CAP_IP_NUMBERS_DAY) || 3, signupDay: Number(process.env.VOICE_CAP_SIGNUP_DAY) || 50 });
 let sink = null, sinkPlayback = 'off', sinkN = 0;   // local servers and tests only; sinkPlayback: what the box answers about replay ('off' or 'fail')
 const setSink = (on, o) => { sink = on ? [] : null; sinkPlayback = (o && o.playback) || 'off'; };
+// true only while calls go to the local box (local servers, tests): the page then says that no real call is made
+const demo = () => sink !== null;
 const calls = () => (sink || []).slice();
 
 function transport() {
@@ -166,4 +168,4 @@ function strangers(ours, theirs) {
   return theirs.filter((t) => !known.has(String(t.callId || '')) && !known.has(String(t.campaignId || '')));
 }
 
-module.exports = { TRIES, settle, playbackNow, retryPlayback, playbackFailed, killed, SWITCH, TEMPLATE, OWN_NUMBER, ready, dial, destination, human, strangers, setSink, calls, spoken, allowed, transport, numberKey };
+module.exports = { demo, TRIES, settle, playbackNow, retryPlayback, playbackFailed, killed, SWITCH, TEMPLATE, OWN_NUMBER, ready, dial, destination, human, strangers, setSink, calls, spoken, allowed, transport, numberKey };
