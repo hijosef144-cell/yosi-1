@@ -6,7 +6,7 @@ Standalone product inside matzpenkalkali.com. Static pages + Netlify Functions +
 |---|---|
 | `/kaspchem` | public landing (10 tiles) |
 | `/kaspchem/check/<topic>` | questionnaire → result → lead form (all on one screen) |
-| `/admin/kaspchem/` | admin dashboard (Netlify Identity, role `admin`) |
+| `/admin/kaspchem/` | admin dashboard (Google sign-in; roles: main administrator, office, station — see below) |
 | `/api/kaspchem/{config,lead,admin/*}` | functions in `netlify/functions/kaspchem-*.js` |
 
 ## Local development & tests (no real DB, no production)
@@ -15,11 +15,15 @@ Standalone product inside matzpenkalkali.com. Static pages + Netlify Functions +
 - Questionnaire seed: edit `scripts/gen-kaspchem-seed.js`, run it, it rewrites `kaspchem/content/topics.json`.
 
 ## Environment variables (Netlify → Site settings; never commit)
-`KASPCHEM_DATABASE_URL` (dedicated Neon DB), `KASPCHEM_ADMIN_EMAILS` (comma list: you + your father), `KASPCHEM_HASH_SALT` (random string), optional `KASPCHEM_NOTIFY_EMAILS` (+ existing `GMAIL_USER`/`GMAIL_APP_PASSWORD`; notification mail contains no personal data).
+`KASPCHEM_DATABASE_URL` (dedicated Neon DB), `KASPCHEM_ADMIN_EMAILS` (comma list of the main administrators), `KASPCHEM_HASH_SALT` (random string), optional `KASPCHEM_NOTIFY_EMAILS` (+ existing `GMAIL_USER`/`GMAIL_APP_PASSWORD`; notification mail contains no personal data).
 
 ## Launch checklist
 1. Create a NEW Neon project/database for Kaspchem only; set `KASPCHEM_DATABASE_URL`; run `node scripts/kaspchem-migrate.js` (it refuses to run against a DB holding non-Kaspchem tables).
-2. Netlify Identity: registration = **Invite only**; invite two users; set each user's role `admin` (Identity → user → app_metadata roles).
+2. Administration sign-in is **Google only** (`google-auth.js`; `KASPCHEM_GOOGLE_CLIENT_ID`, `KASPCHEM_GOOGLE_CLIENT_SECRET`, `KASPCHEM_SESSION_SECRET`, `KASPCHEM_ADMIN_ORIGIN`). Netlify Identity is not used.
+   Roles, checked by the server on every request (`staff.js`, `permissions.js`):
+   - **main administrator** — the addresses in `KASPCHEM_ADMIN_EMAILS`; everything. Nobody becomes one from a screen.
+   - **office** and **station** workers — rows of `staff_members` (migration 008), added and revoked by a main administrator in "ניהול המערכת → צוות והרשאות". A revoked worker is refused at once, also with an open session.
+   - Every route an office or station worker may use is listed in `permissions.js`; anything not listed is refused to them (closed by default). A station worker reaches only the cases assigned to them (taken in at their station, or located with the full phone and the full e-mail).
 3. Node 24 is set in `netlify.toml` (Neon driver needs >=19, Node 18) — verify the existing site still deploys on a deploy preview first.
 4. Have a lawyer finalize `privacy.html` / `terms.html` (marked DRAFT) and the consent wording; if the wording changes, bump `CONSENT_VERSION` in `kaspchem-lead.js`.
 5. Settings → legal-entity details (optional free text, shown on the public page only if filled; enter only after the legal structure and who receives payments are confirmed).

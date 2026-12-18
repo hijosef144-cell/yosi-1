@@ -15,7 +15,7 @@ const sideways = (page) => page.evaluate(() => document.documentElement.scrollWi
 const measure = (page, selector) => page.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return { width: b.width, left: b.left, right: b.right, top: b.top, bottom: b.bottom, share: b.width / document.documentElement.clientWidth, rem: b.width / parseFloat(getComputedStyle(document.documentElement).fontSize) }; }, selector);
 const rows = (page) => page.evaluate(() => { const tops = [].map.call(document.querySelectorAll('#tiles > li'), (li) => Math.round(li.offsetTop)); return tops.filter((t, i) => tops.indexOf(t) === i).length; });
 
-test('home page: the content follows the window, nothing sticks out, and the button under the headline; the page of the areas in three rows', async ({ page }) => {
+test('home page: the content follows the window, nothing sticks out, and the button under the headline; the page of the areas in eight rows, one per area (SEO L3, owner 16.12)', async ({ page }) => {
   await figures(page);
   for (const [w, h] of SIZES) {
     const at = `${w}x${h}`;
@@ -28,7 +28,7 @@ test('home page: the content follows the window, nothing sticks out, and the but
     if (w >= 1280) expect(quick.bottom, at + ': the quick button is in the first screen').toBeLessThanOrEqual(h);
     // no card, button or heading is cut: what it holds fits inside it
     expect(await page.evaluate(() => [].filter.call(document.querySelectorAll('a.tile, .strip-go, .qk-tile, .hm-doors li, .disclosure, .contact, .imp-fam, h1, h2, h3'), (e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'visible').map((e) => e.className || e.tagName)), at).toEqual([]);
-    await page.goto('/kaspchem/topics'); expect(await sideways(page), at + ' areas').toBeLessThanOrEqual(0); expect(await rows(page), at).toBe(3);
+    await page.goto('/kaspchem/topics'); expect(await sideways(page), at + ' areas').toBeLessThanOrEqual(0); expect(await rows(page), at).toBe(8);
     expect(await page.evaluate(() => [].filter.call(document.querySelectorAll('a.tile, .strip-go, .qk-tile, .hm-doors li, h1, h2, h3'), (e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'visible').map((e) => e.className || e.tagName)), at + ' areas').toEqual([]);
   }
 });

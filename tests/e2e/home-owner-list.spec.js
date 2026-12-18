@@ -132,13 +132,15 @@ test('the two floating buttons: accessibility is a small round button at the low
   await expect(page.locator('#a11y-panel')).toBeHidden();
 });
 
-test('the page of the areas: three rows and two short links, then the two self-help lines; right to left, easy to press, nothing sticks out', async ({ page }, ti) => {
+// SEO L3 (owner approved 16.12.2026): the page of the areas shows the eight areas, each card leading to the area page
+const AREAS = require('../../kaspchem/content/area-pages.json').areas;
+test('the page of the areas: the eight area cards, then the two self-help lines; right to left, easy to press, nothing sticks out', async ({ page }, ti) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/kaspchem'); await expect(page.locator('#tiles')).toHaveCount(0); await page.locator('.hm-else').click(); await expect(page).toHaveURL(/\/kaspchem\/topics$/);
-  await expect(page.locator('#pick')).toHaveText('בחר את התחום שאתה רוצה להתחיל'); await expect(page.locator('.hm-allin a')).toHaveAttribute('href', '/kaspchem/family');
-  await expect(page.locator('#tiles > li')).toHaveCount(3);
-  await expect(page.locator('#tiles h3')).toHaveText(['מס וביטוח לאומי', 'דירה ומשכנתא', 'פנסיה, ביטוח וחסכונות']);
-  await expect(page.locator('a.tile')).toHaveText(['מסים והחזרים', 'ביטוח לאומי', 'סיוע בשכר דירה', 'מחזור משכנתא/משכנתא חדשה', 'ביטוחים ופנסיה', 'חיסכון והשקעה', 'כספים אבודים', 'תלוש וזכויות עובדים', 'הוצאות הבית']);
+  await expect(page.locator('#pick')).toHaveText('בחר את התחום שאתה רוצה להתחיל'); await expect(page.locator('.hm-allin a')).toHaveAttribute('href', '/kaspchem/full-check');
+  await expect(page.locator('#tiles > li')).toHaveCount(8);
+  await expect(page.locator('#tiles h3')).toHaveText(AREAS.map((a) => a.name));
+  await expect(page.locator('a.tile')).toHaveText(AREAS.map((a) => 'לפרטים ולבדיקה בתחום ' + a.name));   // the area name is read by screen readers only (the heading shows it)
   await expect(page.locator('.strip-go > span')).toHaveText(['בוא נבדוק איך לסדר את זה', 'בוא נראה מאיפה מתחילים בעסק שלך']);
   await expect(page.locator('.strip[data-strip="business"] .strip-note')).toHaveText('בינתיים: הכוונה לעשייה עצמאית בלבד.');
   for (const b of await page.locator('a.tile, .strip-go').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
@@ -150,12 +152,13 @@ test('the page of the areas: three rows and two short links, then the two self-h
   expect(errors).toEqual([]);
 });
 
-test('a link of the list goes straight to its questionnaire', async ({ page }) => {
-  for (const id of ['mortgage', 'tax-refunds', 'housing', 'household', 'savings-investment', 'lost-funds']) {
+test('a card of the list goes to its area page, which leads on to the focused entry of that area (SEO L3)', async ({ page }) => {
+  for (const a of AREAS) {
     await page.goto('/kaspchem/topics');
-    await page.locator(`a.tile[data-tile="${id}"]`).click();
-    await expect(page).toHaveURL(new RegExp('/kaspchem/check/' + id + '$'));
-    await expect(page.locator('.opt').first()).toBeVisible();
+    await page.locator(`a.tile[href="/kaspchem/topics/${a.slug}"]`).click();
+    await expect(page).toHaveURL(new RegExp('/kaspchem/topics/' + a.slug + '$'));
+    await expect(page.locator('h1')).toHaveText(a.name);
+    await expect(page.locator('a.btn').first()).toHaveAttribute('href', '/kaspchem/family?entry=focus&area=' + a.slug);
   }
 });
 

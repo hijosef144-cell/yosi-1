@@ -61,7 +61,7 @@
 
   function set(f, opts) {
     f = Math.max(0, Math.min(1, Number(f) || 0));
-    if (!(opts && opts.back)) f = Math.max(f, last);
+    if (!(opts && (opts.back || opts.exact))) f = Math.max(f, last);   // the older checks never move back; the family questionnaire asks for its exact fraction
     last = f;
     // two frames: freshly inserted elements first paint their previous state, so the change animates
     requestAnimationFrame(function () { requestAnimationFrame(function () {

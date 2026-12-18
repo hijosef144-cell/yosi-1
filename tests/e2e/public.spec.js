@@ -34,7 +34,8 @@ const closeGate = (page) => page.route('**/api/kaspchem/config', async (route) =
 test('the page of the areas: RTL, no horizontal scroll', async ({ page }, ti) => {
   await page.goto('/kaspchem/topics');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.locator('.tile')).toHaveCount(9);
+  await expect(page.locator('.tile')).toHaveCount(8);   // the eight areas, each to its own page (SEO L3, the owner's h5); areas with no service and rent aid stay hidden (owner, 15.12)
+  for (const gone of ['housing', 'lost-funds', 'payslip-rights', 'household']) await expect(page.locator('a[href="/kaspchem/check/' + gone + '"]')).toHaveCount(0);
   await noHScroll(page);
   await shot(page, ti, 'landing');
 });
@@ -42,7 +43,7 @@ test('the page of the areas: RTL, no horizontal scroll', async ({ page }, ti) =>
 test('landing: reduced motion keeps tiles static', async ({ browser, baseURL }, ti) => {
   const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: ti.project.use.viewport });
   const page = await ctx.newPage(); await page.goto(baseURL + '/kaspchem/topics');
-  await expect(page.locator('.tile')).toHaveCount(9);
+  await expect(page.locator('.tile')).toHaveCount(8);
   await expect(page.locator('#tiles')).not.toHaveClass(/reveal/);
   await expect(page.locator('#tiles > li').last()).toHaveCSS('opacity', '1');
   await ctx.close();

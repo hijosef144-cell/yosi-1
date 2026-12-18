@@ -102,8 +102,8 @@ test('the home page: the full logo with the official slogan in the footer (320 p
   assert.match(html, /<meta property="og:image:width" content="1200">/); assert.match(html, /<meta property="og:image:height" content="630">/);
   assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
   for (const f of PAGES) assert.ok(!/matzpenkalkali\.com\/images|2אייקון/.test(read(f)), f + ': no image of Matzpen Calkali is used as Kaspchem\'s');
-  // the page title and the description are search wording, not the brand line: the wording of the approved 1.1 plan (item 6, owner 7.12)
-  assert.match(html, /<title>כספכם – בדיקת זכויות, החזרים וחיסכון למשפחה<\/title>/);
+  // the page title: until 15.12 search wording (1.1 plan, item 6); since the owner's SEO decision of 15.12 it is the name and the official slogan
+  assert.match(html, /<title>כספכם \| אל תוותרו על שלכם<\/title>/);   // owner, 15.12 (SEO decision, option ב): the name and the official slogan, no final full stop
 });
 
 test('the logo never stands on white: the header and footer are dark; when the soft header of PR 35 turns light, the logo sits on its own plate in the palette\'s deep turquoise; in print the plate is kept', () => {
@@ -136,9 +136,13 @@ test('the official slogan is plain text with a normal full stop at the foot of e
 test('the site of Matzpen Calkali is exactly as it was: the root pages are byte-identical to the main branch (pinned), and the brand work adds no file or reference there', () => {
   const root = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && f !== '404.html').sort();   // 404.html belongs to the SEO work (PR 36), it is neutral and carries no brand
   const h = crypto.createHash('sha256');
-  for (const f of root) { h.update(f); h.update(read(f)); }
+  // owner, 15.12-16.12 (SEO-2 / ה7, R1): the two approved Kaspchem lines of index.html (footer and 'מי אני?') are the only change; the rest stays byte-identical
+  const withoutR1 = (f, t) => f !== 'index.html' ? t : t.replace(/ *<!-- כספכם \(owner, 15\.12-16\.12, SEO-2 \/ ה7\)[^\n]*\n(?: *<div class="mt-8">\n *<div class="card" id="kaspchem-partner">\n *<p [^\n]*\n *<\/div>\n *<\/div>\n\n| *<p class="text-\[11px\] text-gray-600">[^\n]*\n)/g, '');
+  for (const f of root) { h.update(f); h.update(withoutR1(f, read(f))); }
   // 1.1 (owner, 7.12: Google only): ONE line of index.html changed — the forwarder of Netlify Identity e-mail links now points at /admin/, the one place that still signs in that way. Nothing visible.
-  assert.equal(h.digest('hex').slice(0, 32), '7b61de6177e51b8bfd39e292021b3623', 'a root page changed: the owner said the Matzpen Calkali site stays unchanged');
+  // 18.12: main's own three changes to the Matzpen Calkali site (#44-#46, 20cb8ef) were merged into the release branch; the root pages are main's, byte for byte, but the Kaspchem lines (checked against origin/main before re-pinning)
+  // 18.12, later: main's #47 (78b7621, the hero button of the Matzpen Calkali site, index.html only) merged; the hash equals origin/main's root pages computed the same way (8c5d7320…)
+  assert.equal(h.digest('hex').slice(0, 32), '8c5d73206e4fffe838520b45668b7443', 'a root page changed: the owner said the Matzpen Calkali site stays unchanged');
   for (const f of root) assert.ok(!/kaspchem\/assets\/brand|og-image\.png.*kaspchem|אל תוותרו על שלכם/.test(read(f)), f + ' carries nothing of the new Kaspchem brand');
 });
 

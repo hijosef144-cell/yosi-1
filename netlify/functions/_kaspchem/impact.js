@@ -21,6 +21,7 @@
 //   shown publicly  = the switch (settings public.counter_enabled) is true AND (families > 0 OR amount > 0)
 // If baseline rows exist but no cutoff was ever saved, the automatic part is not counted (the typed numbers may already contain it).
 const db = require('./db');
+const testMarks = require('./test-marks');
 const { HttpError } = require('./http');
 
 const KEY = { flag: 'public.counter_enabled', cutoff: 'private.impact_baseline_cutoff', approval: 'private.impact_baseline_approval', reference: 'private.impact_reference_at' };
@@ -39,7 +40,7 @@ async function loadRows() {
   return db.query(
     `SELECT o.id, o.source, o.kind, o.amount::text AS amount, o.amount_basis, o.request_id, o.family_count, to_char(o.completed_on, 'YYYY-MM-DD') AS completed_on, o.created_at,
             (o.voided_at IS NOT NULL) AS voided, r.status AS request_status, r.applicant_id
-     FROM outcomes o LEFT JOIN treatment_requests r ON r.id = o.request_id ORDER BY o.id`);
+     FROM outcomes o LEFT JOIN treatment_requests r ON r.id = o.request_id WHERE ${testMarks.NOT_TEST('o.request_id')} ORDER BY o.id`);   // 15.12 (owner): a test request never counts
 }
 async function loadConfig() {
   const rows = await db.query('SELECT key, value FROM settings WHERE key = ANY($1::text[])', [MANAGED_KEYS]);
@@ -55,7 +56,7 @@ async function loadConfig() {
 }
 // Requests in status 'done' (used only to recognise a returning family; tiny table).
 async function loadDoneRequests() {
-  return db.query("SELECT id, applicant_id, to_char(created_at AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM-DD') AS created_on FROM treatment_requests WHERE status = 'done'");
+  return db.query("SELECT id, applicant_id, to_char(created_at AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM-DD') AS created_on FROM treatment_requests WHERE status = 'done' AND " + testMarks.NOT_TEST('id'));
 }
 
 // ---- the rules (pure) -------------------------------------------------------------------------------------------

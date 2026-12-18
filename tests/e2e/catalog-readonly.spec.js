@@ -218,10 +218,10 @@ test('the existing tabs are untouched and the catalog tab can be left and entere
 test('smoke of the admin screens: five areas, every screen of the older menu is still reachable, each with its own heading and without a JavaScript error', async ({ page }) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await open(page);
-  expect(await page.locator('#tabs button').evaluateAll((bs) => bs.map((b) => b.dataset.t))).toEqual(['dash', 'requests', 'providers', 'results', 'settings', 'out']);   // issue 23: five areas
-  for (const [key, heading] of [['dash', 'סקירה'], ['requests', 'פניות'], ['referrals', 'הפניות לספקים'], ['catalog', 'קטלוג ספקים'], ['pricing', 'תמחור'], ['impact', 'השפעה'], ['money', 'כסף והכנסות'], ['activity', 'פעילות אחרונה'], ['settings', 'הגדרות'], ['advanced', 'כלים מתקדמים'], ['forms', 'עריכת שאלונים'], ['deep', 'בדיקה מעמיקה'], ['audit', 'יומן שינויים'], ['mailtest', 'בדיקת דואר אליי'], ['services', 'קטלוג שירותים'], ['pros', 'בעלי מקצוע']]) {
+  expect(await page.locator('#tabs button').evaluateAll((bs) => bs.map((b) => b.dataset.t))).toEqual(['control', 'families', 'providers', 'admin', 'out']);   // the owner's four entries (17.12)
+  for (const [key, heading] of [['dash', 'מרכז השליטה'], ['requests', 'פניות'], ['referrals', 'הפניות לספקים'], ['catalog', 'קטלוג ספקים'], ['pricing', 'תמחור'], ['impact', 'השפעה'], ['money', 'כסף והכנסות'], ['activity', 'פעילות אחרונה'], ['settings', 'הגדרות'], ['advanced', 'כלים מתקדמים'], ['forms', 'עריכת שאלונים'], ['deep', 'בדיקה מעמיקה'], ['audit', 'יומן שינויים'], ['mailtest', 'בדיקת דואר אליי'], ['services', 'קטלוג שירותים'], ['pros', 'בעלי מקצוע']]) {
     await openScreen(page, key);
-    await expect(page.locator('#view h1').first(), key).toHaveText(heading); await expect(page.locator('#tabs button[aria-current=page]'), key).toHaveAttribute('data-t', AREA_OF[key] || 'settings');
+    await expect(page.locator('#view h1').first(), key).toHaveText(heading); await expect(page.locator('#tabs button[aria-current=page]'), key).toHaveAttribute('data-t', AREA_OF[key] || 'admin');
     await expect(page.locator('#view')).not.toContainText(/undefined|\[object|NaN/);
     if (key === 'deep') await expect(page.locator('#view #dp-panel')).toBeVisible();   // the readiness panel moved to the advanced tools
   }

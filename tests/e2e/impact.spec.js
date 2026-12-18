@@ -312,8 +312,7 @@ test('marking a request done opens a small dialog with ONE money field; saving a
   await expect(page.locator('.drawer')).toContainText('2,000 ₪');
   pub = await (await request.get('/api/kaspchem/impact')).json(); expect([pub.families, pub.amount]).toEqual([3, 3000]);
   // remove
-  page.once('dialog', (d) => d.accept());
-  await page.locator('.drawer #orem').click();
+  await page.locator('.drawer #orem').click(); await expect(page.locator('.drawer #orem')).toHaveText('לחיצה נוספת מסירה את הסכום מהמונה'); await page.locator('.drawer #orem').click();
   await expect(page.locator('.drawer')).toContainText('לא נרשם סכום');
   pub = await (await request.get('/api/kaspchem/impact')).json(); expect([pub.families, pub.amount]).toEqual([2, 1000]);
   // and the tab's quiet line follows
@@ -443,10 +442,8 @@ test('old data with two amounts on one request: the drawer shows the total with 
   const r = await request.put(A + `/requests/${id}/outcome`, { headers: ADM, data: { amount: '5' } });
   expect(r.status()).toBe(409); expect((await r.json()).error).toBe('several_outcomes');
   expect(await publicTotals(request)).toEqual([3, 2150.5]);                                        // nothing lost
-  let msg = ''; page.once('dialog', (d) => { msg = d.message(); d.accept(); });
-  await dr.locator('#orem').click();
+  await dr.locator('#orem').click(); await expect(dr.locator('#orem')).toHaveText('לחיצה נוספת מסירה את כל הסכומים של הטיפול'); await dr.locator('#orem').click();
   await expect(page.locator('.drawer')).toContainText('לא נרשם סכום');
-  expect(msg).toBe('להסיר את כל הסכומים של הטיפול?');
   expect(await publicTotals(request)).toEqual([2, 1000]);
   // a request that already has amounts: marking it done opens no dialog (nothing hidden is overwritten)
   const id2 = await lead(request, phoneFor(ti), 'בדיקת בלי חלון');

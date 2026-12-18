@@ -57,7 +57,7 @@ async function everyRoute(o, status, error) {
     if (error) assert.equal(r.body.error, error, method + ' ' + route);
     assert.deepEqual(Object.keys(r.body).sort().filter((k) => !['ok', 'error', 'message'].includes(k)), [], method + ' ' + route + ' told something to a refused caller');
   }
-  assert.deepEqual(statements, [], 'a refused caller must not reach the database');
+  assert.deepEqual(statements.filter((s) => !/FROM staff_members WHERE lower\(email\) = \$1 AND revoked_at IS NULL/.test(s)), [], 'a refused caller must not reach the database (the role lookup by address, staff roles 17.12, is the one read allowed)');
 }
 
 test('the list is the whole administration', () => {

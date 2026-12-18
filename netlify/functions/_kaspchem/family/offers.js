@@ -77,12 +77,12 @@ const available = (st) => { const a = {}; Object.keys(st).forEach((k) => { if (s
 
 // What the browser receives: an allow-list. Working notes, sources, the owner's review remarks and unconfirmed preparation lists stay here.
 const pick = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined) r[k] = o[k]; }); return r; };
-const option = (o) => pick(o, ['id', 'label', 'note', 'icon', 'exclusive', 'no', 'showIf', 'offers']);
+const option = (o) => pick(o, ['id', 'label', 'note', 'icon', 'exclusive', 'no', 'showIf', 'offers', 'conflicts']);
 function publicContent(c, st) {
   return {
-    id: c.id, name: c.name, version: c.versionLabel, modules: c.modules, entries: Object.fromEntries(Object.entries(c.entries).filter((e) => !e[1].off)), messages: c.messages,   // an entrance that is off (the quick check) is not sent at all
-    questions: c.questions.map((q) => Object.assign(pick(q, ['id', 'module', 'scope', 'text', 'help', 'info', 'multi', 'showIf', 'person', 'type', 'flag', 'fields', 'total', 'totalOne', 'none']), { options: q.options.map(option) })),
-    offers: c.offers.map((o) => Object.assign(pick(o, ['key', 'module', 'modules', 'title', 'icon', 'reason', 'matches', 'subtypeLabels', 'subtypeReason', 'identity', 'creditCheck']), {
+    id: c.id, name: c.name, version: c.versionLabel, modules: c.modules, focusTry: c.focusTry, entries: Object.fromEntries(Object.entries(c.entries).filter((e) => !e[1].off)), messages: c.messages,   // an entrance that is off (the quick check) is not sent at all
+    questions: c.questions.map((q) => Object.assign(pick(q, ['id', 'module', 'scope', 'text', 'help', 'info', 'multi', 'showIf', 'person', 'type', 'flag', 'fields', 'total', 'totalOne', 'none', 'focus', 'free']), { options: q.options.map(option) })),
+    offers: c.offers.map((o) => Object.assign(pick(o, ['key', 'module', 'modules', 'title', 'focusTitle', 'icon', 'reason', 'matches', 'subtypeLabels', 'subtypeReason', 'identity', 'creditCheck']), {
       state: st[o.key].state, provider: st[o.key].state === 'open' ? st[o.key].provider.label : null, price: st[o.key].state === 'open' ? st[o.key].price : null,
       seen: mark(st[o.key]),
       shares: st[o.key].state === 'open' ? (o.fields || []).filter((f) => st[o.key].share.includes(f)).map((f) => { const q = c.questions.find((x) => x.id === f); return q.factLabel || q.text; }) : [] })),

@@ -51,9 +51,10 @@ test('everything arranged: nothing to do; everything skipped: we say that inform
   assert.equal(E.evaluate(topic, skipped).outcome, 'insufficient');
 });
 
-test('on the page of the areas the tile "חיסכון והשקעה" opens this questionnaire, and lost funds keep a tile of their own', () => {
+test('the page of the areas leads to the eight area pages (SEO L3, owner 16.12), no longer to this questionnaire; lost funds stay hidden from the public (owner, 15.12) but the questionnaires are kept', () => {
   const home = read('kaspchem/topics.html');
-  assert.ok(home.includes('<a class="tile" data-tile="savings-investment" data-area="save" href="/kaspchem/check/savings-investment">חיסכון והשקעה</a>'));
-  assert.ok(home.includes('<a class="tile" data-tile="lost-funds" href="/kaspchem/check/lost-funds">כספים אבודים</a>'));
+  assert.ok(!home.includes('/kaspchem/check/savings-investment') && home.includes('<a class="tile" href="/kaspchem/topics/child-savings">'), 'savings: the card of the area page');
+  assert.ok(!home.includes('/kaspchem/check/lost-funds'), 'lost funds: hidden');
+  assert.ok(JSON.parse(read('kaspchem/content/topics.json')).topics.some((t) => t.id === 'lost-funds'), 'the questionnaires themselves stay');
   assert.ok(read('kaspchem/assets/icons.js').includes("'savings-investment':"), 'the topic has a picture');
 });

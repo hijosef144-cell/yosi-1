@@ -27,7 +27,9 @@ test('each guide has one address, a search description, the six parts, the day i
     titles.add(/<title>([^<]+)<\/title>/.exec(h)[1]); descriptions.add(/<meta name="description" content="([^"]{40,})">/.exec(h)[1]);
     assert.deepEqual([...h.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]), ['למי זה מתאים', 'מה להכין', 'הצעדים, באתר הרשמי', 'מתי כדאי איש מקצוע', 'מה כספכם לא עושה', 'מדריכים קשורים'], s);
     assert.match(h, /נבדקו בתאריך <span dir="ltr">\d{2}\.\d{2}\.\d{4}<\/span>\. זה מידע כללי, לא ייעוץ ולא קביעת זכאות\./, s);
-    assert.match(h, /<a class="btn" href="\/kaspchem\/check\/[a-z-]+">/, s);
+    const shown = h.replace(/<!--[\s\S]*?-->/g, '');
+    if (['lost-money', 'arnona-discount'].includes(s)) assert.ok(!/\/kaspchem\/check\//.test(shown) && /<a class="btn" href="\/kaspchem\/check\/[a-z-]+">/.test(h), s + ': the way to a hidden area is kept as a comment only (owner, 15.12)');
+    else assert.match(shown, /<a class="btn" href="\/kaspchem\/check\/[a-z-]+">/, s);
     const related = [...h.split('מדריכים קשורים')[1].matchAll(/href="\/kaspchem\/guides\/([a-z-]+)"/g)].map((m) => m[1]);
     assert.equal(related.length, 2, s); assert.ok(related.every((r) => r !== s && SLUGS.includes(r)), s);
     assert.ok(!/<script(?![^>]*src="\/kaspchem\/assets\/site-tools\.js")/.test(h), s + ': no other script');
@@ -47,7 +49,7 @@ test('no amount is stated and every outside link is an official body (or the par
 
 test('the sitemap and the results know the same five guides; the home page shows none until the content is approved', () => {
   const locs = [...read('kaspchem/sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.deepEqual(locs, ['https://kaspchem.com/'].concat(SLUGS.map((s) => 'https://kaspchem.com/kaspchem/guides/' + s)));
+  assert.deepEqual(locs, ['https://kaspchem.com/', 'https://kaspchem.com/kaspchem/about'].concat(['https://kaspchem.com/kaspchem/topics'].concat(require('../kaspchem/content/area-pages.json').areas.map((a) => 'https://kaspchem.com/kaspchem/topics/' + a.slug), ['https://kaspchem.com/kaspchem/full-check']), SLUGS.map((s) => 'https://kaspchem.com/kaspchem/guides/' + s)));   // SEO L3 (owner 16.12): the area pages before the guides   // owner 16.12 (SEO L2): the about page after the home page
   assert.deepEqual([...read('kaspchem/index.html').matchAll(/href="\/kaspchem\/guides\/([a-z-]+)"/g)].map((m) => m[1]), [], 'owner, 10.12: the guides row is hidden on the home page');
   assert.deepEqual(RV.GUIDE_OF, Object.fromEntries(pages().map((p) => [p.slug, p.rules])), 'results-view.js offers a guide for exactly the findings the guide explains');
   assert.equal(RV.guideOf([{ id: 'tx-multi' }]), 'tax-refund'); assert.equal(RV.guideOf([{ id: 'nothing' }]), '');

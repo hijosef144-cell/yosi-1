@@ -156,12 +156,12 @@ test('what the screens are given by the real API contains no secret, and what th
 });
 
 test('the admin page is wired with a small focused change: one more tab, one more dispatch entry, one hand-over function; the existing tabs, the login and the api helper are unchanged', () => {
-  assert.match(ADMIN, /\['providers', 'נותני שירות ושירותים'\]/);
+  assert.match(ADMIN, /\['providers', 'נותני שירות'\]/);
   const tabs = /var TABS = (\[\[.*?\]\]);/.exec(ADMIN)[1];
-  assert.deepEqual([...tabs.matchAll(/\['([a-z]+)'/g)].map((m) => m[1]), ['dash', 'requests', 'providers', 'results', 'settings']);   // 4.12 (issue 23): five areas; the catalog is the first screen of 'providers', and every older screen is still dispatched below
-  const screens = /\(\{ (dash: dash[^}]*)\}\)\[t\]\(\);/.exec(ADMIN)[1].split(',').map((p) => p.split(':')[0].trim());
-  assert.deepEqual(screens, ['dash', 'requests', 'referrals', 'catalog', 'pricing', 'impact', 'money', 'activity', 'settings', 'advanced', 'forms', 'deep', 'services', 'pros', 'mailtest', 'audit', 'live', 'system', 'station', 'cases', 'offers', 'prices', 'portals']);   // 1.1 item 5: three read-only screens; the last four are the family route's (family-admin.js), in the menu only where that route is installed
-  assert.match(ADMIN, /var FIRST = \{ providers: 'catalog', results: 'impact' \};/);
+  assert.deepEqual([...tabs.matchAll(/\['([a-z]+)'/g)].map((m) => m[1]), ['control', 'families', 'providers', 'admin']);   // 4.12 (issue 23): five areas; the catalog is the first screen of 'providers', and every older screen is still dispatched below
+  const screens = /\(\{ (control: control[^}]*)\}\)\[t\]\(\);/.exec(ADMIN)[1].split(',').map((p) => p.split(':')[0].trim());
+  assert.deepEqual(screens, ['control', 'dash', 'families', 'staff', 'pricingOld', 'requests', 'referrals', 'catalog', 'pricing', 'impact', 'money', 'activity', 'settings', 'advanced', 'forms', 'deep', 'services', 'pros', 'mailtest', 'audit', 'live', 'system', 'station', 'cases', 'drafts', 'offers', 'prices', 'portals']);   // the four entries (17.12): every older screen is still dispatched
+  assert.match(ADMIN, /var FIRST = \{ providers: 'catalog', families: 'requests', admin: 'settings', dash: 'control' \};/);   // the owner's four entries (17.12)
   const handOver = /function catalog\(\) \{[\s\S]*?\n  \}\n/.exec(ADMIN)[0];
   assert.match(handOver, /window\.KaspchemCatalog\.open\(\{ api: api, view: view, fail: fail,/); assert.doesNotMatch(handOver, /api\('(POST|PUT|PATCH|DELETE)'/);
   // the login, the CSRF header for writes and the error handling of the existing tabs are exactly what they were
@@ -225,12 +225,12 @@ test('WHO MAY READ, on the real server code (the same entry point the site uses)
   for (const [m, p] of all) { const r = await call(m, p, null); assert.deepEqual([r.status, r.body && r.body.error], [401, 'unauthenticated'], 'no identity ' + m + ' ' + p); }
   for (const [m, p] of all) { const r = await call(m, p, 'stranger@example.test|admin'); assert.deepEqual([r.status, r.body && r.body.error], [403, 'forbidden'], 'stranger ' + m + ' ' + p); }
   for (const [m, p] of all) { const r = await call(m, p, 'yosi@example.test|admin', { 'x-test-user': 'YOSI@EXAMPLE.TEST.evil|admin' }); assert.equal(r.status, 403, 'a look-alike address is not an owner ' + p); }
-  assert.equal(rec.length, 0, 'not one statement reached the database for any of these ' + all.length * 3 + ' attempts');
+  assert.equal(rec.filter((r) => !/FROM staff_members WHERE lower\(email\) = \$1 AND revoked_at IS NULL/.test(r.t)).length, 0, 'not one statement reached the database for any of these ' + all.length * 3 + ' attempts (the role lookup by address is the one read allowed, staff roles 17.12)');
   // the owners list is the only door: with the role requirement on (KASPCHEM_REQUIRE_ROLE=1) a listed address without the admin role is refused too
   process.env.KASPCHEM_REQUIRE_ROLE = '1';
   try {
     for (const p of GET_PATHS) { const r = await call('GET', p, 'yosi@example.test|'); assert.deepEqual([r.status, r.body && r.body.error], [403, 'forbidden'], 'listed but no admin role ' + p); }
-    assert.equal(rec.length, 0, 'and still nothing was read');
+    assert.equal(rec.filter((r) => !/FROM staff_members WHERE lower\(email\) = \$1 AND revoked_at IS NULL/.test(r.t)).length, 0, 'and still nothing was read (but the role lookup by address)');
     assert.equal((await call('GET', '/catalog/overview', 'avi@example.test|admin')).status, 200, 'the second owner, with the role, reads');
   } finally { delete process.env.KASPCHEM_REQUIRE_ROLE; }
   // the switch closed: an owner gets the one "catalog_disabled" answer for every route; a stranger still gets "forbidden", never a hint about the switch

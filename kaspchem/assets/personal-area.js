@@ -19,18 +19,27 @@
   function fail(e) { if (e.status === 401) return enter('פג תוקף הכניסה. אפשר להיכנס שוב.'); var x = $('err'); if (x) { x.textContent = e.message; x.scrollIntoView({ block: 'nearest' }); } else app.innerHTML = '<div class="pa-box pa-enter"><h1>לא הצלחנו לטעון</h1><p>' + esc(e.status === 404 ? 'האזור האישי עדיין לא נפתח.' : e.message) + '</p></div>'; }
 
   /* ---------- entering ---------- */
+  // the link "stop the reminders" from a mail (s-16): no sign-in; the same answer whatever the link
+  var stopT = FAMILY ? new URLSearchParams(location.search).get('stop') : null;
+  if (stopT) { history.replaceState(null, '', location.pathname); api('POST', '/stop', { t: stopT }).then(function (j) { enter(j.message); }, function () { enter(); }); }
   function enter(note) {
     if (!FAMILY) return door(note, false);
-    api('GET', '/ways').then(function (w) { door(note, w.voice === true, w.demo === true); }, function (e) { if (e.status === 404) return fail(e); door(note, false); });
+    api('GET', '/ways').then(function (w) { door(note, w.voice === true, w.demo === true, w.turnstile); }, function (e) { if (e.status === 404) return fail(e); door(note, false); });
   }
-  function door(note, voice, demo) {
+  function door(note, voice, demo, siteKey) {
+    if (window.KaspMy) window.KaspMy.leave();   // signed out: the menu of the personal area goes, the page is the door again
     var ways = !FAMILY ? '' : '<fieldset class="pa-ways"><legend class="sr">איך תרצו לקבל את הקוד?</legend><label><input type="radio" name="way" value="email" checked><span>קוד לדוא״ל</span></label>' +
-      (voice ? '<label><input type="radio" name="way" value="voice"><span>קוד בשיחת טלפון<small>שיחה קולית שמקריאה את הקוד. מתאים גם לטלפון כשר.' + (demo ? ' הדגמה בלבד: לא מתבצעת שיחה אמיתית.' : '') + '</small></span></label>' : '<label class="off"><input type="radio" disabled><span>קוד בשיחת טלפון<small>לטלפון כשר. עדיין לא פעיל.</small></span></label>') + '</fieldset>';
-    app.innerHTML = '<form class="pa-box pa-enter" id="f" novalidate><h1>' + (FAMILY ? 'האזור האישי שלכם' : 'אזור נותני השירות') + '</h1><p>' + (FAMILY ? 'נכנסים עם קוד חד־פעמי. אין סיסמה.' : 'הכניסה לנותני שירות שהוזמנו, בקוד שנשלח לדוא״ל.') + '</p>' + (note ? '<p>' + esc(note) + '</p>' : '') + ways +
-      '<div id="by-email"><label class="pa-f" for="email">' + (FAMILY ? 'הדוא״ל שמסרתם בפנייה' : 'דוא״ל') + '</label><input type="email" id="email" dir="ltr" autocomplete="email"></div><div id="by-voice" hidden><label class="pa-f" for="phone">הטלפון שמסרתם בפנייה</label><input type="text" inputmode="tel" id="phone" dir="ltr" autocomplete="tel"></div><p class="err" id="err" role="alert"></p><button class="btn" type="submit" id="ask">שלחו לי קוד</button></form>';
+      (voice ? '<label><input type="radio" name="way" value="voice"><span>קוד בשיחת טלפון<small>שיחה קולית שמקריאה את הקוד. מתאים גם לטלפון כשר.' + (demo ? ' הדגמה בלבד: לא מתבצעת שיחה אמיתית.' : '') + '</small></span></label>' : '') + '</fieldset>';
+    if (FAMILY && !voice) ways = '';   // one way only (e-mail) until a calling service is connected: no choice is shown
+    app.innerHTML = '<form class="pa-box pa-enter" id="f" novalidate><h1>' + (FAMILY ? 'האזור האישי שלכם' : 'אזור נותני השירות') + '</h1><p>' + (FAMILY ? 'נכנסים עם קוד חד־פעמי שנשלח לדוא״ל. אין סיסמה. באזור האישי מוצגות כל הפניות שנשלחו עם כתובת הדוא״ל הזו, ולכן אם הכתובת משותפת לכמה אנשים, כל מי שנכנס איתה יראה אותן.' : 'הכניסה לנותני שירות שהוזמנו, בקוד שנשלח לדוא״ל.') + '</p>' + (note ? '<p>' + esc(note) + '</p>' : '') + ways +
+      '<div id="by-email"><label class="pa-f" for="email">' + (FAMILY ? 'הדוא״ל שמסרתם בפנייה' : 'דוא״ל') + '</label><input type="email" id="email" dir="ltr" autocomplete="email"></div><div id="by-voice" hidden><label class="pa-f" for="phone">מספר הטלפון</label><input type="text" inputmode="tel" id="phone" dir="ltr" autocomplete="tel"><p class="pa-meta">נתקשר אליך עכשיו מ־076-567-4070 עם קוד חד־פעמי</p><div id="ts"></div></div><p class="err" id="err" role="alert"></p><button class="btn" type="submit" id="ask">שלחו לי קוד</button></form>';
     var way = function () { var x = app.querySelector('[name=way]:checked'); return x ? x.value : 'email'; };
     all('[name=way]').forEach(function (x) { x.onchange = function () { var v = way() === 'voice'; $('by-email').hidden = v; $('by-voice').hidden = !v; $('ask').textContent = v ? 'התקשרו אליי עם קוד' : 'שלחו לי קוד'; $('err').textContent = ''; }; });
-    $('f').onsubmit = function (ev) { ev.preventDefault(); var who = { role: AREA, way: way(), email: $('email').value.trim(), phone: $('phone').value.trim() }; api('POST', '/code', who).then(function (j) { who.ticket = j.ticket; code(who, j.message); }, fail); };
+    // S2: on a hosted site a call is asked for only with a Turnstile token (its script is loaded only here, only when the call is offered and a site key is set)
+    var token = null;
+    if (voice && siteKey && !window.turnstile) { var sc = document.createElement('script'); sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; sc.async = true; sc.onload = function () { window.turnstile.render('#ts', { sitekey: siteKey, action: 'voice_code', callback: function (t) { token = t; } }); }; document.head.appendChild(sc); }
+    $('f').onsubmit = function (ev) { ev.preventDefault(); var who = { role: AREA, way: way(), email: $('email').value.trim(), phone: $('phone').value.trim() }; var ask = Object.assign({ turnstile: who.way === 'voice' ? token || undefined : undefined }, who);
+      api('POST', '/code', ask).then(function (j) { who.ticket = j.ticket; code(who, j.message); }, fail); };
     title();
   }
   function code(who, msg) {
@@ -38,25 +47,74 @@
     $('f').onsubmit = function (ev) { ev.preventDefault(); api('POST', '/enter', Object.assign({ code: $('code').value }, who)).then(home, fail); };
     $('again').onclick = function () { enter(); }; title(); $('code').focus();
   }
-  function head(h, sub) { return '<div class="pa-head"><h1>' + h + '</h1><span class="pa-meta">' + esc(sub) + ' <button type="button" class="btn link" id="out">יציאה</button></span></div><p class="err" id="err" role="alert"></p>'; }
-  function wireOut() { $('out').onclick = function () { api('POST', '/leave', { role: AREA }).then(function () { data = null; enter('יצאתם מהאזור האישי.'); }, fail); }; }
-  function home() { return api('GET', FAMILY ? '/my' : '/provider').then(FAMILY ? family : provider, function (e) { if (e.status === 401) return enter(); fail(e); }); }
+  // a family finishes with "finish and sign out" (s-13): the session ends at once and this tab keeps nothing; saved questionnaires stay on the server
+  function head(h, sub) { return '<div class="pa-head"><h1>' + h + '</h1><span class="pa-meta">' + esc(sub) + ' <button type="button" class="btn link" id="out">' + (FAMILY ? 'סיום והתנתקות' : 'יציאה') + '</button></span></div><p class="err" id="err" role="alert"></p>'; }
+  function wireOut() { $('out').onclick = function () { api('POST', '/leave', { role: AREA }).then(function () { data = null; if (FAMILY) { try { sessionStorage.clear(); } catch (e) {} } enter('יצאתם מהאזור האישי.'); }, fail); }; }
+  function home() {
+    if (!FAMILY) return api('GET', '/provider').then(provider, function (e) { if (e.status === 401) return enter(); fail(e); });
+    return api('GET', '/my').then(function (d) {
+      return Promise.all([api('GET', '/my/drafts').then(function (x) { return x.drafts || []; }, function () { return []; }), api('GET', '/my/methods').then(function (x) { return x.methods || []; }, function () { return []; }), api('GET', '/my/consents').then(function (x) { return x.draft_contact === true; }, function () { return false; })])
+        .then(function (r) { d.drafts = r[0]; d.methods = r[1]; d.contact = r[2]; family(d); });
+    }, function (e) { if (e.status === 401) return enter(); fail(e); });
+  }
+  // saved questionnaires (s-6, s-7): go on from where it stopped, or discard (the second click discards; no browser dialog)
+  function drafts(list) {
+    if (!list || !list.length) return '';
+    return '<section class="pa-box pa-drafts"><h2>שאלונים שלא הושלמו</h2><ul>' + list.map(function (x) {
+      return '<li><span><b>' + (x.entry === 'focus' ? 'בדיקה בתחום מסוים' : 'בדיקה מקצועית ומקיפה') + '</b><br><small>נשמר ב־' + esc(when(x.updated_at)) + '</small></span><a class="btn mini" href="/kaspchem/family?draft=' + x.id + '">להמשיך</a> <button type="button" class="btn link" data-discard="' + x.id + '">למחוק</button></li>';
+    }).join('') + '</ul><p class="pa-meta">השאלונים לא מועברים לאף נותן שירות עד שתבחרו לשלוח פנייה.</p></section>';
+  }
   function onSubmit(form, fn) { form.onsubmit = function (ev) { ev.preventDefault(); var b = form.querySelector('[type=submit]'); b.disabled = true; fn().then(function () { }, function (e) { b.disabled = false; var x = form.querySelector('.err') || $('err'); if (e.status === 401) return fail(e); x.textContent = e.message; }); }; }
 
   /* ---------- the family ---------- */
   function family(d) {
+    // the personal area after the acceptance round (17.12): drawn by my-family.js with the same calls as below; this older page stays only if that file did not load
+    if (window.KaspMy) return window.KaspMy.render(d, { api: api, esc: esc, when: when, day: day, priceHtml: priceHtml, home: home, fail: fail, enter: enter, onSubmit: onSubmit, ways: ways, wireWays: wireWays, wireOut: wireOut });
     document.title = 'השירותים שלי – כספכם';
     var byPhone = d.by === 'phone';
-    app.innerHTML = head('השירותים שלי', d.who) + d.unlinked.map(function (c) {
+    app.innerHTML = head('השירותים שלי', d.who) + drafts(d.drafts) + d.unlinked.map(function (c) {
       return '<form class="pa-box" data-link="' + c.case + '"><h2>פנייה מס׳ ' + c.case + '</h2><p class="pa-meta">נשלחה ב־' + esc(when(c.created_at)) + '. כדי לפתוח אותה, הקלידו את ' + (byPhone ? 'כתובת הדוא״ל שמסרתם בה' : '4 הספרות האחרונות של הטלפון שמסרתם בה') + '.</p><label class="pa-f" for="l' + c.case + '">' + (byPhone ? 'דוא״ל' : '4 ספרות אחרונות') + '</label><input type="text" id="l' + c.case + '" dir="ltr" ' + (byPhone ? 'inputmode="email"' : 'inputmode="numeric" maxlength="4"') + ' autocomplete="off"><p class="err"></p><button class="btn mini" type="submit">פתיחה</button></form>';
-    }).join('') + d.items.map(function (i) { return service(i, d); }).join('') + (!d.items.length && !d.unlinked.length ? '<div class="pa-box"><p>עוד אין כאן פניות.</p><a class="btn" href="/kaspchem/family">לבדיקה מקצועית ומקיפה</a></div>' : '');
+    }).join('') + d.items.map(function (i) { return service(i, d); }).join('') + (!d.items.length && !d.unlinked.length ? '<div class="pa-box"><p>עוד אין כאן פניות.</p><a class="btn" href="/kaspchem/family">לבדיקה מקצועית ומקיפה</a></div>' : '') +
+      '<section class="pa-box pa-contact"><h2>תזכורות ויצירת קשר</h2><p>' + (d.contact ? 'פעיל' : 'כבוי') + '</p><button type="button" class="btn link" id="contact-sw">' + (d.contact ? 'להפסיק' : 'להפעיל') + '</button></section>' + ways(d.methods) + '<div class="pa-box pa-safe"><h2>אבטחה</h2><p class="pa-meta">נכנסתם ממחשב משותף, או שאינכם בטוחים שיצאתם בכל מקום? אפשר לנתק בבת אחת את כל המכשירים.</p><button type="button" class="btn link" id="all-out">יציאה מכל המכשירים</button></div>';
+    all('[data-discard]').forEach(function (b) { b.onclick = function () { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'לחיצה נוספת מוחקת את השאלון'; return; } b.disabled = true; api('POST', '/my/drafts/' + b.dataset.discard + '/discard', {}).then(home, fail); }; });
+    wireWays();
+    $('contact-sw').onclick = function () { api('PUT', '/my/consents', { draft_contact: !d.contact, source: 'personal_area' }).then(home, fail); };
+    $('all-out').onclick = function () { api('POST', '/my/leave-all', {}).then(function () { data = null; try { sessionStorage.clear(); } catch (e) {} enter('נותקתם מכל המכשירים.'); }, fail); };
     all('[data-link]').forEach(function (f) { onSubmit(f, function () { return api('POST', '/my/link', byPhone ? { case: Number(f.dataset.link), email: f.querySelector('input').value.trim() } : { case: Number(f.dataset.link), last4: f.querySelector('input').value }).then(home); }); });
     all('[data-help]').forEach(function (f) { onSubmit(f, function () { return api('POST', '/my/help', { item: Number(f.dataset.help), text: f.querySelector('textarea').value }).then(home); }); });
     all('[data-ident]').forEach(function (f) { onSubmit(f, function () {
-      var persons = all('[data-p]', f).map(function (x) { return { person: x.dataset.p, id: x.querySelector('[name=id]').value, issued: x.querySelector('[name=issued]').value }; }).filter(function (x) { return x.id || x.issued; });   // one of the couple is enough
+      var persons = all('[data-p]', f).map(function (x) { return { person: x.dataset.p, id: x.querySelector('[name=id]').value, issued: x.querySelector('[name=issued]').value, born: x.querySelector('[name=born]').value }; }).filter(function (x) { return x.id || x.issued || x.born; });   // one of the couple is enough
       return api('POST', '/my/identity', { item: Number(f.dataset.ident), persons: persons, consent: f.querySelector('[type=checkbox]').checked ? d.identityVersion : null }).then(home);
     }); });
     wireOut(); title();
+  }
+  // ways into the account (s-17; words n-21 (approved 17.12)): add an e-mail proved by its own code; remove (never the last); a merge only when asked for
+  function ways(list) {
+    return '<section class="pa-box pa-ways"><h2>דרכי כניסה</h2><ul>' + (list || []).map(function (m) { return '<li><span dir="ltr">' + esc(m.shown) + '</span> <button type="button" class="btn link" data-rm="' + m.id + '">להסיר</button></li>'; }).join('') + '</ul>' +
+      '<form id="way-add"><label class="pa-f" for="way-email">הוספת דרך כניסה: כתובת דוא״ל</label><input id="way-email" type="email" dir="ltr" autocomplete="off"><p class="pa-meta">נשלח קוד לכתובת החדשה, כדי לוודא שהיא שלכם.</p><p class="err" id="way-err"></p><button class="btn mini" type="submit">שליחת קוד</button></form></section>';
+  }
+  function wireWays() {
+    var form = $('way-add'), err = $('way-err'); if (!form) return;
+    all('[data-rm]').forEach(function (b) { b.onclick = function () { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'לחיצה נוספת מסירה'; return; } api('POST', '/my/methods/' + b.dataset.rm + '/remove', {}).then(home, function (e) { err.textContent = e.message; }); }; });
+    form.onsubmit = function (ev) {
+      ev.preventDefault(); var email = $('way-email').value.trim();
+      api('POST', '/code', { role: 'family', email: email, purpose: 'link' }).then(function (j) {
+        form.innerHTML = '<label class="pa-f" for="way-code">הקלידו את 6 הספרות שנשלחו אל <bdi dir="ltr">' + esc(email) + '</bdi></label><input id="way-code" inputmode="numeric" dir="ltr" maxlength="6"><p class="err" id="way-err"></p><button class="btn mini" type="submit">אישור</button>';
+        $('way-code').focus(); var e2 = $('way-err');
+        form.onsubmit = function (ev2) {
+          ev2.preventDefault(); var body = { kind: 'email', value: email, code: $('way-code').value, ticket: j.ticket };
+          api('POST', '/my/methods', body).then(function (r) {
+            if (!r.merge_offer) return home();
+            form.innerHTML = '<p>' + esc(r.message) + '</p><p class="pa-meta">לאיחוד נשלח קוד חדש לכתובת.</p><button type="button" class="btn mini" id="way-merge">לאחד</button> <button type="button" class="btn link" id="way-no">לא עכשיו</button>';
+            $('way-no').onclick = home;
+            $('way-merge').onclick = function () { api('POST', '/code', { role: 'family', email: email, purpose: 'link' }).then(function (k) {
+              form.innerHTML = '<label class="pa-f" for="way-code2">הקלידו את הקוד החדש</label><input id="way-code2" inputmode="numeric" dir="ltr" maxlength="6"><p class="err" id="way-err"></p><button class="btn mini" type="submit">לאחד</button>';
+              form.onsubmit = function (ev3) { ev3.preventDefault(); api('POST', '/my/methods', { kind: 'email', value: email, code: $('way-code2').value, ticket: k.ticket, merge: true }).then(home, function (x) { $('way-err').textContent = x.message; }); };
+            }); };
+          }, function (x) { e2.textContent = x.status === 403 ? 'לפני שינוי בדרכי הכניסה צריך להיכנס מחדש עם קוד. צאו והיכנסו שוב, ואז נסו שוב.' : x.message; });
+        };
+      }, function (x) { err.textContent = x.message; });
+    };
   }
   function service(i, d) {
     var missing = i.identity && i.open ? i.identity.persons.filter(function (p) { return !p.provided; }) : [];
@@ -64,7 +122,7 @@
       (i.todo.length ? '<div class="pa-todo"><b>מה עליכם לעשות עכשיו</b><ul>' + i.todo.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>' : '') +
       (i.identity && i.identity.advice ? '<p class="pa-meta">' + esc(i.identity.advice) + '</p>' : '') +
       (missing.length ? '<details class="pa-more"' + (i.identity.advice ? '' : ' open') + '><summary><b>השלמת פרטי זיהוי</b></summary><form data-ident="' + i.id + '"><p class="pa-meta">עוברים ל' + (String(i.provider).charAt(0) === 'ו' ? 'ו' : '') + esc(i.provider) + ' בלבד, מוצפנים, ולא נכתבים באף מייל.</p>' + missing.map(function (p) {
-        return '<div data-p="' + p.person + '"><h3>' + esc(p.label) + '</h3><label class="pa-f">מספר זהות<input type="text" name="id" dir="ltr" inputmode="numeric" maxlength="9" autocomplete="off"></label><label class="pa-f">תאריך הנפקת תעודת הזהות<input type="date" name="issued"></label></div>';
+        return '<div data-p="' + p.person + '"><h3>' + esc(p.label) + '</h3><label class="pa-f">מספר זהות<input type="text" name="id" dir="ltr" inputmode="numeric" maxlength="9" autocomplete="off"></label><label class="pa-f">תאריך הנפקת תעודת הזהות<input type="date" name="issued"></label><label class="pa-f">תאריך לידה<input type="date" name="born"></label></div>';
       }).join('') + '<label class="check"><input type="checkbox"><span>' + esc(d.identityConsent) + '</span></label><p class="err"></p><button class="btn mini" type="submit">העברה מאובטחת</button></form></details>' : '') +
       (i.prep ? '<h3>' + esc(i.prep.title) + '</h3><p>' + esc(i.prep.text) + (i.prep.url ? ' <a href="' + esc(i.prep.url) + '" target="_blank" rel="noopener noreferrer">' + esc(i.prep.link) + '</a>' : '') + '</p>' : '') + (i.internal ? '' : '<h3>נותן השירות</h3><p>' + esc(i.provider) + (i.phone ? ' · <a href="tel:' + esc(i.phone) + '" dir="ltr">' + esc(i.phone) + '</a>' : '') + (i.email ? ' · <a href="mailto:' + esc(i.email) + '" dir="ltr">' + esc(i.email) + '</a>' : '') + '<br><small>מסמכים מעבירים ישירות אליו, בערוץ שהוא ימסור. לא לכספכם.</small></p>') +
       (i.price ? '<h3>המחיר שהוצג לכם</h3>' + priceHtml(i.price) : '') +
@@ -95,30 +153,49 @@
       (id ? identity(id) : '') +
       (open2 ? '<form class="pa-box" id="st"><h2>עדכון מצב הטיפול</h2><label class="pa-f" for="s">המצב עכשיו</label><select id="s"><option value="">בחרו</option>' + i.next.map(function (n) { return '<option value="' + n[0] + '">' + WORD[n[0]] + '</option>'; }).join('') + (i.status !== 'new' ? '<option value="' + i.status + '">בלי שינוי, רק עדכון למשפחה</option>' : '') + '</select>' +
         '<label class="pa-f" data-need="r" hidden>סיבה<input type="text" id="r" maxlength="400"></label><label class="pa-f" data-need="s" hidden>מתי צפוי להתחיל<input type="date" id="d"></label><label class="pa-f" data-need="n" hidden>מה המשפחה צריכה לעשות <small>(המשפחה תראה)</small><input type="text" id="n" maxlength="400"></label>' +
-        '<label class="pa-f">עדכון למשפחה <small>(לא חובה. המשפחה תראה)</small><textarea id="u" maxlength="400"></textarea></label><label class="pa-f">הערה פנימית <small>(לא חובה. לכם ולכספכם בלבד)</small><textarea id="p" maxlength="400"></textarea></label><p class="pa-meta">לא כותבים כאן מספרי זהות או פרטי מסמכים.</p><p class="err"></p><button class="btn mini" type="submit">שמירה</button></form>' : '') +
+        '' + (id && id.kind !== 'grant' ? authField(id) : '') + '<label class="pa-f">עדכון למשפחה <small>(לא חובה. המשפחה תראה)</small><textarea id="u" maxlength="400"></textarea></label><label class="pa-f">הערה פנימית <small>(לא חובה. לכם ולכספכם בלבד)</small><textarea id="p" maxlength="400"></textarea></label><p class="pa-meta">לא כותבים כאן מספרי זהות או פרטי מסמכים.</p><p class="err"></p><button class="btn mini" type="submit">שמירה</button></form>' : '') +
       (d.events.length ? '<section class="pa-box"><h2>מה היה עד עכשיו</h2><ul class="pa-news">' + d.events.map(function (e) { return '<li>' + esc(e.kind === 'status' ? 'המצב שונה ל״' + e.to + '״' + (e.reason ? ': ' + e.reason : '') : e.body) + '<br><small>' + esc(e.who) + ' · ' + esc(when(e.at)) + (e.family ? ' · נראה למשפחה' : '') + '</small></li>'; }).join('') + '</ul></section>' : '');
     $('up').onclick = home; all('[data-i]').forEach(function (b) { b.onclick = function () { open(b.dataset.i); }; });
     if (open2) {
       $('s').onchange = function () { var need = NEED[$('s').value] || ''; all('[data-need]').forEach(function (l) { l.hidden = need.indexOf(l.dataset.need) === -1; }); };
-      onSubmit($('st'), function () { if (!$('s').value) return Promise.reject(new Error('בחרו מה המצב עכשיו.')); return api('POST', '/provider/items/' + i.id + '/status', { status: $('s').value, reason: $('r').value, expected_start_on: $('d').value, next_action: $('n').value, family_update: $('u').value, internal_note: $('p').value }).then(function () { open(i.id); }); });
+      onSubmit($('st'), function () {
+        var au = $('au') ? $('au').value : '', who = au ? authPersons(id) : [];
+        if (!$('s').value && !au) return Promise.reject(new Error('בחרו מה לעדכן.'));
+        if (au && !who) return Promise.reject(new Error('בחרו עבור מי ההרשאה.'));
+        var go = $('s').value ? api('POST', '/provider/items/' + i.id + '/status', { status: $('s').value, reason: $('r').value, expected_start_on: $('d').value, next_action: $('n').value, family_update: $('u').value, internal_note: $('p').value }) : Promise.resolve();
+        return who.reduce(function (p, person) { return p.then(function () { return api('POST', '/provider/items/' + i.id + '/authorization', { person: person, state: au }); }); }, go).then(function () { open(i.id); });
+      });
     }
-    if (id) wireIdentity(i.id); title();
+    if ($('au') && $('auw')) $('au').onchange = function () { $('auw').hidden = !$('au').value; };   // "for whom" only once an authorization is chosen
+    title();
   }
+  // identity details, shown at once to the agency of this request (each opening is recorded as a view); the state of the authorization per person, as text
   function identity(id) {
-    var here = id.persons.some(function (p) { return p.waiting_here; });
-    return '<section class="pa-box"><h2>פרטי זיהוי והרשאות</h2><p class="pa-state' + (id.qualified ? '' : ' wait') + '">' + (id.qualified ? 'הפנייה הושלמה: פרטים והרשאות של כולם' : 'ממתין להשלמה') + '</p><p class="pa-meta">בני זוג נחשבים פנייה אחת.</p>' + id.persons.map(function (p) {
-      return '<h3>' + esc(p.label) + '</h3><p>פרטי זיהוי: ' + (p.handed_over ? 'נקלטו אצלכם' : p.waiting_here ? 'מוכנים לצפייה' : 'ממתינים להשלמה של המשפחה') + ' · הרשאה: ' + { pending: 'עוד לא נשלחה', link_sent: 'הקישור נשלח, ממתין לחתימה', signed: 'נחתמה' }[p.authorization] + '</p>' +
-        (p.authorization !== 'signed' ? '<div class="pa-row">' + (p.authorization === 'pending' ? '<button type="button" class="btn mini ghost" data-auth="link_sent" data-p="' + p.person + '">שלחתי קישור לחתימה</button>' : '') + '<button type="button" class="btn mini ghost" data-auth="signed" data-p="' + p.person + '">ההרשאה נחתמה</button></div>' : '');
-    }).join('') + (here ? '<div id="sec"><button type="button" class="btn mini" id="see">הצגת פרטי הזיהוי</button><p class="pa-meta">כל צפייה נרשמת.</p></div>' : '') + '</section>';
+    if (id.kind === 'grant') return grantIdentity(id);
+    var AUTH = { pending: 'עוד לא נשלח קישור', link_sent: 'נשלח קישור, ממתין לחתימה', signed: 'נחתמה' };
+    return '<section class="pa-box"><h2>פרטי זיהוי והרשאות</h2><p class="pa-state' + (id.qualified ? '' : ' wait') + '">' + (id.qualified ? 'הפנייה הושלמה: פרטים והרשאות של כולם' : 'ממתין להשלמה') + '</p>' +
+      id.persons.map(function (p) { var v = (id.values || []).filter(function (x) { return x.person === p.person; })[0];
+        return '<h3>' + esc(p.label) + '</h3><p>' + (v ? 'מספר זהות: <bdi dir="ltr">' + esc(v.id) + '</bdi> · הונפקה: ' + day(v.issued) + (v.born ? ' · תאריך לידה: ' + day(v.born) : '') : 'פרטי הזיהוי עוד לא נמסרו') + '<br>הרשאה ב־Surense: ' + (AUTH[p.authorization] || '') + '</p>'; }).join('') +
+      '<p class="pa-meta">בני זוג נחשבים פנייה אחת. כל פתיחה של המסך נרשמת.</p></section>';
   }
-  function wireIdentity(item) {
-    all('[data-auth]').forEach(function (b) { b.onclick = function () { api('POST', '/provider/items/' + item + '/authorization', { person: b.dataset.p, state: b.dataset.auth }).then(function () { open(item); }, fail); }; });
-    var see = $('see'); if (!see) return;
-    see.onclick = function () { api('POST', '/provider/items/' + item + '/identity', {}).then(function (d) {
-      $('sec').innerHTML = '<div class="pa-secret">' + d.persons.map(function (p) { return '<p><b>' + esc(p.label) + '</b><br>מספר זהות: <bdi dir="ltr">' + esc(p.id) + '</bdi> · הונפקה: ' + day(p.issued) + '</p>'; }).join('') + '<button type="button" class="btn mini" id="got">קלטתי אצלי</button></div>';
-      $('got').onclick = function () { api('POST', '/provider/items/' + item + '/identity/done', { seen: d.persons.map(function (p) { return { person: p.person, at: p.at }; }) }).then(function () { open(item); }, fail); };
-    }, fail); };
+  // the work grant quick check (13): the four details per person, as the family gave them; no authorization (the owner, t-5 to t-7)
+  function grantIdentity(id) {
+    var yn = function (v) { return v === true ? 'כן' : v === false ? 'לא' : ''; };
+    return '<section class="pa-box"><h2>פרטים לבדיקת מענק העבודה</h2>' + id.persons.map(function (p) { var v = (id.values || []).filter(function (x) { return x.person === p.person; })[0];
+      return '<h3>' + esc(p.label) + '</h3><p>' + (v ? 'מספר זהות: <bdi dir="ltr">' + esc(v.id) + '</bdi> · הונפקה: ' + day(v.issued) + '<br>דרכון ישראלי בתוקף: ' + yn(v.passport) + ' · יציאה לחו״ל בשלוש השנים האחרונות: ' + yn(v.abroad3) : 'הפרטים לא נשמרו') + '</p>'; }).join('') +
+      '<p class="pa-meta">כל פתיחה של המסך נרשמת.</p></section>';
   }
+  // Surense (18.12): only the persons whose details were given; one of them is that one, two are chosen explicitly (nothing is ticked in advance)
+  function authOf(id) { return id.persons.filter(function (p) { return p.provided; }); }
+  function authField(id) {
+    var who = authOf(id); if (!who.length) return '';
+    return '<label class="pa-f">הרשאה ב־Surense <select id="au"><option value="">בלי שינוי</option><option value="link_sent">שלחתי קישור לחתימה</option><option value="signed">ההרשאה נחתמה</option></select></label>' +
+      (who.length > 1 ? '<fieldset class="pa-who" id="auw" hidden><legend class="pa-f">עבור (חובה לבחור)</legend><label><input type="radio" name="auw" value="all"> שניהם</label>' + who.map(function (p) { return '<label><input type="radio" name="auw" value="' + p.person + '"> ' + esc(p.label) + '</label>'; }).join('') + '</fieldset>'
+        : '<p class="pa-meta">עבור: ' + esc(who[0].label) + '</p>');
+  }
+  function authPersons(id) { var who = authOf(id); if (who.length === 1) return [who[0].person]; var x = app.querySelector('[name=auw]:checked'); if (!x) return null; return x.value === 'all' ? who.map(function (p) { return p.person; }) : [x.value]; }
 
   home();
+  // a shared computer (the owner, 17.12): after signing out elsewhere, "back" must not bring this page out of the browser's memory with a family's details on it. Load it afresh: the server decides.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
 })();

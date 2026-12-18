@@ -47,8 +47,8 @@ test('five areas, developer tools kept apart, and a request handled as one path,
   const family = 'משפחת ניסוי ' + ti.project.name;
   await lead(request, ti, family);
   await page.goto(AS_ADMIN);
-  await expect(page.locator('#view h1')).toHaveText('סקירה');
-  await expect(page.locator('#tabs button')).toHaveText(['סקירה', 'פניות', 'נותני שירות ושירותים', 'תוצאות ופעילות', 'הגדרות', 'יציאה']);
+  await expect(page.locator('#view h1')).toHaveText('מרכז השליטה');
+  await expect(page.locator('#tabs button')).toHaveText(['מרכז השליטה', 'משפחות', 'נותני שירות', 'ניהול המערכת', 'יציאה']);   // the owner's four entries (17.12)
   await expect(page.locator('#s-gate')).toContainText('קבלת פניות מהציבור'); await expect(page.locator('#s-send')).toContainText('שליחה אוטומטית לנותני שירות');
   await expect(page.locator('.todo li').first()).toBeVisible();
   await fits(page, 'overview'); await shot(page, ti, 'overview');
@@ -128,9 +128,9 @@ test('opening the public gate still asks for an explicit confirmation, and "canc
   try {
     await page.goto(AS_ADMIN); await openScreen(page, 'settings');
     await expect(page.locator('#set-gate')).toHaveText('סגורה');
-    let asked = 0; page.once('dialog', (d) => { asked++; d.dismiss(); });
-    await page.locator('#la').click();
-    await expect(page.locator('#la')).not.toBeChecked(); expect(asked).toBe(1); await expect(page.locator('#set-gate')).toHaveText('סגורה');
+    await page.locator('#la').click();   // asked once more beside the switch, in words (defect 4: no browser dialog), and "cancel" leaves it closed
+    await expect(page.locator('#la-ok')).toBeVisible(); await page.locator('#la-ok [data-no]').click();
+    await expect(page.locator('#la')).not.toBeChecked(); await expect(page.locator('#set-gate')).toHaveText('סגורה');
     const cfg = await (await request.get('/api/kaspchem/config')).json(); expect(cfg.settings.legal_approved).not.toBe(true);
   } finally { expect((await set(true)).ok()).toBe(true); }   // the local test server's pilot state
 });

@@ -136,3 +136,16 @@ test('the offer rule never asks the "tables exist and readable" helper of the ol
   assert.equal(await guard.catalogTablesExist(), false, 'the helper of the older route says "false" here, which is exactly why the offer rule must not use it');
   await w.pg.close();
 });
+
+test('one system, two ways in (owner, 15.12.2026): once the family route is installed the older route offers nothing and refers no one, even with an active engagement, unless it is opened on purpose', async () => {
+  const w = await world({ guard003: true }); await ready(w); await activate(w);
+  const check = require('../netlify/functions/_kaspchem/catalog-engagement-check.js');
+  assert.deepEqual(await ids(w), [7], 'before the family route exists: the older rule, as it was');
+  await w.setSetting('public.family_enabled', false);   // the family route is installed (closed or open, the same)
+  assert.deepEqual(await ids(w), [], 'installed: no price of the older route'); assert.deepEqual((await config()).prices, [], 'and none in the public configuration');
+  assert.deepEqual(await check.offeredService(7), { none: true }, 'no automatic referral'); assert.equal((await check.engagementReady(21, 11)).engaged, false, 'no manual hand-off');
+  await w.setSetting('public.family_enabled', true); assert.deepEqual(await ids(w), [], 'open: still nothing');
+  await w.setSetting('private.legacy_referrals_enabled', true); assert.deepEqual(await ids(w), [7], 'only an explicit switch brings the older route back');
+  await w.setSetting('private.legacy_referrals_enabled', 'yes'); assert.deepEqual(await ids(w), [], 'and only the value true');
+  await w.pg.close();
+});

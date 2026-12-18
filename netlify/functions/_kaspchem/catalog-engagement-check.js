@@ -11,8 +11,19 @@ const db = require('./db');
 const guards = require('./catalog-guards');
 const priceGuard = require('./catalog-price-guard');
 
+// One system, two ways in (the owner, 15.12.2026): once the family route is installed, every referral and every paid offer goes through it (its price list, per-service consent,
+// provider and mail switches). The older per-topic route then offers no professional service and passes no family to a provider, even if an engagement is activated in the catalog
+// by mistake, unless private.legacy_referrals_enabled is set to true on purpose. Fails closed: if the settings cannot be read, the older route is treated as closed.
+async function legacyClosed() {
+  try {
+    const rows = await db.query("SELECT key, value FROM settings WHERE key IN ('public.family_enabled', 'private.legacy_referrals_enabled')"), s = {}; rows.forEach((x) => { s[x.key] = x.value; });
+    return s['public.family_enabled'] !== undefined && s['private.legacy_referrals_enabled'] !== true;
+  } catch (e) { return true; }
+}
+
 async function engagementReady(professionalId, serviceId) {
   try {
+    if (await legacyClosed()) return { switchOpen: false, engaged: false, available: false, legacyClosed: true };
     const open = await guards.activationOpen();
     const rows = await db.query("SELECT (pp.professional_id IS NULL OR (pp.archived_at IS NULL AND (pp.paused_until IS NULL OR pp.paused_until <= now()) AND (pp.capacity_open IS NULL OR pp.capacity_open > 0))) AS available FROM provider_services ps LEFT JOIN provider_profiles pp ON pp.professional_id = ps.professional_id WHERE ps.professional_id = $1 AND ps.service_id = $2 AND ps.activation = 'active'", [professionalId, serviceId]);
     return { switchOpen: open, engaged: rows.length > 0, available: rows.length > 0 && rows[0].available === true };
@@ -36,6 +47,7 @@ const PUBLIC_USABLE = "SELECT p.id, p.label, p.price, s.topic, p.service_id, (SE
 
 // What the public configuration returns as "prices". A failure here is NOT turned into "show everything": the caller (kaspchem-config) already answers with no prices when this throws.
 async function publicPrices() {
+  if (await legacyClosed()) return [];
   const state = await priceGuard.catalogState();
   if (state === 'usable') return db.query(PUBLIC_USABLE + OFFER_ALLOWED);
   if (state === 'absent') return db.query(PUBLIC_BASE);   // no catalog at all (before migration 002): the older rule, as it was
@@ -45,6 +57,7 @@ async function publicPrices() {
 // Returns { offer } (exactly one provider), { none: true } (not offered, or the catalog cannot be asked) or { ambiguous: true } (more than one active provider on the same price: never guess). READ ONLY.
 async function offeredService(pricingId) {
   const id = Number(pricingId); if (!Number.isInteger(id) || id <= 0) return { none: true };
+  if (await legacyClosed()) return { none: true };
   let state; try { state = await priceGuard.catalogState(); } catch (e) { return { none: true }; }
   if (state !== 'usable') return { none: true };
   const rows = await db.query("SELECT p.id AS pricing_id, p.label, p.price, p.service_id, s.name AS service_name, s.topic, eps.professional_id, pr.name AS provider_name, pe.contact_email AS provider_email " +
@@ -106,4 +119,4 @@ async function liveOffers() {
   } catch (e) { return { available: false, rows: [] }; }
 }
 
-module.exports = { engagementReady, publicPrices, shownPriceIds, agreementSummary, offeredService, liveOffers };
+module.exports = { legacyClosed, engagementReady, publicPrices, shownPriceIds, agreementSummary, offeredService, liveOffers };

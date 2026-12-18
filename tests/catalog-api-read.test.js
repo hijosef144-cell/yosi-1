@@ -265,7 +265,7 @@ test('existing administration is untouched: the same routes, the same answers fo
   assert.equal((await w.call('POST', '/pricing', YOSI, { noCsrf: true })).status, 403); await w.pg.close();
 });
 // 4.12 (owner, issue 22): admin-entry.js also accepts the signed Google session; auth.js and its allow-list are unchanged.
-const PINNED = ['2cf4296569ff3876', '71437fbda1010f29'];
+const PINNED = ['2cf4296569ff3876', 'b7964984c72ccb2f'];   // 17.12: admin-entry.js resolves the role (staff.js) and checks permissions.js before routing
 
 test('no catalog answer, statement or module can approve a price or make one public: the only code in the whole project that writes the price table is the existing pricing screen, and the catalog never touches settings', async () => {
   const w = await world(); await w.setSwitch(true);

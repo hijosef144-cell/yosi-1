@@ -1,6 +1,6 @@
 'use strict';
 // The ONLY place from which an e-mail to a provider can leave this system (owner decision of 3.12.2026: the family's request is e-mailed to the provider automatically after the family agreed).
-// The owner's safety rule is absolute: NO test message may ever reach a real provider (above all the first one, Elchanan Askal). So this file decides, for every single message, one of three things:
+// The owner's safety rule is absolute: NO test message may ever reach a real provider (above all the first one). So this file decides, for every single message, one of three things:
 //
 //   live     a real SMTP delivery. Possible only when EVERY one of these holds, each of which fails closed:
 //              1. KASPCHEM_PROVIDER_MAIL_MODE is exactly "live" (an environment variable that exists only where the owner sets it for production);

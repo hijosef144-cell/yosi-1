@@ -44,11 +44,11 @@ for (const hash of ['', '#', '#contact', '#faq', '#access_token=abc', '#recovery
   });
 }
 
-test('the home page file carries exactly one handler, no temporary redirect, and no link or card pointing to Kaspchem', async () => {
+test('the home page file carries exactly one handler, no temporary redirect, and no entry card; its only links to Kaspchem are the two approved lines (owner, 15.12-16.12, SEO-2 / ה7)', async () => {
   const home = fs.readFileSync('index.html', 'utf8');
   expect((home.match(/kc-identity-shim/g) || []).length).toBe(1);
   expect(home).not.toContain('kc-invite-redirect');
-  expect(/href="[^"]*kaspchem/i.test(home)).toBe(false);
+  expect([...home.matchAll(/href="([^"]*kaspchem[^"]*)"/gi)].map((m) => m[1])).toEqual(['https://kaspchem.com/kaspchem/about', 'https://kaspchem.com/']);
   expect(home).not.toContain('kc-cta');
   // the handler is the first script of the page, so it runs before anything else can touch the address
   expect(home.indexOf('kc-identity-shim')).toBeLessThan(home.indexOf('<meta charset'));

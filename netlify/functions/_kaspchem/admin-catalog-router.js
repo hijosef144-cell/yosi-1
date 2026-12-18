@@ -68,7 +68,7 @@ function answer(out) {
 }
 
 async function handle(event, me, path) {
-  await guards.gate(me);                                                   // owner + switch, before anything else, for every method and path
+  await guards.gate(me, event.httpMethod);                                 // owner (or the office, reading) + switch, before anything else, for every method and path
   const clean = path.replace(/\/$/, '');
   try {
     if (event.httpMethod === 'GET') {

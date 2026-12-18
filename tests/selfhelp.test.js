@@ -113,8 +113,10 @@ test('the result screens and the landing page have no help button, contact form 
   assert.ok(!/שם וטלפון/.test(home), 'landing page asks for name and phone');
 });
 
-test('the main site home page has no link, nav item or card pointing to Kaspchem (until the owner decides otherwise)', () => {
-  const home = read('index.html');
+test('the main site home page points to Kaspchem only through the two approved lines (owner, 15.12-16.12, SEO-2 / ה7): no nav item or entry card', () => {
+  const full = read('index.html');
+  assert.deepEqual([...full.matchAll(/href="([^"]*kaspchem[^"]*)"/gi)].map((m) => m[1]), ['https://kaspchem.com/kaspchem/about', 'https://kaspchem.com/'], 'only the card in "מי אני?" and the footer line link to Kaspchem');
+  const home = full.replace(/<a href="https:\/\/kaspchem\.com\/(?:kaspchem\/about)?"[^>]*>כספכם – ארגון חסד<\/a>/g, '');
   // the temporary invite redirect that production already has (kc-invite-redirect, a script and not a link) may stay; links, nav items and cards may not
   assert.ok(!/href="[^"]*kaspchem/i.test(home), 'index.html links to kaspchem');
   assert.ok(!/kc-cta/.test(home), 'index.html has the Kaspchem entry card'); assert.equal((home.match(/kc-identity-shim/g) || []).length, 1, 'exactly one Identity link handler (owner approved, 4.11.2026)'); assert.ok(!home.includes('kc-invite-redirect'), 'the temporary invite redirect must be gone');

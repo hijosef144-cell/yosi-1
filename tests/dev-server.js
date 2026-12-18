@@ -75,8 +75,9 @@ async function start(port, opts) {
       if (/^\/kaspchem\/check\/[a-z-]+\/?$/.test(p)) p = '/kaspchem/check.html';
       else if (p === '/kaspchem' || p === '/kaspchem/') p = '/kaspchem/index.html';
       else if (p === '/kaspchem/station') p = '/kaspchem/station.html'; // the stand's start screen (Netlify serves it without .html)
-      else if (p === '/kaspchem/topics' || p === '/kaspchem/family') p += '.html';   // the page of the areas and the full check (Netlify serves them without .html)
+      else if (p === '/kaspchem/topics' || p === '/kaspchem/family' || p === '/kaspchem/about') p += '.html';   // the page of the areas, the full check and the about page (Netlify serves them without .html)
       else if (/^\/kaspchem\/guides\/[a-z-]+$/.test(p)) p += '.html'; // the guides (Netlify serves them without .html)
+      else if (/^\/kaspchem\/topics\/[a-z-]+$/.test(p) || p === '/kaspchem/full-check') p += '.html'; // the area pages and the page about the full check (SEO L3; Netlify serves them without .html)
       else if (p === '/admin/kaspchem' || p === '/admin/kaspchem/') p = '/admin/kaspchem/index.html';
       else if (p === '/admin/' ) p = '/admin/index.html';   // the content administration (Netlify Identity links land here)
       const file = path.normalize(path.join(ROOT, p));
