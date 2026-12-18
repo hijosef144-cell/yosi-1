@@ -59,6 +59,10 @@ async function startFamilyDemo(port, opts) {
   await pg.exec(sql('migrations/002-provider-catalog.sql'));
   for (const s of M.splitDdl(sql('migrations/003-price-race-guard.sql'))) await pg.exec(s);
   for (const s of M.splitDdl(sql('migrations/004-family-cases.sql'))) await pg.exec(s);
+  for (const s of M.splitDdl(sql('migrations/005-dedupe-identity.sql'))) await pg.exec(s);
+  for (const s of M.splitDdl(sql('migrations/006-drafts.sql'))) await pg.exec(s);
+  for (const s of M.splitDdl(sql('migrations/007-sign-in-methods.sql'))) await pg.exec(s);
+  for (const s of M.splitDdl(sql('migrations/008-staff-roles.sql'))) await pg.exec(s);
   for (const p of demo.providers) {
     await pg.query('INSERT INTO professionals (id, name) VALUES ($1, $2)', [p.id, p.name]);
     await pg.query('INSERT INTO provider_profiles (professional_id, contact_email, contact_phone) VALUES ($1, $2, $3)', [p.id, 'provider' + p.id + '@example.test', '03-500000' + p.id]);

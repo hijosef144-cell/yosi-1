@@ -34,7 +34,7 @@ test('home page: the icon files and the Hebrew fonts load, the structured data i
   expect(errors, 'console and page errors').toEqual([]);
   expect(failed, 'failed requests').toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  expect(await page.title()).toBe('כספכם – בדיקת זכויות, החזרים וחיסכון למשפחה');   // the wording of the approved 1.1 plan (item 6)
+  expect(await page.title()).toBe('כספכם | אל תוותרו על שלכם');   // owner, 15.12 (SEO, option ב): the name and the official slogan
 });
 
 test('a second visit: nothing jumps once the page is drawn (with preloaded fonts the headline moved about 80 px)', async ({ page }) => {

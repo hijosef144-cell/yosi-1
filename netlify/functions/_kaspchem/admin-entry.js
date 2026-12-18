@@ -1,6 +1,7 @@
 'use strict';
 // Shared by the Netlify v2 function and the local test server. In production the ONLY way in is our own Google session (google-auth.js); the local test server passes `testUser` to stand in for it.
-const { authorizeAdmin } = require('./auth');
+const staff = require('./staff');
+const permissions = require('./permissions');
 const { handle } = require('./admin-router');
 const { HttpError, fail, sameOrigin } = require('./http');
 const { readSession } = require('./google-auth');
@@ -19,12 +20,16 @@ async function run(req, testUser) {
     // 1.1 (owner, 7.12): Google only, no password at all. The signed session cookie is the one credential the deployed function reads; kaspchem-admin.mjs passes no `testUser`.
     // Who may enter is still decided by authorizeAdmin against the same allow-list, on every request.
     const user = readSession(headers.cookie) || (testUser ? await testUser() : null);
-    const me = authorizeAdmin(user && { email: user.email, roles: user.roles || [] });
+    const me = await staff.resolve(user && { email: user.email, roles: user.roles || [] });   // a main administrator, an office or a station worker; asked again on every request
+    const body = req.method === 'GET' ? '' : await req.text();
+    let parsed = null; try { parsed = body ? JSON.parse(body) : null; } catch (e) { parsed = null; }
+    const route = url.pathname.replace(/^.*\/api\/kaspchem\/admin/, '') || '/';
+    if (!permissions.allowed('admin', me.role, req.method, route, parsed)) throw new HttpError(403, 'not_your_role', 'לתפקיד שלכם אין הרשאה לפעולה הזו.');   // closed by default: a route not listed for the role is refused before anything is read
 
     const event = {
       httpMethod: req.method, path: url.pathname, headers,
       queryStringParameters: Object.fromEntries(url.searchParams),
-      body: req.method === 'GET' ? '' : await req.text(), isBase64Encoded: false
+      body, isBase64Encoded: false
     };
     const out = await handle(event, me);
     return new Response(out.body, { status: out.statusCode, headers: out.headers });

@@ -21,7 +21,7 @@ async function system(event) {
   const rows = await db.query('SELECT key, value FROM settings WHERE key = ANY($1::text[])', [KEYS]);
   const v = {}; rows.forEach((r) => { v[r.key] = r.value; });
   const gate = v['public.legal_approved'] === true;
-  const [ctx, catalogState, catalogOpen, activationOpen, deep, counter, shown] = await Promise.all([
+  const [ctx, catalogState, catalogOpen, activationOpen, deep, counter, shown, family] = await Promise.all([
     ask(() => referral.mailContext(event)),
     ask(() => priceGuard.catalogState()),
     ask(() => guards.isOpen()),
@@ -29,7 +29,8 @@ async function system(event) {
     // as the public configuration decides it: switched on AND every part the route needs is served
     v['public.deep_enabled'] === true ? ask(async () => { const d = await content.loadDeepConfig(); return !!d && !d.unavailable; }) : false,
     ask(() => impact.publicSummary()),
-    ask(() => offers.publicPrices())
+    ask(() => offers.publicPrices()),
+    ask(async () => { const [r] = await db.query("SELECT (SELECT count(*)::int FROM price_list WHERE shown) AS n, (SELECT value FROM settings WHERE key = 'public.family_enabled') AS gate"); return r; })
   ]);
   const sending = ctx ? ctx.switchOpen === true : null;
   return {
@@ -38,6 +39,8 @@ async function system(event) {
       deep_shown: deep,
       several_services: gate && sending === true && v['public.multi_service_enabled'] === true,
       prices_shown: gate && shown ? shown.length : 0,   // a price is shown to families only while requests are open
+      family_prices_shown: family && family.gate != null ? (family.gate === true ? family.n : 0) : null,   // the family questionnaire's price list (18.12), shown while that route is open to the public
+      family_prices_admins: family && family.gate != null ? (family.gate === 'admins' ? family.n : 0) : null,
       counter_shown: counter ? counter.enabled === true : null,
       org_details_shown: !!String(v['public.org_details'] || '').trim()
     },

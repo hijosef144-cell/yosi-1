@@ -57,4 +57,48 @@ function pdf(img, idat, o) {
   return Buffer.concat(parts);
 }
 
-module.exports = { decode, paste, body, png, pdf };
+// several A4 pages, each one picture from edge to edge, with links over parts of it. pages: [{ img, idat, links: [{ rect: [left, top, right, bottom] as fractions of the page, url }] }]
+function pdfPages(pages, o) {
+  const W = 595.28, H = 841.89, parts = [Buffer.from('%PDF-1.5\n%\xe2\xe3\xcf\xd3\n', 'latin1')], at = []; let size = parts[0].length, next = 3;
+  const add = (b) => { b = Buffer.isBuffer(b) ? b : Buffer.from(b, 'latin1'); parts.push(b); size += b.length; };
+  const obj = (n, dict, stream) => { at[n] = size; add(n + ' 0 obj\n' + dict + '\n'); if (stream) { add('stream\n'); add(stream); add('\nendstream\n'); } add('endobj\n'); };
+  const utf16 = (s) => '<FEFF' + Buffer.from(s, 'utf16le').swap16().toString('hex').toUpperCase() + '>', safe = (u) => String(u).replace(/[^\x21-\x7e]/g, '').replace(/[()\\]/g, '');
+  // an optional hidden text layer (pg.words: lines in pixels of the picture, letters left to right): text render mode 3 draws nothing, and a font that is only named, with codes that ARE the
+  // Unicode code points (Identity-H and a ToUnicode map of 1:1), lets a reader select, copy and search it. Nothing is embedded and nothing is drawn by it.
+  const anyWords = pages.some((pg) => pg.words && pg.words.length), font = anyWords ? { type0: next++, cid: next++, desc: next++, cmap: next++ } : null;
+  const plan = pages.map((pg) => { const n = { page: next++, image: next++, draw: next++, links: pg.links.map(() => next++) }; return n; }), info = next++;
+  const hex = (s) => [...s].map((ch) => { const c = ch.codePointAt(0); return c > 0xffff ? '' : c.toString(16).padStart(4, '0'); }).join('').toUpperCase();
+  function layer(pg) {
+    if (!font || !pg.words || !pg.words.length) return '';
+    const k = W / pg.img.w; let out = ' BT 3 Tr';
+    for (const w of pg.words) {
+      const n = [...w.text].length; if (!n) continue;
+      const fs = w.size * k, natural = n * 0.5 * fs, tz = Math.max(1, Math.min(1000, 100 * (w.width * k) / natural));
+      // the letters stand left to right; ActualText gives readers the line as it is read (right to left, with Latin and digits inside), for copying and searching
+      out += (w.logical ? ' /Span << /ActualText ' + utf16(w.logical) + ' >> BDC' : '') + ' /T1 ' + fs.toFixed(2) + ' Tf ' + tz.toFixed(2) + ' Tz 1 0 0 1 ' + (w.left * k).toFixed(2) + ' ' + (H - w.base * k).toFixed(2) + ' Tm <' + hex(w.text) + '> Tj' + (w.logical ? ' EMC' : '');
+    }
+    return out + ' ET';
+  }
+  if (font) {
+    const cmap = Buffer.from('/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def /CMapName /Adobe-Identity-UCS def /CMapType 2 def\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n' +
+      '4 beginbfrange <0000> <00FF> <0000> <0500> <05FF> <0500> <2000> <20FF> <2000> <FB00> <FBFF> <FB00> endbfrange\nendcmap CMapName currentdict /CMap defineresource pop end end', 'latin1');
+    obj(font.type0, '<< /Type /Font /Subtype /Type0 /BaseFont /KaspchemText /Encoding /Identity-H /DescendantFonts [' + font.cid + ' 0 R] /ToUnicode ' + font.cmap + ' 0 R >>');
+    obj(font.cid, '<< /Type /Font /Subtype /CIDFontType2 /BaseFont /KaspchemText /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ' + font.desc + ' 0 R /DW 500 /CIDToGIDMap /Identity >>');
+    obj(font.desc, '<< /Type /FontDescriptor /FontName /KaspchemText /Flags 32 /FontBBox [0 -250 1000 900] /ItalicAngle 0 /Ascent 900 /Descent -250 /CapHeight 700 /StemV 80 >>');
+    obj(font.cmap, '<< /Length ' + cmap.length + ' >>', cmap);
+  }
+  obj(1, '<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /DisplayDocTitle true /Direction /R2L >> /Lang (he) >>');
+  obj(2, '<< /Type /Pages /Kids [' + plan.map((n) => n.page + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>');
+  pages.forEach((pg, i) => {
+    const n = plan[i], draw = Buffer.from('q ' + W + ' 0 0 ' + H + ' 0 0 cm /I Do Q' + layer(pg), 'latin1');
+    obj(n.page, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /I ' + n.image + ' 0 R >>' + (font ? ' /Font << /T1 ' + font.type0 + ' 0 R >>' : '') + ' >> /Contents ' + n.draw + ' 0 R' + (n.links.length ? ' /Annots [' + n.links.map((k) => k + ' 0 R').join(' ') + ']' : '') + ' >>');
+    obj(n.image, '<< /Type /XObject /Subtype /Image /Width ' + pg.img.w + ' /Height ' + pg.img.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns ' + pg.img.w + ' >> /Length ' + pg.idat.length + ' >>', pg.idat);
+    obj(n.draw, '<< /Length ' + draw.length + ' >>', draw);
+    pg.links.forEach((l, j) => obj(n.links[j], '<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [' + [l.rect[0] * W, (1 - l.rect[3]) * H, l.rect[2] * W, (1 - l.rect[1]) * H].map((v) => v.toFixed(1)).join(' ') + '] /A << /S /URI /URI (' + safe(l.url) + ') >> >>'));
+  });
+  obj(info, '<< /Title ' + utf16(o.title) + ' /Author ' + utf16(o.author) + ' >>');
+  const start = size; add('xref\n0 ' + (info + 1) + '\n0000000000 65535 f \n' + at.slice(1).map((v) => String(v).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size ' + (info + 1) + ' /Root 1 0 R /Info ' + info + ' 0 R >>\nstartxref\n' + start + '\n%%EOF\n');
+  return Buffer.concat(parts);
+}
+
+module.exports = { decode, paste, body, png, pdf, pdfPages };

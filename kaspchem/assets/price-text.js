@@ -16,7 +16,7 @@
   function say(p) {
     if (!p || !KINDS[p.model]) return null;
     var basis = p.basis_text ? ' ' + p.basis_text : '', main = null, sub = null;
-    if (p.model === 'fixed' && p.price != null) main = shekel(p.price);
+    if (p.model === 'fixed' && p.price != null) main = shekel(p.price) + basis;   // with its unit when there is one (18.12): "1,400 ₪ לכל דוח ולכל שנת מס"
     if (p.model === 'percent' && p.percent_low != null) main = pct(p.percent_low) + basis;
     if (p.model === 'range' && p.percent_low != null && p.percent_high != null) main = pct(p.percent_low) + '–' + pct(p.percent_high) + basis;
     if (p.model === 'percent_min' && p.percent_low != null && p.minimum_amount != null) { main = basis ? pct(p.percent_low) + basis : pct(p.percent_low) + ' או ' + shekel(p.minimum_amount); sub = basis ? 'מינימום ' + shekel(p.minimum_amount) : 'הגבוה מביניהם'; }

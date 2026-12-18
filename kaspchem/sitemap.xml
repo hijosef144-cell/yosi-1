@@ -2,10 +2,21 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://kaspchem.com/</loc>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>monthly</changefreq>
     <priority>1.0</priority>
   </url>
+  <url><loc>https://kaspchem.com/kaspchem/about</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://kaspchem.com/kaspchem/topics</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://kaspchem.com/kaspchem/topics/tax-refunds</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://kaspchem.com/kaspchem/topics/business</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://kaspchem.com/kaspchem/topics/national-insurance</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://kaspchem.com/kaspchem/topics/gov-areas</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://kaspchem.com/kaspchem/topics/mortgage</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://kaspchem.com/kaspchem/topics/insurance-pension</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://kaspchem.com/kaspchem/topics/child-savings</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://kaspchem.com/kaspchem/topics/withdrawals</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://kaspchem.com/kaspchem/full-check</loc><lastmod>2026-12-16</lastmod></url>
   <url><loc>https://kaspchem.com/kaspchem/guides/lost-money</loc><lastmod>2026-12-07</lastmod></url>
   <url><loc>https://kaspchem.com/kaspchem/guides/tax-refund</loc><lastmod>2026-12-07</lastmod></url>
   <url><loc>https://kaspchem.com/kaspchem/guides/national-insurance</loc><lastmod>2026-12-07</lastmod></url>

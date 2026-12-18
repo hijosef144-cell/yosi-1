@@ -625,6 +625,7 @@
 
   root.KaspchemCatalog = {
     open: open, extend: extend,
+    openAt: function (screen, arg) { if (ctx) go(screen, arg, true); },   // from the search at the top: straight to one provider's card
     _t: { actPill: actPill, ils: ils, screenList: screenList, lifecycleHistoryHtml: lifecycleHistoryHtml, reopenNote: reopenNote, priceLinkNote: priceLinkNote, priceLacks: priceLacks, resetBits: resetBits, LIFE_EVENTS: LIFE_EVENTS, LIFE_NAME: LIFE_NAME, SERVICE_MISSING: SERVICE_MISSING, serviceNotReady: serviceNotReady, FIELD_NAMES: FIELD_NAMES, CHECK_LABELS: CHECK_LABELS, changeLogHtml: changeLogHtml, clearanceHistoryHtml: clearanceHistoryHtml, SOURCE_KIND: SOURCE_KIND, esc: esc, lbl: lbl, priceText: priceText, layerBody: layerBody, priceSection: priceSection, checklistHtml: checklistHtml, classify: classify, errorHtml: errorHtml, overviewHtml: overviewHtml, providersTable: providersTable, servicesTable: servicesTable,
       engagementsTable: engagementsTable, providerHtml: providerHtml, serviceHtml: serviceHtml, engagementHtml: engagementHtml, importsTable: importsTable, historyTable: historyTable, emptyHtml: emptyHtml, priceChips: priceChips,
       labels: { ACTIVATION: ACTIVATION, CONTACT: CONTACT, AGREEMENT: AGREEMENT, MODEL: MODEL, PROVIDER_STATE: PROVIDER_STATE, DELIVERY: DELIVERY, LAYER_STATUS: LAYER_STATUS, ENTITY: ENTITY, ACTIONS: ACTIONS, ENFORCED: ENFORCED } }

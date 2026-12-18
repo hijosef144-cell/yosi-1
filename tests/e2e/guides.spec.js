@@ -11,7 +11,8 @@ test('the home page shows no guides until the content is approved, and each guid
   for (const slug of ['lost-money', 'tax-refund', 'national-insurance', 'arnona-discount', 'insurance-pension']) {
     await page.goto('/kaspchem/guides/' + slug);
     await expect(page.locator('main.guide h1')).toBeVisible();
-    await expect(page.locator('.gd-check .btn')).toBeVisible();
+    if (['lost-money', 'arnona-discount'].includes(slug)) await expect(page.locator('.gd-check, a[href^="/kaspchem/check/"]')).toHaveCount(0);   // their areas are hidden from the public (owner, 15.12)
+    else await expect(page.locator('.gd-check .btn')).toBeVisible();
     await noHScroll(page);
   }
   await shot(page, ti, 'page');

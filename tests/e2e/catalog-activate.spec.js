@@ -16,7 +16,7 @@ async function open(page) {
   const writes = [];
   page.on('request', (r) => { if (r.url().includes('/api/') && r.method() !== 'GET') { const u = new URL(r.url()); writes.push({ method: r.method(), path: u.pathname.replace('/api/kaspchem/admin', ''), body: r.postData() ? JSON.parse(r.postData()) : null, csrf: r.headers()['x-kaspchem'] }); } });
   await page.goto(BASE + '/admin/kaspchem/?test=yosi@example.test|admin');
-  await page.getByRole('button', { name: /קטלוג ספקים|נותני שירות ושירותים/ }).first().click(); await ready(page);
+  await page.getByRole('button', { name: /קטלוג ספקים|נותני שירות/ }).first().click(); await ready(page);
   return writes;
 }
 const body = (page) => page.locator('#ct-body');

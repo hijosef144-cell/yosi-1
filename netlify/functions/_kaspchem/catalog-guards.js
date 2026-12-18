@@ -9,8 +9,10 @@ const { HttpError, logError } = require('./http');
 
 const SWITCH_KEY = 'private.catalog_enabled';
 
-function requireOwner(me) {
+// Since the staff roles (17.12.2026) an office worker may READ the catalog (permissions.js lets the office only GET here); every write stays a main administrator's.
+function requireOwner(me, method) {
   if (!me || !me.email) throw new HttpError(401, 'unauthenticated');
+  if (me.role === 'office' && method === 'GET') return me;
   if (me.role !== undefined && me.role !== 'owner') throw new HttpError(403, 'forbidden');
   return me;
 }
@@ -29,8 +31,8 @@ async function activationOpen() {
 }
 
 // Resolves when the caller may use the catalog; otherwise throws the HttpError that is sent back. Nothing about the catalog is revealed while it is closed (same answer for every path).
-async function gate(me) {
-  requireOwner(me);
+async function gate(me, method) {
+  requireOwner(me, method);
   let open;
   try { open = await isOpen(); } catch (e) { logError('catalog.switch', e); throw new HttpError(503, 'catalog_unavailable'); }
   if (!open) throw new HttpError(403, 'catalog_disabled');

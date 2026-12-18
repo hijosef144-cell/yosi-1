@@ -261,7 +261,7 @@
     wrap.querySelector('form').addEventListener('submit', function (ev) { ev.preventDefault(); });
     wrap.addEventListener('click', function (ev) {
       var v = ev.target.closest('[data-cpv]'), p = ev.target.closest('[data-cpp]'), r = ev.target.closest('[data-cpr]');
-      if (v) { if (v.dataset.cpv === 'tab') return h.ctx.go && h.ctx.go('pricing'); if (S.view !== v.dataset.cpv) { S.view = v.dataset.cpv; S.offset = 0; S.filter = ''; drawScreen(h, body); } }
+      if (v) { if (v.dataset.cpv === 'tab') return h.ctx.go && h.ctx.go('pricingOld'); if (S.view !== v.dataset.cpv) { S.view = v.dataset.cpv; S.offset = 0; S.filter = ''; drawScreen(h, body); } }
       else if (p) { S.offset = Math.max(0, S.offset + Number(p.dataset.cpp) * PAGE); load(); } else if (r) load();
     });
     load();

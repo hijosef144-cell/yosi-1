@@ -13,13 +13,13 @@
   else root.KaspFamily = factory(root.KaspchemEngine);
 })(typeof self !== 'undefined' ? self : this, function (E) {
   'use strict';
-  var PEOPLE = ['me', 'sp'];
+  var PEOPLE = ['me', 'sp'], ORDER = ['me', 'sp', 'kids'];   // 'kids': a service for the children (the child savings, 7-3), never a person with conditions of their own
 
   function arr(v) { return v == null ? [] : [].concat(v); }
   function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
   function answered(v) { return v != null && !(Array.isArray(v) && !v.length); }
   function ok(view, key) { return !view || !view.available || view.available[key] === true; }
-  function married(answers) { return answers.spouse === 'yes'; }
+  function married(answers) { return answers.spouse === 'yes' || answers.f6spouse === 'yes'; }   // the family questionnaire, or the insurance area (the same question)
   function offer(cfg, key) { return cfg.offers.filter(function (o) { return o.key === key; })[0] || null; }
   function question(cfg, id) { return cfg.questions.filter(function (q) { return q.id === id; })[0] || null; }
 
@@ -49,6 +49,8 @@
   }
   function inView(q, view, live) {
     var scope = q.scope || [q.module];
+    // a question of a focused area (focus: true) belongs to that area alone: never in the family questionnaire, the quick check or another area
+    if (q.focus && !(view && (view.bank || (view.modules && scope.some(function (m) { return view.modules.indexOf(m) !== -1; }))))) return false;   // view.bank: the whole bank of answers, when it is cleaned
     if (!scope.some(function (m) { return live[m]; })) return false;
     if (view && view.questions) return view.questions.indexOf(q.id) !== -1;
     if (view && view.modules) return scope.some(function (m) { return view.modules.indexOf(m) !== -1; });
@@ -90,30 +92,34 @@
       var has = function (id) { return q.options.some(function (o) { return o.id === id; }); };
       if (q.type === 'count') return countOk(q, v);
       if (!q.multi) return typeof v === 'string' && has(v);
-      return Array.isArray(v) && v.length > 0 && uniq(v).length === v.length && v.every(has) && !(v.length > 1 && v.some(function (id) { return q.options.some(function (o) { return o.id === id && o.exclusive; }); }));
+      return Array.isArray(v) && v.length > 0 && uniq(v).length === v.length && v.every(has) && !(v.length > 1 && v.some(function (id) { return q.options.some(function (o) { return o.id === id && o.exclusive; }); })) && !clash(q, v);
     });
     return fine && vis.every(function (q) { return answered(answers[q.id]); });
   }
 
-  // persons named by an answer ("me" / "sp" / "both"), each kept only when its own condition holds: the classification is per person, never per family
+  // two answers that cannot be marked together in one multiple choice (an option's `conflicts`), e.g. "employed and self-employed" with "employed" alone
+  function clash(q, v) { return arr(v).some(function (id) { var o = q.options.filter(function (x) { return x.id === id; })[0]; return !!o && (o.conflicts || []).some(function (c) { return arr(v).indexOf(c) !== -1; }); }); }
+  // persons named by an answer ("me" / "sp" / "both", or a multiple choice of them and "kids"), each kept only when its own condition holds: the classification is per person, never per family
   function personsFrom(value, only, answers) {
-    var p = value === 'both' ? PEOPLE.slice() : PEOPLE.indexOf(value) !== -1 ? [value] : [];
-    return p.filter(function (x) { return !only || E.check(only[x], answers); });
+    var p = [];
+    arr(value).forEach(function (v) { (v === 'both' ? PEOPLE : ORDER.indexOf(v) !== -1 ? [v] : []).forEach(function (x) { if (p.indexOf(x) === -1) p.push(x); }); });
+    return p.filter(function (x) { return !only || !only[x] || E.check(only[x], answers); });
   }
   // What came up. One entry per offer, in the order of the content: { key, module, persons, subtypes: [{ id, persons }] }. `persons` is filled only where an answer of the questionnaire named them
   function evaluate(cfg, answers, view) {
     var out = [], waiting = [];
     cfg.offers.forEach(function (o) {
-      var subs = [], persons = [], hit = false;
+      var subs = [], persons = [], hit = false, reason = null;
       (o.matches || []).forEach(function (m) {
         if (!E.check(m.when, answers)) return;
         var p = [];
         if (m.personsFrom) { p = personsFrom(answers[m.personsFrom], m.only, answers); if (!p.length) return; }
-        hit = true; persons = uniq(persons.concat(p));
+        hit = true; persons = uniq(persons.concat(p)); if (!reason && m.reason) reason = m.reason;   // a focused area says why in its own words
         if (m.subtype) subs.push({ id: m.subtype, persons: p });
       });
       if (!hit) return;
-      var e = { key: o.key, module: o.module, persons: PEOPLE.filter(function (x) { return persons.indexOf(x) !== -1; }), subtypes: subs };
+      var e = { key: o.key, module: o.module, persons: ORDER.filter(function (x) { return persons.indexOf(x) !== -1; }), subtypes: subs };
+      if (reason) e.reason = reason;
       (ok(view, o.key) ? out : waiting).push(e);
     });
     return { offers: out, waiting: waiting };
@@ -125,6 +131,12 @@
   }
   // Whose identity details the insurance agency needs: a married couple has two places (one of them in full is enough to send), anyone else has one
   function idPersons(answers) { return married(answers) ? ['husband', 'wife'] : ['me']; }
+  // a focused area where nothing came up: the first of its approved texts whose condition holds (the content's module.none), or null outside a focused area
+  function noneOf(cfg, answers, view) {
+    if (!view || !view.modules || view.modules.length !== 1) return null;
+    var m = cfg.modules.filter(function (x) { return x.id === view.modules[0]; })[0];
+    return m && Array.isArray(m.none) ? m.none.filter(function (n) { return E.check(n.when, answers); })[0] || null : null;
+  }
 
   /* ---- after the choice: only what the chosen services need ---- */
   // the questions that belong to a chosen service only: [{ kind: 'credit' }]
@@ -165,7 +177,8 @@
       if (uniq(ids).length !== ids.length) errs.push(q.id + ': duplicate option');
       q.options.forEach(function (o) { if (!o.label || !o.icon) errs.push(q.id + '.' + o.id + ': label or icon missing'); });
       if (q.type === 'count' && (!(q.fields || []).length || !q.fields.some(function (f) { return f.id === q.flag; }) || q.fields.some(function (f) { return !f.label || !f.say || !(f.max > 0); }) || !q.none)) errs.push(q.id + ': incomplete count');
-      if (q.multi && !q.options.some(function (o) { return o.exclusive; })) errs.push(q.id + ': multi without an exclusive option');
+      if (q.multi && !q.free && !q.options.some(function (o) { return o.exclusive; })) errs.push(q.id + ': multi without an exclusive option');
+      q.options.forEach(function (o) { (o.conflicts || []).forEach(function (c) { if (ids.indexOf(c) === -1) errs.push(q.id + '.' + o.id + ': conflicts with no option ' + c); }); });
     });
     cfg.offers.forEach(function (o) { if (keys[o.key]) errs.push('duplicate offer ' + o.key); keys[o.key] = o; });
     function refs(c, where) {
@@ -192,5 +205,5 @@
     return errs;
   }
 
-  return { visible: visible, optionsOf: optionsOf, next: next, progress: progress, prune: prune, validate: validate, evaluate: evaluate, areas: areas, idPersons: idPersons, intake: intake, intakeOk: intakeOk, items: items, facts: facts, countValue: countValue, counts: counts, say: say, offer: offer, question: question, married: married, lint: lint, PEOPLE: PEOPLE };
+  return { visible: visible, optionsOf: optionsOf, next: next, progress: progress, prune: prune, validate: validate, evaluate: evaluate, areas: areas, idPersons: idPersons, noneOf: noneOf, clash: clash, intake: intake, intakeOk: intakeOk, items: items, facts: facts, countValue: countValue, counts: counts, say: say, offer: offer, question: question, married: married, lint: lint, PEOPLE: PEOPLE };
 });

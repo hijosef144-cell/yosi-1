@@ -12,7 +12,7 @@ test('admin: a request is cancelled or marked not relevant only with a written r
   const lead = await request.post('/api/kaspchem/lead', { data: { topic: 'mortgage', answers: { has: 'yes', when: 'old', reviewed: 'no', know: 'yes' }, name: 'משפחת סגירה ' + ti.project.name, phone, email: 'close@example.test', consentContact: true } });
   expect(lead.ok(), await lead.text()).toBe(true);
   await page.goto(AS_ADMIN);
-  await expect(page.getByRole('heading', { name: 'סקירה' })).toBeVisible();   // the application is up (a click before that can be lost)
+  await expect(page.getByRole('heading', { name: 'מרכז השליטה' })).toBeVisible();   // the application is up (a click before that can be lost)
   await openScreen(page, 'requests');
   await page.locator('tr.click', { hasText: 'משפחת סגירה ' + ti.project.name }).first().click();
   const dr = page.locator('.drawer');

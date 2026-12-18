@@ -24,7 +24,7 @@ test('admin: submit a lead publicly, handle it, edit a questionnaire and publish
   expect((await lead.json()).ok).toBe(true);
 
   await page.goto(AS_ADMIN);
-  await expect(page.locator('h1')).toContainText('סקירה');
+  await expect(page.locator('h1')).toContainText('מרכז השליטה');
   await shot(page, ti, 'dash');
   await openScreen(page, 'requests');
   await page.locator('tr.click').first().click();
@@ -47,8 +47,7 @@ test('admin: submit a lead publicly, handle it, edit a questionnaire and publish
   await shot(page, ti, 'editor');
   await page.locator('#pv').click();
   await expect(page.locator('#pvbox')).toContainText('תצוגה מקדימה');
-  page.once('dialog', (d) => d.accept());
-  await page.locator('#pub').click();
+  await page.locator('#pub').click(); await expect(page.locator('#pub')).toHaveText('לחיצה נוספת מפרסמת לאתר הציבורי'); await page.locator('#pub').click();   // the second click confirms
   await expect(page.locator('h1')).toContainText('עריכת שאלונים');
   const cfg = await (await request.get('/api/kaspchem/config')).json();
   expect(cfg.topics.find((t) => t.id === 'household').questions[0].text).toBe('נוסח ערוך מהדשבורד?');
@@ -61,7 +60,6 @@ test('admin: editing an invalid rule blocks publishing', async ({ page }) => {
   await openScreen(page, 'forms');
   await page.locator('[data-e="tax-refunds"]').click();
   await page.locator('input[data-f="rtitle"]').first().fill('');
-  page.once('dialog', (d) => d.accept());
   await page.locator('#pub').click();
   await expect(page.locator('#errs')).toContainText('ללא כותרת ממצא');
 });

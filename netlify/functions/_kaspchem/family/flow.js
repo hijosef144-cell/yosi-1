@@ -78,4 +78,6 @@ async function addEvent(requestId, actor, role, kind, body, visibility) {
 // An action of the provider that is not a status (looking at the identity details, recording an authorization) is an update too: no reminder says "nothing was done" after it.
 async function acknowledge(requestId) { await db.query('UPDATE case_items SET first_acknowledged_at = COALESCE(first_acknowledged_at, now()) WHERE request_id = $1', [requestId]); }
 
-module.exports = { acknowledge, LABELS, STAFF, NEXT, CLOSED, change, reopen, addEvent, words };
+// What the family reads about a service. "new" with a provider means the message left; it never claims that the provider has it.
+function familyLabel(status, route, delivery) { return status !== 'new' ? LABELS[status] : route === 'internal' ? 'התקבלה בכספכם. נחזור אליכם' : delivery === 'sent' ? 'הפנייה נשלחה לנותן השירות' : 'הפנייה נשמרה. נטפל בהעברה לנותן השירות'; }
+module.exports = { acknowledge, LABELS, STAFF, NEXT, CLOSED, change, reopen, addEvent, words, familyLabel };

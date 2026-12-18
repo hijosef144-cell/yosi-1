@@ -64,6 +64,8 @@ const GUIDES = [
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const heDate = (d) => d.split('-').reverse().join('.');
 const bySlug = new Map(GUIDES.map((g) => [g.slug, g]));
+// Areas with no service are hidden from the public (owner, 15.12): their guide keeps its text, and the way to their questionnaire stays in the page as a comment only. The questionnaires themselves stay in place.
+const HIDDEN_AREAS = ['lost-funds', 'housing'];
 const SITE = 'https://kaspchem.com';
 
 function rule(g, id) {
@@ -127,11 +129,11 @@ ${g.rules.map((id) => section(g, id)).join('')}
   <h2>מה כספכם לא עושה</h2>
   <p>${esc(g.not)}</p>
 
-  <div class="gd-check">
+${HIDDEN_AREAS.includes(topic.id) ? '  <!-- hidden from the public (owner, 15.12: no service in this area); the questionnaire stays in place:\n' : ''}  <div class="gd-check">
     <p><strong>לא בטוחים מה מתאים לכם?</strong> כמה שאלות קצרות, בלי שם ובלי טלפון.</p>
     <p><a class="btn" href="/kaspchem/check/${topic.id}">לבדיקה: ${esc(topic.name)}</a></p>
   </div>
-
+${HIDDEN_AREAS.includes(topic.id) ? '  -->\n' : ''}
   <h2>מדריכים קשורים</h2>
   <ul>${g.related.map((s) => `<li><a href="/kaspchem/guides/${s}">${esc(bySlug.get(s).title)}</a></li>`).join('')}</ul>
 </main>

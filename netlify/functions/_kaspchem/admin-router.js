@@ -3,6 +3,7 @@ const { json, fail, HttpError, parseBody, logError } = require('./http');
 const { cleanText, normalizePhone, cleanEmail } = require('./validate');
 const content = require('./content');
 const db = require('./db');
+const testMarks = require('./test-marks');   // 15.12 (owner): test requests stay out of the figures
 const { opsAlert } = require('./ops-alert');
 const impact = require('./impact');
 const engine = require('../../../kaspchem/assets/engine.js');
@@ -45,19 +46,20 @@ function weekly(days, now) {
 const routes = [];
 const on = (method, pattern, fn) => routes.push([method, new RegExp('^' + pattern + '$'), fn]);
 
-on('GET', '/me', async (c) => ({ email: c.me.email }));
+on('GET', '/me', async (c) => ({ email: c.me.email, role: c.me.role || 'owner' }));
 
 // >>> 1.1 item 5 (stats)
 on('GET', '/stats', async () => {
+  // 15.12 (owner): requests marked as test data are left out of every figure here (test-marks.js)
   const [byStatus, byTopic, money, month, days, prices, incomes] = await Promise.all([
-    db.query('SELECT ' + closure.SHOWN_STATUS('r') + ' AS status, count(*)::int AS n FROM treatment_requests r GROUP BY 1'),
-    db.query('SELECT topic, count(*)::int AS n FROM treatment_requests GROUP BY topic ORDER BY n DESC'),
-    db.query("SELECT coalesce(sum(amount),0) AS revenue, coalesce(sum(cost),0) AS cost, count(*)::int AS n FROM revenues WHERE status = 'approved'"),
+    db.query('SELECT ' + closure.SHOWN_STATUS('r') + ' AS status, count(*)::int AS n FROM treatment_requests r WHERE ' + testMarks.NOT_TEST('r.id') + ' GROUP BY 1'),
+    db.query('SELECT topic, count(*)::int AS n FROM treatment_requests WHERE ' + testMarks.NOT_TEST('id') + ' GROUP BY topic ORDER BY n DESC'),
+    db.query("SELECT coalesce(sum(amount),0) AS revenue, coalesce(sum(cost),0) AS cost, count(*)::int AS n FROM revenues WHERE status = 'approved' AND " + testMarks.NOT_TEST('request_id')),
     // 1.1 item 5: completed this month, requests by week, and what waits for an approval. Days and months are Israel's.
-    db.query("SELECT count(*)::int AS n FROM treatment_requests WHERE status = 'done' AND to_char(updated_at AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM') = to_char(now() AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM')"),
-    db.query("SELECT to_char(created_at AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM-DD') AS day, count(*)::int AS n FROM treatment_requests WHERE created_at > now() - interval '92 days' GROUP BY 1"),
+    db.query("SELECT count(*)::int AS n FROM treatment_requests WHERE status = 'done' AND to_char(updated_at AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM') = to_char(now() AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM') AND " + testMarks.NOT_TEST('id')),
+    db.query("SELECT to_char(created_at AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM-DD') AS day, count(*)::int AS n FROM treatment_requests WHERE created_at > now() - interval '92 days' AND " + testMarks.NOT_TEST('id') + ' GROUP BY 1'),
     db.query('SELECT count(*)::int AS n FROM pricing WHERE approved = false'),
-    db.query("SELECT request_id, count(*)::int AS n FROM revenues WHERE status = 'pending' GROUP BY request_id ORDER BY request_id")
+    db.query("SELECT request_id, count(*)::int AS n FROM revenues WHERE status = 'pending' AND " + testMarks.NOT_TEST('request_id') + ' GROUP BY request_id ORDER BY request_id')
   ]);
   const m = money[0];
   return { byStatus, byTopic, approved: { revenue: Number(m.revenue), cost: Number(m.cost), profit: Number(m.revenue) - Number(m.cost), count: m.n },

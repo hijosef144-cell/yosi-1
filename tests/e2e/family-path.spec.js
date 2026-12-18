@@ -17,8 +17,8 @@ async function pick(page, label) {
   await page.waitForFunction((p) => { const h = document.querySelector('.q h1'); return !h || h.textContent !== p; }, prev);
 }
 async function runTaxCheck(page) {
-  await page.goto('/kaspchem/topics');
-  await page.locator('a[href="/kaspchem/check/tax-refunds"]').first().click();   // the home tile: found by its address, not its wording (the tile wording was rewritten in PR 34)
+  // after SEO L3 the page of the areas leads to the pages of the areas; the check itself still lives at its own address, and this test is about the check, so it goes there
+  await page.goto('/kaspchem/check/tax-refunds');
   await expect(page).toHaveURL(/\/kaspchem\/check\/tax-refunds/);
   await pick(page, 'שכיר/ה חלק מהשנה (גם בשילוב עם לימוד)');
   await pick(page, 'יותר ממעסיק אחד באותה שנה');
@@ -86,6 +86,9 @@ test('one family: check -> findings -> professional option with approved prices 
   await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST' && /notes$/.test(r.url())), page.locator('#nadd').click()]);
   await expect(page.locator('.drawer')).toContainText('דיברתי עם המשפחה');
 });
+
+// the gate is shared by every test of this server: whatever happens in the test below (even a timeout, which skips its finally), it is open again afterwards (17.12)
+test.afterAll(async ({ request }) => { await request.put('/api/kaspchem/admin/settings', { headers: ADMIN_H, data: { key: 'public.legal_approved', value: true } }); });
 
 test('closed gate: the result screen is the self-help screen only (no professional option, no form)', async ({ page, request }) => {
   const off = await request.put('/api/kaspchem/admin/settings', { headers: ADMIN_H, data: { key: 'public.legal_approved', value: false } });

@@ -4,11 +4,15 @@
   var view = document.getElementById('view'), tabsEl = document.getElementById('tabs'), subEl = document.getElementById('subnav');
   var LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   var TEST_USER = LOCAL ? new URLSearchParams(location.search).get('test') : null; // local dev/test only; the server ignores it in production
-  // Issue 23: five areas in the menu. Every screen belongs to one area; the rare and technical tools sit apart, under "כלים מתקדמים" inside the settings.
-  var TABS = [['dash', 'סקירה'], ['requests', 'פניות'], ['providers', 'נותני שירות ושירותים'], ['results', 'תוצאות ופעילות'], ['settings', 'הגדרות']];
-  var AREA = { dash: 'dash', requests: 'requests', cases: 'requests', referrals: 'requests', offers: 'providers', portals: 'providers', prices: 'providers', catalog: 'providers', pricing: 'providers', impact: 'results', money: 'results', activity: 'results', settings: 'settings', advanced: 'settings', forms: 'settings', deep: 'settings', services: 'settings', pros: 'settings', mailtest: 'settings', audit: 'settings', live: 'providers', system: 'settings', station: 'settings' };
-  var FIRST = { providers: 'catalog', results: 'impact' };   // the screen an area opens with, when the area is not a screen of its own
-  var SUB = { requests: [['requests', 'כל הפניות'], ['referrals', 'הפניות לספקים']], providers: [['catalog', 'ספקים ושירותים'], ['pricing', 'תמחור'], ['live', 'מה פעיל']], results: [['impact', 'השפעה באתר'], ['money', 'כסף והכנסות'], ['activity', 'פעילות אחרונה']] };
+  // The owner's new structure (17.12.2026, phase A): four entries only. The daily work is in the first three; everything rare or technical is in "ניהול המערכת" (its tools still apart, under "כלים מתקדמים").
+  var TABS = [['control', 'מרכז השליטה'], ['families', 'משפחות'], ['providers', 'נותני שירות'], ['admin', 'ניהול המערכת']];
+  var AREA = { control: 'control', dash: 'control', families: 'families', requests: 'families', cases: 'families', referrals: 'families', drafts: 'families', offers: 'providers', portals: 'providers', prices: 'providers', catalog: 'providers', pricing: 'providers', pricingOld: 'providers', live: 'providers',
+    settings: 'admin', staff: 'admin', impact: 'admin', money: 'admin', activity: 'admin', advanced: 'admin', forms: 'admin', deep: 'admin', services: 'admin', pros: 'admin', mailtest: 'admin', audit: 'admin', system: 'admin', station: 'admin' };
+  var FIRST = { providers: 'catalog', families: 'requests', admin: 'settings', dash: 'control' };   // the screen an area opens with, when the area is not a screen of its own
+  var SUB = { families: [['requests', 'פניות'], ['referrals', 'הפניות לספקים']], providers: [['catalog', 'ספקים ושירותים'], ['pricing', 'תמחור'], ['live', 'מה פעיל']], admin: [['settings', 'הגדרות'], ['impact', 'השפעה באתר'], ['money', 'כסף והכנסות'], ['activity', 'פעילות אחרונה']] };
+  var TOOL_SCREENS = { advanced: 1, forms: 1, deep: 1, services: 1, pros: 1, mailtest: 1, audit: 1, system: 1, station: 1 };
+  var FAMILY_ON = false;
+  var ROLE = 'owner', ROLE_NAME = { owner: '', office: 'עובד משרד', station: 'עובד חפ״ק' };   // from /me; the server decides every request, the menu only follows   // the family route's switch exists: its families, file and tasks are the daily work
   var TOOLS = [['forms', 'עריכת שאלונים', 'טיוטה, תצוגה מקדימה, פרסום וחזרה לגרסה קודמת'], ['deep', 'בדיקה מעמיקה', 'רשימת התנאים והמתג'], ['audit', 'יומן שינויים', 'מי שינה מה ומתי'], ['mailtest', 'בדיקת דואר אליי', 'הודעת בדיקה לכתובת שלך בלבד'], ['services', 'שירותים (המסך הישן)', 'כפי שהיה; היום־יום נמצא ב״נותני שירות ושירותים״'], ['pros', 'בעלי מקצוע (המסך הישן)', 'כפי שהיה; היום־יום נמצא ב״נותני שירות ושירותים״']];
   var navSeq = 0;   // counts screen changes: a late answer of a screen already left is not drawn over the new one
   var loginNote = '';
@@ -25,6 +29,21 @@
   };
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // The second click confirms: the first one says what will happen; after 8 seconds the button goes back. No browser dialog anywhere in the administration (defect 4, 17.12).
+  function twice(b, armed) {
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.dataset.was = b.textContent; b.textContent = armed; b.classList.add('armed'); setTimeout(function () { if (b.dataset.armed === '1') { b.dataset.armed = ''; b.textContent = b.dataset.was; b.classList.remove('armed'); } }, 8000); return false; }
+    b.dataset.armed = ''; b.classList.remove('armed'); return true;
+  }
+  // a switch that opens something to the public asks once more, beside it: "yes" turns it on, "cancel" leaves it off
+  function confirmRow(after, id, question, yes, run) {
+    var old = document.getElementById(id); if (old) old.remove();
+    var box = document.createElement('div'); box.id = id; box.className = 'warn confirm-row'; box.setAttribute('role', 'alert');
+    box.innerHTML = '<span>' + esc(question) + '</span> <button type="button" class="btn mini" data-yes>' + esc(yes) + '</button> <button type="button" class="btn sec mini" data-no>ביטול</button>';
+    after.insertAdjacentElement('afterend', box);
+    box.querySelector('[data-yes]').onclick = function () { box.remove(); run(); }; box.querySelector('[data-no]').onclick = function () { box.remove(); };
+    box.querySelector('[data-yes]').focus();
+  }
+  function confirmSwitch(cb, question, run) { cb.checked = false; confirmRow(cb.closest('label') || cb, cb.id + '-ok', question, 'כן, להפעיל', function () { cb.checked = true; run(); }); }
   function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 2600); }
   function fdate2(d) {   // date and time on two lines, left to right, in the Israeli format (display only; the stored timestamp is unchanged)
     if (!d) return '';
@@ -86,12 +105,14 @@
     authBox('ניהול כספכם', '<p>הכניסה למנהלי כספכם בלבד.</p><p class="err" role="alert" id="gerr">' + esc(msg || '') + '</p><p><a class="glogin" id="glogin" href="/api/kaspchem/auth/google/start"><b aria-hidden="true">G</b> כניסה באמצעות Google</a></p>');
   }
   function enter(r) {
-    document.getElementById('who').textContent = r.email;
+    ROLE = r.role || 'owner';
+    document.getElementById('who').textContent = r.email + (ROLE_NAME[ROLE] ? ' · ' + ROLE_NAME[ROLE] : '');
     tabsEl.hidden = false;
-    tabsEl.innerHTML = TABS.map(function (t) { return '<button type="button" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '<button type="button" data-t="out">יציאה</button>';
-    tabsEl.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'out') return signOut(); if (b.dataset.t === 'requests') rchip = 'all'; go(b.dataset.t); };
+    if (ROLE === 'station') return stationMode();
+    tabsEl.innerHTML = TABS.filter(function (t) { return ROLE === 'owner' || t[0] !== 'admin'; }).map(function (t) { return '<button type="button" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '<button type="button" data-t="out">יציאה</button>';
+    tabsEl.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'out') return signOut(); if (b.dataset.t === 'families') rchip = 'all'; go(b.dataset.t); };
     subEl.onclick = function (e) { var b = e.target.closest('button'); if (b) go(b.dataset.s); };
-    return api('GET', '/questionnaires').then(function (q) { q.topics.forEach(function (t) { topicNames[t.id] = t.name; }); familyScreens().then(function () { if (location.hash === '#prices' && FIRST.pricing) go('prices'); }); go('dash'); });
+    return api('GET', '/questionnaires').then(function (q) { q.topics.forEach(function (t) { topicNames[t.id] = t.name; }); familyScreens().then(function () { searchBox(); if (location.hash === '#prices' && FIRST.pricing) go('prices'); else go('control'); }); });
   }
   // The family route (family-admin.js). Its screens join the menu once its switch exists (open or still closed: the prices are set before it opens); without it the administration is exactly what it was.
   function familyScreens() {
@@ -99,13 +120,50 @@
     return orNull(api('GET', '/settings')).then(function (r) {
       var on = !!r && r.settings.some(function (s) { return s.key === 'public.family_enabled'; });
       if (on) window.KaspFamilyAdmin.as(TEST_USER);
-      if (!on || SUB.requests.some(function (s) { return s[0] === 'cases'; })) return;
+      if (!on || FAMILY_ON) return;
       topicNames.family = 'השאלון המשפחתי (בתיקי משפחה)';   // in the older list of requests: this one is handled in its case
-      SUB.requests.splice(1, 0, ['cases', 'תיקי משפחה']); SUB.providers = SUB.providers.map(function (s) { return s[0] === 'pricing' ? ['prices', 'מחירון'] : s; }).concat([['offers', 'מוכנות שירותים'], ['portals', 'כניסות וזמני תגובה']]);   // one price list: it takes the place of the older list of prices
+      FAMILY_ON = true; FIRST.families = 'families';
+      SUB.families = [['families', 'משפחות'], ['drafts', 'שאלונים בתהליך'], ['requests', 'פניות אחרות'], ['referrals', 'הפניות הישנות לספקים']];
+      if (ROLE === 'owner') SUB.admin = SUB.admin.concat([['staff', 'צוות והרשאות']]); SUB.providers = SUB.providers.map(function (s) { return s[0] === 'pricing' ? ['prices', 'מחירון'] : s; }).concat([['offers', 'מוכנות שירותים'], ['portals', 'כניסות וזמני תגובה']]);   // one price list: it takes the place of the older list of prices
       FIRST.pricing = 'prices'; drawSub();
     });
   }
-  function familyScreen(name) { return function () { window.KaspFamilyAdmin[name]({ view: view, esc: esc, fdate: fdate, H: H, toast: toast, fail: fail }); }; }
+  function familyCtx() { return { view: view, esc: esc, fdate: fdate, H: H, toast: toast, fail: fail, go: go, role: ROLE }; }
+  // A station worker sees the station only: three actions, nothing of the rest of the administration (the server refuses the rest in any case)
+  function stationMode() {
+    tabsEl.innerHTML = '<button type="button" data-t="out">יציאה</button>'; subEl.hidden = true;
+    tabsEl.onclick = function (e) { var b = e.target.closest('button'); if (b && b.dataset.t === 'out') signOut(); };
+    if (!window.KaspFamilyAdmin) { view.innerHTML = H('עמדת חפ״ק') + '<p class="panel">העמדה לא נטענה.</p>'; return; }
+    window.KaspFamilyAdmin.as(TEST_USER); window.KaspFamilyAdmin.station(familyCtx());
+  }
+  function familyScreen(name) { return function () { window.KaspFamilyAdmin[name](familyCtx()); }; }
+  // One search at the top of every screen (phase A): families by name, phone, e-mail, case or request number; providers by name. Enter opens the first result. What was typed is never logged.
+  function searchBox() {
+    if (!FAMILY_ON || document.getElementById('gsearch')) return;
+    var form = document.createElement('form'); form.id = 'gsearch'; form.className = 'gsearch'; form.setAttribute('role', 'search');
+    form.innerHTML = '<label class="sr" for="gq">חיפוש משפחה או נותן שירות</label><input id="gq" type="search" autocomplete="off" placeholder="חיפוש: שם, טלפון, דוא״ל, מספר תיק, נותן שירות" aria-controls="gres"><div id="gres" class="gres" role="listbox" aria-label="תוצאות החיפוש" hidden></div>';
+    tabsEl.parentNode.insertBefore(form, document.getElementById('who'));
+    var q = form.querySelector('#gq'), res = form.querySelector('#gres'), t = null, seq = 0, first = null;
+    var close = function () { res.hidden = true; res.innerHTML = ''; first = null; };
+    var openFamily = function (h) { close(); q.value = ''; [].forEach.call(tabsEl.querySelectorAll('button'), function (b) { b.setAttribute('aria-current', b.dataset.t === 'families' ? 'page' : 'false'); }); subEl.hidden = true; navSeq++; window.KaspFamilyAdmin.open(familyCtx(), h); };
+    var openProvider = function (id) { close(); q.value = ''; go('catalog'); if (window.KaspchemCatalog && window.KaspchemCatalog.openAt) window.KaspchemCatalog.openAt('provider', id); };
+    q.oninput = function () {
+      clearTimeout(t); var v = q.value.trim(); if (v.length < 2 && !/^\d+$/.test(v)) return close();
+      t = setTimeout(function () { var my = ++seq; window.KaspFamilyAdmin.search(v).then(function (r) {
+        if (my !== seq) return;
+        var rows = r.families.map(function (f) { return { a: 'f', id: f.handle, html: '<b>' + esc(f.name) + '</b> <span dir="ltr">' + esc(f.phone) + '</span><small>' + f.services + ' שירותים, ' + f.open + ' פתוחים' + (f.cases > 1 ? ' · ' + f.cases + ' פניות' : '') + '</small>' }; })
+          .concat(r.providers.map(function (p) { return { a: 'p', id: p.id, html: '<b>' + esc(p.name) + '</b><small>נותן שירות</small>' }; }));
+        first = rows[0] || null;
+        res.innerHTML = rows.length ? rows.map(function (x, n) { return '<button type="button" role="option" data-a="' + x.a + '" data-id="' + x.id + '"' + (n ? '' : ' class="first"') + '>' + x.html + '</button>'; }).join('') : '<p>לא נמצא דבר.</p>';
+        res.hidden = false;
+      }, function (e) { fail(e); }); }, 200);
+    };
+    form.onsubmit = function (e) { e.preventDefault(); if (first) (first.a === 'f' ? openFamily : openProvider)(first.id); };
+    res.onclick = function (e) { var b = e.target.closest('button[data-a]'); if (b) (b.dataset.a === 'f' ? openFamily : openProvider)(b.dataset.id); };
+    q.onkeydown = function (e) { if (e.key === 'Escape') { close(); } else if (e.key === 'ArrowDown') { var b = res.querySelector('button'); if (b) { e.preventDefault(); b.focus(); } } };
+    res.onkeydown = function (e) { var b = e.target.closest('button'); if (!b) return; if (e.key === 'ArrowDown' && b.nextElementSibling) { e.preventDefault(); b.nextElementSibling.focus(); } if (e.key === 'ArrowUp') { e.preventDefault(); (b.previousElementSibling || q).focus(); } if (e.key === 'Escape') { close(); q.focus(); } };
+    document.addEventListener('click', function (e) { if (!form.contains(e.target)) close(); });
+  }
   function boot() { api('GET', '/me').then(enter).catch(fail); }
   function signOut() {
     var done = function () { location.href = location.pathname; };
@@ -142,14 +200,14 @@
   function go(t) {
     t = FIRST[t] || t;
     var area = AREA[t] || 'dash';
-    var subs = SUB[area] || (area !== 'settings' || t === 'settings' ? [] : [t === 'advanced' || t === 'system' || t === 'station' ? ['settings', 'חזרה להגדרות'] : ['advanced', 'חזרה לכלים מתקדמים']]);
+    var subs = TOOL_SCREENS[t] ? [t === 'advanced' || t === 'system' || t === 'station' ? ['settings', 'חזרה להגדרות'] : ['advanced', 'חזרה לכלים מתקדמים']] : SUB[area] || [];
     [].forEach.call(tabsEl.querySelectorAll('button'), function (b) { b.setAttribute('aria-current', b.dataset.t === area ? 'page' : 'false'); });
     drawSub = function () {
     subEl.hidden = !subs.length;
     subEl.innerHTML = subs.map(function (s) { return '<button type="button" data-s="' + s[0] + '" aria-current="' + (s[0] === t ? 'page' : 'false') + '">' + s[1] + '</button>'; }).join(''); };
     drawSub();
     navSeq++; view.onclick = null; view.onchange = null;   // the handlers of a screen end with it (the questionnaire editor sets them on the whole view)
-    ({ dash: dash, requests: requests, referrals: referrals, catalog: catalog, pricing: pricing, impact: impact, money: income, activity: activity, settings: settings, advanced: advanced, forms: forms, deep: deep, services: services, pros: pros, mailtest: mailtest, audit: audit, live: liveScreen, system: systemScreen, station: stationScreen, cases: familyScreen('cases'), offers: familyScreen('offers'), prices: familyScreen('prices'), portals: familyScreen('portals') })[t]();
+    ({ control: control, dash: dash, families: familyScreen('families'), staff: familyScreen('staff'), pricingOld: pricing, requests: requests, referrals: referrals, catalog: catalog, pricing: pricing, impact: impact, money: income, activity: activity, settings: settings, advanced: advanced, forms: forms, deep: deep, services: services, pros: pros, mailtest: mailtest, audit: audit, live: liveScreen, system: systemScreen, station: stationScreen, cases: familyScreen('cases'), drafts: familyScreen('drafts'), offers: familyScreen('offers'), prices: familyScreen('prices'), portals: familyScreen('portals') })[t]();
     view.focus({ preventScroll: true });
   }
   var H = function (title, extra) { return '<div class="view-h"><h1>' + title + '</h1>' + (extra || '') + '</div>'; };
@@ -218,7 +276,7 @@
       var more = function (to, label) { return '<button type="button" class="btn sec mini" data-go="' + to + '">' + label + '</button>'; };
       var P = sys && sys.public;
       var seen = function (label, on, text) { return '<li><span>' + label + '</span>' + pill(on === null || on === undefined ? 'לא ידוע' : on ? (text || 'מוצג') : 'לא מוצג', on ? 'done' : '') + '</li>'; };
-      view.innerHTML = H('סקירה') +
+      view.innerHTML = H('מרכז השליטה') +
         '<div class="safety">' +
         bar('s-gate', 'קבלת פניות מהציבור', open, 'פתוחה', 'סגורה', more('settings', 'להגדרות')) +
         bar('s-send', 'שליחה אוטומטית לנותני שירות', sending, 'פעילה', 'כבויה', sending ? '<button type="button" class="btn danger mini" id="d-stop">עצירה מיידית</button>' : more('referrals', 'לפרטים')) +
@@ -230,12 +288,51 @@
         '<h2 class="sec-h">תמונת מצב</h2><div class="grid">' +
         [[by['new'] || 0, 'חדשות', 'new'], [handling.length, 'בטיפול', 'handling'], [sent.length, 'אצל נותן שירות', 'sent'], [s.doneThisMonth || 0, 'הושלמו החודש', 'done']].map(function (c) { return '<button type="button" class="stat" data-chip="' + c[2] + '"><b>' + c[0] + '</b><span>' + c[1] + '</span></button>'; }).join('') + '</div>' +
         '<h2 class="sec-h">מה הציבור רואה עכשיו</h2>' +
-        (P ? '<div class="panel" id="s-public"><ul class="yn">' + seen('טופס פנייה באתר', P.requests_open) + seen('מחירים של נותני שירות', P.prices_shown > 0, 'מוצגים: ' + P.prices_shown) + seen('בדיקה מעמיקה', P.deep_shown) +
+        (P ? '<div class="panel" id="s-public"><ul class="yn">' + seen('טופס פנייה באתר', P.requests_open) + seen('מחירים של נותני שירות (המסלול הישן)', P.prices_shown > 0, 'מוצגים: ' + P.prices_shown) + (P.family_prices_shown != null ? seen('מחירים בשאלון המשפחתי', P.family_prices_shown > 0 || P.family_prices_admins > 0, P.family_prices_shown > 0 ? 'מוצגים: ' + P.family_prices_shown : 'מוצגים למנהלים בלבד: ' + P.family_prices_admins) : '') + seen('בדיקה מעמיקה', P.deep_shown) +
           seen('בחירת כמה שירותים יחד', P.several_services) + seen('מונה ההשפעה בדף הבית', P.counter_shown) + seen('פרטי הגוף המשפטי', P.org_details_shown) + '</ul><p>' + more('live', 'מה פעיל') + '</p></div>' : '<p class="panel" id="s-public">לא ניתן לבדוק כרגע.</p>');
       wireGo(view);
       [].forEach.call(view.querySelectorAll('[data-chip]'), function (b) { b.onclick = function () { var done = b.dataset.chip === 'done'; rchip = done ? 'all' : b.dataset.chip; rq = { status: done ? 'done' : '', topic: '', q: '', provider: '' }; go('requests'); }; });
       [].forEach.call(view.querySelectorAll('[data-open]'), function (b) { b.onclick = function () { detail(b.dataset.open, function () { if (my === navSeq) go('dash'); }); }; });
       var stop = document.getElementById('d-stop'); if (stop) stop.onclick = function () { stopSending(stop, function () { go('dash'); }); };
+    }).catch(fail);
+  }
+  /* ---------- the control centre (phase A): what waits for someone, four figures, and the state of the system in one line. No long lists, no settings. ---------- */
+  function control() {
+    if (!FAMILY_ON) return dash();   // without the family route the overview is what it was
+    var my = navSeq, FA = window.KaspFamilyAdmin;
+    Promise.all([FA.board(), api('GET', '/stats'), api('GET', '/requests'), orNull(api('GET', '/referrals')), orNull(api('GET', '/system'))]).then(function (a) {
+      if (my !== navSeq) return;
+      var b = a[0], s = a[1], ref = a[3], sys = a[4], flags = refFlags(ref && ref.referrals), of = function (x) { return flags[x.id] || {}; };
+      var rows = a[2].requests.filter(function (x) { return x.topic !== 'family'; });   // a family's service is a task of its file; the other requests keep their own to-do
+      var other = rows.filter(function (x) { return isFailed(x, of(x)); }).map(function (x) { return { x: x, text: BAD_TEXT[of(x).bad], cls: 'bad' }; })
+        .concat(rows.filter(isNew).map(function (x) { return { x: x, text: isLate(x) ? 'מחכה כבר ' + daysSince(x.created_at) + ' ימים, מעל 2 ימי עסקים.' : 'חדשה, עוד לא חזרתם למשפחה.', cls: isLate(x) ? 'late' : '' }; }))
+        .concat(rows.filter(isWaiting).map(function (x) { return { x: x, text: 'ממתינים לתשובת המשפחה.' }; }));
+      var pend = s.pending || { incomes: 0, incomeRequests: [] }, tasks = b.tasks, shown = tasks.slice(0, 12), f = b.figures;
+      var sending = ref ? ref.enabled === true : null, fm = b.mail || {};
+      var state = function (id, title, on, yes, no) { return '<span id="' + id + '">' + title + ': ' + pill(on === null || on === undefined ? 'לא ידוע' : on ? yes : no, on ? 'done' : 'new') + '</span>'; };
+      // the family route's own state (18.12): its gate, its e-mail switch and where its mail really goes, so a test box is never taken for delivery; the older route's switch apart
+      var GATE = { open: 'פתוח לציבור', admins: 'מנהלים בלבד', closed: 'סגור' }, MODE = { live: 'נשלחים בפועל', sink: 'תיבת בדיקות בלבד (לא נשלחים)', blocked: 'חסומים בשרת' };
+      view.innerHTML = H('מרכז השליטה') +
+        '<div class="cc-state" role="group" aria-label="מצב המערכת"><span id="s-family">השאלון המשפחתי: ' + pill(GATE[fm.gate] || 'לא ידוע', fm.gate === 'open' ? 'done' : 'new') + '</span>' +
+        state('s-fmail', 'מיילים לנותני שירות ולמשפחות', fm.on, 'פעילים', 'כבויים') + (fm.mode ? '<span id="s-fmode">' + pill(MODE[fm.mode] || fm.mode, fm.mode === 'live' ? 'done' : 'new') + '</span>' : '') +
+        (fm.on ? ' <button type="button" class="btn danger mini" id="f-stop">עצירה מיידית של המיילים</button>' : ROLE === 'owner' ? ' <button type="button" class="btn sec mini" id="f-start">הפעלת המיילים</button>' : '') +
+        state('s-send', 'הפניות במסלול הישן', sending, 'פעילות', 'כבויות') + (sending ? ' <button type="button" class="btn danger mini" id="d-stop">עצירה מיידית של השליחה</button>' : '') +
+        state('s-mail', 'דואר התראות', sys && sys.flags.alert_mail_set, 'מוגדר', 'לא מוגדר') + ' <button type="button" class="btn sec mini" data-go="system">מצב המערכת</button></div>' +
+        '<div class="grid cc-figs">' + [[f.fresh, 'פניות שהתקבלו היום', 'all'], [f.open, 'שירותים פתוחים', 'open'], [f.late, 'באיחור', 'need'], [f.done, 'הסתיימו החודש', 'done']].map(function (c) { return '<button type="button" class="stat" data-fam="' + c[2] + '"><b>' + c[0] + '</b><span>' + c[1] + '</span></button>'; }).join('') + '</div>' +
+        '<h2 class="sec-h">דורש טיפול עכשיו' + (tasks.length ? ' (' + tasks.length + ')' : '') + '</h2>' +
+        (shown.length ? FA.taskRows(familyCtx(), shown) + (tasks.length > shown.length ? '<p><button type="button" class="btn sec mini" data-fam="need">לכל ' + tasks.length + ' המשימות, לפי משפחה</button></p>' : '') : '<p class="panel">אין כרגע משהו שמחכה לכם במשפחות.</p>') +
+        (tasks.some(function (t) { return t.kind === 'late'; }) ? '<p><button type="button" class="btn sec mini" id="rem">שליחת תזכורת לנותני שירות שלא הגיבו (24 שעות)</button></p>' : '') +
+        (other.length || pend.incomes ? '<h2 class="sec-h">פניות אחרות</h2><ul class="todo">' + other.slice(0, 6).map(function (t) { return '<li' + (t.cls ? ' class="' + t.cls + '"' : '') + '><span><strong>פנייה ' + t.x.id + ' · ' + esc(t.x.name) + ':</strong> ' + t.text + '</span><button type="button" class="btn mini sec" data-open="' + t.x.id + '">לפתוח</button></li>'; }).join('') +
+          (pend.incomes ? '<li id="todo-incomes"><span><strong>הכנסות שממתינות לאישור:</strong> ' + pend.incomes + '</span><span>' + pend.incomeRequests.map(function (id) { return '<button type="button" class="btn mini sec" data-open="' + id + '">פנייה ' + id + '</button>'; }).join(' ') + '</span></li>' : '') + '</ul>' +
+          (other.length > 6 ? '<p><button type="button" class="btn sec mini" data-go="requests">לכל הפניות האחרות</button></p>' : '') : '');
+      wireGo(view);
+      FA.wireTasks(familyCtx(), view, function () { go('prices'); });
+      [].forEach.call(view.querySelectorAll('[data-fam]'), function (x) { x.onclick = function () { go('families'); window.KaspFamilyAdmin.families(familyCtx(), x.dataset.fam); }; });
+      [].forEach.call(view.querySelectorAll('[data-open]'), function (x) { x.onclick = function () { detail(x.dataset.open, function () { if (my === navSeq) go('control'); }); }; });
+      var stop = document.getElementById('d-stop'); if (stop) stop.onclick = function () { stopSending(stop, function () { go('control'); }); };
+      var fstop = document.getElementById('f-stop'); if (fstop) fstop.onclick = function () { fstop.disabled = true; FA.mail(false).then(function () { toast('המיילים נעצרו'); go('control'); }, function (e) { fstop.disabled = false; fail(e); }); };
+      var fstart = document.getElementById('f-start'); if (fstart) fstart.onclick = function () { if (!twice(fstart, 'לחיצה נוספת מפעילה את שליחת המיילים')) return; FA.mail(true).then(function () { toast('המיילים פעילים'); go('control'); }, fail); };
+      var rem = document.getElementById('rem'); if (rem) rem.onclick = function () { rem.disabled = true; FA.reminders().then(function (r) { toast(r.stopped ? 'שליחת המיילים סגורה, ולכן לא נשלחו תזכורות' : r.due ? 'נשלחו ' + r.sent + ' תזכורות' : 'אין פניות שממתינות יותר מ־24 שעות'); go('control'); }, function (e) { rem.disabled = false; fail(e); }); };
     }).catch(fail);
   }
   function stopSending(button, after) { button.disabled = true; api('PUT', '/referrals/switch', { enabled: false }).then(function () { toast('השליחה נעצרה'); after(); }).catch(function (e) { button.disabled = false; fail(e); }); }
@@ -264,7 +361,7 @@
   var CHIP = { all: function () { return true; }, new: isNew, handling: isHandling, family: isWaiting, sent: isAtProvider, failed: isFailed, closed: function (x) { return !!ENDED[x.status]; } };
   function requests() {
     var my = navSeq;
-    view.innerHTML = H('פניות') +
+    view.innerHTML = H(FAMILY_ON ? 'פניות אחרות' : 'פניות') + (FAMILY_ON ? '<p class="ia-small">פניות שאינן מהשאלון המשפחתי. שירותי המשפחות נמצאים בתיק המשפחה.</p>' : '') +
       '<div class="chips" role="group" aria-label="סינון מהיר">' + CHIPS.map(function (c) { return '<button type="button" data-chip="' + c[0] + '" aria-pressed="' + (rchip === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="panel row"><div><label for="fs">סטטוס</label><select id="fs"><option value="">הכול</option>' + Object.keys(STATUS).map(function (k) { return '<option value="' + k + '"' + (rq.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('') + '</select></div>' +
       '<div><label for="ft">תחום</label><select id="ft">' + topicOpts(rq.topic, 'הכול') + '</select></div><div><label for="fq">חיפוש שם/טלפון</label><input id="fq" type="search" value="' + esc(rq.q) + '"></div><div><label for="fp">נותן שירות</label><select id="fp"><option value="">הכול</option><option value="none"' + (rq.provider === 'none' ? ' selected' : '') + '>בלי נותן שירות</option></select></div><div><button class="btn" id="fgo">סינון</button></div></div><div id="rlist" class="scroll"></div>';
@@ -280,7 +377,7 @@
       Promise.all([api('GET', '/requests' + (qs ? '?' + qs : '')), orNull(api('GET', '/referrals'))]).then(function (a) {
         if (my !== navSeq) return;
         var flags = refFlags(a[1] && a[1].referrals), of = function (x) { return flags[x.id] || {}; };
-        var rows = a[0].requests.filter(function (x) { return CHIP[rchip](x, of(x)); });
+        var rows = a[0].requests.filter(function (x) { return CHIP[rchip](x, of(x)) && (!FAMILY_ON || x.topic !== 'family' || rq.topic === 'family'); });
         document.getElementById('rlist').innerHTML = rows.length ?
           '<table class="tbl req"><thead><tr><th>#</th><th>שם</th><th>טלפון</th><th>תחום</th><th>תוצאה</th><th>סטטוס</th><th>שיוך</th><th>אחראי</th><th>תאריך</th><th>הצעד הבא</th></tr></thead><tbody>' + rows.map(function (x) {
             return '<tr class="click" tabindex="0" data-id="' + x.id + '"><td>' + x.id + '</td><td>' + esc(x.name) + (x.applicant_requests > 1 ? ' <span class="pill">' + x.applicant_requests + ' בקשות</span>' : '') + (x.other_contact ? ' <span class="pill ref-held other-contact">פרטים אחרים בפנייה</span>' : '') + '</td><td dir="ltr">' + esc(x.phone) + '</td><td>' + esc(topicNames[x.topic] || x.topic) + '</td><td>' + ({ found: 'זוהה נושא', insufficient: 'חסר מידע', none: 'לא זוהה' }[x.outcome]) + '</td><td><span class="pill ' + x.status + '">' + STATUS[x.status] + '</span>' + (isFailed(x, of(x)) ? ' <span class="pill ref-failed">' + BAD_PILL[of(x).bad] + '</span>' : '') + '</td><td>' + (x.service_name || x.provider_name ? esc(x.service_name || '') + (x.provider_name ? '<br><small>' + esc(x.provider_name) + (x.handed_off ? ' · הועבר' : '') + '</small>' : '') : '<small>לא שויך</small>') + '</td><td>' + esc(x.assignee || '') + '</td><td>' + fdate(x.created_at) + '</td><td class="next">' + nextStep(x, of(x)) + (ENDED[x.status] ? '' : '<br><small class="wait">' + waitText(x) + '</small>' + (isLate(x) ? ' ' + pill('מעל 2 ימי עסקים', 'late') : '')) + '</td></tr>';
@@ -430,7 +527,7 @@
       dr.querySelector('#radd').onclick = function () { var a = dr.querySelector('#ra').value; if (a !== '') act(api('POST', '/requests/' + id + '/revenues', { amount: a, cost: dr.querySelector('#rc').value || 0 })); };
       var refresh = function () { dr.remove(); detail(id, done); };
       var oedit = dr.querySelector('#oedit'); if (oedit) oedit.onclick = function () { amountDialog({ requestId: id, current: d.outcome.count === 1 ? d.outcome.amount : null, onSaved: refresh }); };
-      var orem = dr.querySelector('#orem'); if (orem) orem.onclick = function () { if (confirm(d.outcome.count > 1 ? 'להסיר את כל הסכומים של הטיפול?' : 'להסיר את הסכום מהמונה?')) api('POST', '/requests/' + id + '/outcome/remove', {}).then(function () { toast('הסכום הוסר'); refresh(); }).catch(fail); };
+      var orem = dr.querySelector('#orem'); if (orem) orem.onclick = function () { if (twice(orem, d.outcome.count > 1 ? 'לחיצה נוספת מסירה את כל הסכומים של הטיפול' : 'לחיצה נוספת מסירה את הסכום מהמונה')) api('POST', '/requests/' + id + '/outcome/remove', {}).then(function () { toast('הסכום הוסר'); refresh(); }).catch(fail); };
       [].forEach.call(dr.querySelectorAll('[data-rv]'), function (b) { b.onclick = function () { act(api('POST', '/revenues/' + b.dataset.rv + '/decide', { status: b.dataset.s })); }; });
     }).catch(fail);
   }
@@ -476,9 +573,10 @@
     [].forEach.call(root.querySelectorAll('button[data-retry]'), function (b) {
       b.onclick = function () {
         var sure = b.dataset.confirm;   // the earlier message may have arrived: a second one goes out only after a person looked in the sent mail
-        if (sure && !confirm('לא ידוע אם ההודעה הקודמת נמסרה לנותן השירות.\nבדקתם בתיבת "נשלחו" של חשבון הדואר שאין הודעה עם הנושא "' + sure + '"?\nאישור ישלח אליו הודעה נוספת.')) return;
         var old = b.dataset.family === '1';   // more than 14 days since the family agreed: the family is asked first (the lawyer's approval)
-        if (old && !confirm('עברו יותר מ־14 ימים מאז שהמשפחה אישרה את ההעברה.\nפניתם למשפחה והיא עדיין מעוניינת?\nאישור ישלח את הפנייה לנותן השירות.')) return;
+        // each question is one more click on the same button, in words (no browser dialog): first the sent mail is checked, then the family was asked
+        if (sure && b.dataset.st !== 'mail' && b.dataset.st !== 'family') { b.dataset.st = 'mail'; b.textContent = 'בדקתי ב״נשלחו״ שאין הודעה בנושא "' + sure + '". לשלוח שוב'; return; }
+        if (old && b.dataset.st !== 'family') { b.dataset.st = 'family'; b.textContent = 'עברו יותר מ־14 ימים. פנינו למשפחה והיא מעוניינת. לשלוח'; return; }
         b.disabled = true; api('POST', '/referrals/' + b.dataset.retry + '/retry', { allow_stale: b.dataset.stale === '1', confirm_resend: !!sure, family_contacted: old }).then(function (o) { toast('הניסיון בוצע: ' + (REF_STATUS[o.referral.status] || o.referral.status)); after(); }).catch(function (e) { b.disabled = false; fail(e); }); };
     });
   }
@@ -535,7 +633,7 @@
             (!p.approved ? '<button class="btn mini sec" data-ap="' + p.id + '" data-pub="0" data-aa="' + (p.price == null ? 1 : 0) + '">' + (p.price == null ? 'אישור: מחיר לאחר בדיקה' : 'אישור פנימי') + '</button> <button class="btn mini" data-ap="' + p.id + '" data-pub="1" data-aa="' + (p.price == null ? 1 : 0) + '">' + (p.price == null ? 'אישור ופרסום: מחיר לאחר בדיקה' : 'אישור ופרסום') + '</button>' : (p.public ? '<button class="btn mini sec" data-un="' + p.id + '">הסרה מהציבור</button>' : '<button class="btn mini" data-ap="' + p.id + '" data-pub="1" data-aa="' + (p.price == null ? 1 : 0) + '">פרסום</button>')) + '</td></tr>';
         }).join('') + '</tbody></table></div>';
       document.getElementById('xf').onsubmit = function (e) { e.preventDefault(); api('POST', '/pricing', { label: xl.value, service_id: xs.value, price: xp.value, cost: xc.value, commission: xm.value }).then(function () { toast('נוסף. ממתין לאישור'); pricing(); }).catch(fail); };
-      [].forEach.call(view.querySelectorAll('[data-ap]'), function (b) { b.onclick = function () { var aa = b.dataset.aa === '1'; if (b.dataset.pub !== '1' || confirm(aa ? 'יוצג לציבור שהמחיר נקבע לאחר בדיקה (בלי סכום). להמשיך?' : 'המחיר יוצג לציבור באתר. להמשיך?')) api('POST', '/pricing/' + b.dataset.ap + '/approve', { public: b.dataset.pub === '1', after_assessment: aa }).then(pricing).catch(fail); }; });
+      [].forEach.call(view.querySelectorAll('[data-ap]'), function (b) { b.onclick = function () { var aa = b.dataset.aa === '1'; if (b.dataset.pub !== '1' || twice(b, aa ? 'לחיצה נוספת: יוצג לציבור שהמחיר נקבע לאחר בדיקה' : 'לחיצה נוספת מציגה את המחיר לציבור')) api('POST', '/pricing/' + b.dataset.ap + '/approve', { public: b.dataset.pub === '1', after_assessment: aa }).then(pricing).catch(fail); }; });
       [].forEach.call(view.querySelectorAll('[data-un]'), function (b) { b.onclick = function () { api('POST', '/pricing/' + b.dataset.un + '/unpublish', {}).then(pricing).catch(fail); }; });
     }).catch(fail);
   }
@@ -560,7 +658,7 @@
       var r = res[0], rd = res[1];
       var cur = {}; r.settings.forEach(function (s) { cur[s.key] = s.value; });
       view.innerHTML = H('בדיקה מעמיקה') + deepPanel(rd, cur);
-      document.getElementById('dpe').onchange = function (e) { if (e.target.checked && !confirm('להציג את הבדיקה המעמיקה לציבור ולקבל ממנה פניות?')) { e.target.checked = false; return; } api('PUT', '/settings', { key: 'public.deep_enabled', value: e.target.checked }).then(function () { var st = document.getElementById('dp-state'); if (st) st.textContent = e.target.checked ? 'דלוק (מוצגת לציבור)' : 'כבוי'; toast(e.target.checked ? 'הבדיקה המעמיקה מוצגת לציבור' : 'הבדיקה המעמיקה כבויה'); }).catch(function (er) { e.target.checked = !e.target.checked; fail(er); }); };
+      document.getElementById('dpe').onchange = function (e) { if (e.target.checked && !e.target.dataset.ok) return confirmSwitch(e.target, 'להציג את הבדיקה המעמיקה לציבור ולקבל ממנה פניות?', function () { e.target.dataset.ok = '1'; e.target.dispatchEvent(new Event('change')); }); delete e.target.dataset.ok; api('PUT', '/settings', { key: 'public.deep_enabled', value: e.target.checked }).then(function () { var st = document.getElementById('dp-state'); if (st) st.textContent = e.target.checked ? 'דלוק (מוצגת לציבור)' : 'כבוי'; toast(e.target.checked ? 'הבדיקה המעמיקה מוצגת לציבור' : 'הבדיקה המעמיקה כבויה'); }).catch(function (er) { e.target.checked = !e.target.checked; fail(er); }); };
     }).catch(fail);
   }
 
@@ -583,9 +681,9 @@
         '<button type="button" class="tool" data-go="system"><strong>מצב המערכת</strong><small>מה פתוח ומה מוגדר: כן או לא</small></button>' +
         '<button type="button" class="tool" data-go="advanced"><strong>כלים מתקדמים</strong><small>שאלונים, בדיקה מעמיקה, יומן שינויים ודברים שמשתמשים בהם לעיתים רחוקות</small></button>';
       wireGo(view);
-      document.getElementById('la').onchange = function (e) { if (e.target.checked && !confirm('לאשר שהנוסחים המשפטיים אושרו ולפתוח לקבלת פניות?')) { e.target.checked = false; return; } api('PUT', '/settings', { key: 'public.legal_approved', value: e.target.checked }).then(function () { toast(e.target.checked ? 'האתר מקבל פניות' : 'קבלת פניות כבויה'); gatePill(e.target.checked); }).catch(function (er) { e.target.checked = !e.target.checked; fail(er); }); };
+      document.getElementById('la').onchange = function (e) { if (e.target.checked && !e.target.dataset.ok) return confirmSwitch(e.target, 'לאשר שהנוסחים המשפטיים אושרו ולפתוח לקבלת פניות?', function () { e.target.dataset.ok = '1'; e.target.dispatchEvent(new Event('change')); }); delete e.target.dataset.ok; api('PUT', '/settings', { key: 'public.legal_approved', value: e.target.checked }).then(function () { toast(e.target.checked ? 'האתר מקבל פניות' : 'קבלת פניות כבויה'); gatePill(e.target.checked); }).catch(function (er) { e.target.checked = !e.target.checked; fail(er); }); };
       var stop = document.getElementById('s-stop'); if (stop) stop.onclick = function () { stopSending(stop, settings); };
-      document.getElementById('ms').onchange = function (e) { if (e.target.checked && !confirm('לאפשר למשפחות לבחור כמה שירותים יחד? אישור אחד של המשפחה יחול על כל מה שבחרה.')) { e.target.checked = false; return; } api('PUT', '/settings', { key: 'public.multi_service_enabled', value: e.target.checked }).then(function () { toast(e.target.checked ? 'אפשר לבחור כמה שירותים' : 'בחירת כמה שירותים כבויה'); settings(); }).catch(function (er) { e.target.checked = !e.target.checked; fail(er); }); };
+      document.getElementById('ms').onchange = function (e) { if (e.target.checked && !e.target.dataset.ok) return confirmSwitch(e.target, 'לאפשר למשפחות לבחור כמה שירותים יחד? אישור אחד של המשפחה יחול על כל מה שבחרה.', function () { e.target.dataset.ok = '1'; e.target.dispatchEvent(new Event('change')); }); delete e.target.dataset.ok; api('PUT', '/settings', { key: 'public.multi_service_enabled', value: e.target.checked }).then(function () { toast(e.target.checked ? 'אפשר לבחור כמה שירותים' : 'בחירת כמה שירותים כבויה'); settings(); }).catch(function (er) { e.target.checked = !e.target.checked; fail(er); }); };
       document.getElementById('ods').onclick = function () { api('PUT', '/settings', { key: 'public.org_details', value: od.value.trim() }).then(function () { toast('נשמר'); }).catch(fail); };
     }).catch(fail);
   }
@@ -654,13 +752,19 @@
   var DID = { 'request.update': 'עודכנה פנייה', 'note.create': 'נוספה הערה', 'request.handoff': 'פנייה הועברה ידנית לנותן שירות', 'revenue.create': 'נרשמה הכנסה', 'revenue.approved': 'אושרה הכנסה', 'revenue.rejected': 'נדחתה הכנסה',
     'impact.outcome.create': 'נרשם סכום שנחסך או הושג', 'impact.outcome.update': 'תוקן סכום שנחסך או הושג', 'impact.outcome.remove': 'הוסר סכום', 'impact.start.save': 'עודכנו מספרי הפתיחה של המונה', 'impact.counter.enable': 'המונה הוצג באתר', 'impact.counter.disable': 'המונה הוסתר מהאתר',
     'pricing.create': 'נוסף מחיר', 'pricing.update': 'עודכן מחיר', 'pricing.approve': 'אושר מחיר', 'pricing.unpublish': 'מחיר הוסר מהציבור', 'settings.update': 'שונתה הגדרה', 'questionnaire.publish': 'פורסם שאלון', 'questionnaire.rollback': 'שאלון הוחזר לגרסה קודמת',
-    'applicant.update': 'תוקנו פרטי פונה', 'applicant.export': 'יוצאו נתוני פונה', 'referral.sent': 'פנייה נשלחה לנותן שירות', 'referral.failed': 'השליחה לנותן שירות נכשלה', 'referral.held': 'השליחה לנותן שירות הוחזקה', 'referral.unconfirmed': 'השליחה לנותן שירות לא אושרה', 'referral.switch': 'שונה מתג השליחה לנותני שירות', 'admin.google_signin': 'כניסה עם Google' };
+    'applicant.update': 'תוקנו פרטי פונה', 'applicant.export': 'יוצאו נתוני פונה', 'referral.sent': 'פנייה נשלחה לנותן שירות', 'referral.failed': 'השליחה לנותן שירות נכשלה', 'referral.held': 'השליחה לנותן שירות הוחזקה', 'referral.unconfirmed': 'השליחה לנותן שירות לא אושרה', 'referral.switch': 'שונה מתג השליחה לנותני שירות', 'admin.google_signin': 'כניסה עם Google',
+    'family.item.status': 'עודכן מצב של שירות במשפחה', 'family.item.reopen': 'שירות נפתח מחדש', 'family.item.release': 'חשד לכפילות: שוחרר לנותן השירות', 'family.item.duplicate': 'חשד לכפילות: בוטל ככפולה', 'family.item.classify': 'נקבע סיווג מקצועי לשירות',
+    'family.identity.erase': 'נמחקו פרטי זיהוי לבקשת המשפחה', 'family.mail.retry': 'הודעה נשלחה שוב', 'family.reminders': 'נשלחו תזכורות לנותני שירות', 'family.draft.contact': 'נשלחה פנייה ידנית על שאלון שמור', 'family.draft.reminders': 'נשלחו תזכורות על שאלונים שמורים',
+    'family.case.test': 'תיק סומן כפניית בדיקה', 'family.case.untest': 'סימון הבדיקה הוסר מתיק', 'family.offer.update': 'עודכנה מוכנות של שירות', 'family.price.save': 'עודכן מחיר במחירון', 'family.provider.invite': 'נותן שירות קיבל כניסה', 'family.provider.revoke': 'בוטלה כניסה של נותן שירות',
+    'catalog.provider.create': 'נוסף נותן שירות לקטלוג', 'catalog.provider.update': 'עודכן נותן שירות בקטלוג', 'catalog.service.create': 'נוסף שירות לקטלוג', 'catalog.service.update': 'עודכן שירות בקטלוג', 'catalog.service.clearance': 'נרשם אישור משפטי לשירות', 'catalog.service.settings.create': 'נוצרו הגדרות לשירות', 'catalog.service.settings.update': 'עודכנו הגדרות של שירות',
+    'catalog.engagement.create': 'נוספה התקשרות', 'catalog.engagement.update': 'עודכנה התקשרות', 'catalog.engagement.submit': 'התקשרות הועברה לאישור', 'catalog.engagement.reopen': 'התקשרות נפתחה מחדש', 'catalog.price.link': 'קושר מחיר להתקשרות', 'catalog.price.unlink': 'נותק מחיר מהתקשרות', 'catalog.price.classify': 'סווג מחיר', 'catalog.import.apply': 'נשמר ייבוא מהגיליון' };
+  function didOf(a) { return DID[a] || (/^catalog\.engagement\./.test(a) ? 'שונה מצב של התקשרות' : /^catalog\.provider\./.test(a) ? 'שונה מצב של נותן שירות' : /^catalog\.price\./.test(a) ? 'עודכן מחיר בקטלוג' : null); }
   function activity() {
     var my = navSeq;
     api('GET', '/audit').then(function (r) {
       if (my !== navSeq) return;
-      var rows = r.audit.filter(function (x) { return Object.prototype.hasOwnProperty.call(DID, x.action); }).slice(0, 20);
-      view.innerHTML = H('פעילות אחרונה') + (rows.length ? '<div class="panel" id="act">' + rows.map(function (x) { return '<div class="qa">' + fdate(x.created_at) + ' · ' + DID[x.action] + (x.entity === 'request' && x.entity_id ? ' · פנייה ' + esc(x.entity_id) : '') + '<br><small dir="ltr">' + esc(x.actor) + '</small></div>'; }).join('') + '</div>' : '<p class="panel">עדיין אין פעילות להצגה.</p>') +
+      var rows = r.audit.filter(function (x) { return !!didOf(x.action) && !/\.(view|list)$/.test(x.action); }).slice(0, 20);
+      view.innerHTML = H('פעילות אחרונה') + (rows.length ? '<div class="panel" id="act">' + rows.map(function (x) { return '<div class="qa">' + fdate(x.created_at) + ' · ' + didOf(x.action) + (x.entity === 'request' && x.entity_id ? ' · פנייה ' + esc(x.entity_id) : '') + '<br><small dir="ltr">' + esc(x.actor) + '</small></div>'; }).join('') + '</div>' : '<p class="panel">עדיין אין פעילות להצגה.</p>') +
         '<p class="ia-small">היומן המלא נמצא בהגדרות, תחת כלים מתקדמים.</p>';
     }).catch(fail);
   }
@@ -771,7 +875,8 @@
       var data; try { data = JSON.parse(String(reader.result)); } catch (e) { out.innerHTML = '<p class="warn">הקובץ אינו קובץ JSON תקין.</p>'; return; }
       var list = (data && Array.isArray(data.topics) ? data.topics : [data]).filter(function (t) { return t && known[t.id] && Array.isArray(t.questions) && Array.isArray(t.rules); });
       if (!list.length) { out.innerHTML = '<p class="warn">לא נמצאו בקובץ תחומים מוכרים.</p>'; return; }
-      if (!confirm('בקובץ ' + list.length + ' תחומים. הם יישמרו כטיוטות, וטיוטות קיימות בתחומים האלה יוחלפו. להמשיך?')) return;
+      out.innerHTML = '<p id="qfile-q"></p>';
+      confirmRow(document.getElementById('qfile-q'), 'qfile-ok', 'בקובץ ' + list.length + ' תחומים. הם יישמרו כטיוטות, וטיוטות קיימות בתחומים האלה יוחלפו.', 'כן, לשמור כטיוטות', function () {
       var results = [];
       list.reduce(function (p, t) {
         return p.then(function () {
@@ -779,6 +884,7 @@
             .then(function (r) { results.push({ name: known[t.id], errors: r.errors || [] }); }, function () { results.push({ name: known[t.id], failed: true }); });
         });
       }, Promise.resolve()).then(function () { forms(results); });
+      });
     };
     reader.readAsText(file);
   }
@@ -889,18 +995,18 @@
           if (a === 'oadd') { var q = cfg.questions[qi]; q.options.push({ id: 'o' + Date.now().toString(36), label: 'תשובה חדשה' }); }
           else if (a === 'odel') { var qq = cfg.questions[qi]; var oid = qq.options[b.dataset.o].id; qq.options.splice(b.dataset.o, 1); if (JSON.stringify(cfg).indexOf('"' + oid + '"') !== -1 && qq.options.length) toast('שימו לב: ייתכן שכללים עדיין מפנים לתשובה שנמחקה. הבדיקה בשמירה תציג זאת.'); }
           else if (a === 'qup' || a === 'qdown') { var j = a === 'qup' ? qi - 1 : qi + 1; var t = cfg.questions[qi]; cfg.questions[qi] = cfg.questions[j]; cfg.questions[j] = t; }
-          else if (a === 'qdel') { if (!confirm('למחוק את השאלה?')) return; cfg.questions.splice(qi, 1); }
+          else if (a === 'qdel') { if (!twice(b, 'לחיצה נוספת מוחקת את השאלה')) return; cfg.questions.splice(qi, 1); }
           else if (a === 'qadd') cfg.questions.push({ id: 'q' + Date.now().toString(36), text: 'שאלה חדשה?', options: [{ id: 'yes', label: 'כן' }, { id: 'no', label: 'לא' }, { id: 'unk', label: 'לא בטוח/ה', unknown: true }] });
           else if (a === 'sshow-on') { var other = cfg.questions.filter(function (x, xi) { return xi < qi; })[0]; if (!other) { toast('אין שאלה קודמת להתנות בה'); return; } cfg.questions[qi].showIf = { q: other.id, in: [] }; }
           else if (a === 'sshow-off') delete cfg.questions[qi].showIf;
           else if (a === 'radd') cfg.rules.push({ id: 'r' + Date.now().toString(36), when: { all: [] }, finding: { title: 'ממצא חדש', why: 'הסבר' } });
-          else if (a === 'rdel') { if (!confirm('למחוק את הכלל?')) return; cfg.rules.splice(ri, 1); }
+          else if (a === 'rdel') { if (!twice(b, 'לחיצה נוספת מוחקת את הכלל')) return; cfg.rules.splice(ri, 1); }
           else if (a === 'rb') { api('POST', '/questionnaires/' + topic + '/rollback', { id: b.dataset.id }).then(function () { toast('הגרסה הוחזרה'); forms(); }).catch(fail); return; }
           draw();
         };
         document.getElementById('sd').onclick = function () { sync(); save().then(function (r) { showErrs(r.errors); toast('הטיוטה נשמרה'); draftMode = true; }).catch(fail); };
-        document.getElementById('pub').onclick = function () { sync(); var errs = E.lint(alone(clean())); if (errs.length) return showErrs(errs); if (!confirm('לפרסם את השאלון לאתר הציבורי?')) return; save().then(function () { return api('POST', '/questionnaires/' + topic + '/publish', {}); }).then(function (r) { if (!r.ok) return showErrs(r.errors); toast('פורסם (גרסה ' + r.version + ')'); forms(); }).catch(fail); };
-        var dis = document.getElementById('dis'); if (dis) dis.onclick = function () { if (confirm('לבטל את הטיוטה?')) api('POST', '/questionnaires/' + topic + '/discard', {}).then(forms).catch(fail); };
+        document.getElementById('pub').onclick = function () { sync(); var errs = E.lint(alone(clean())); if (errs.length) return showErrs(errs); if (!twice(document.getElementById('pub'), 'לחיצה נוספת מפרסמת לאתר הציבורי')) return; save().then(function () { return api('POST', '/questionnaires/' + topic + '/publish', {}); }).then(function (r) { if (!r.ok) return showErrs(r.errors); toast('פורסם (גרסה ' + r.version + ')'); forms(); }).catch(fail); };
+        var dis = document.getElementById('dis'); if (dis) dis.onclick = function () { if (twice(dis, 'לחיצה נוספת מבטלת את הטיוטה')) api('POST', '/questionnaires/' + topic + '/discard', {}).then(forms).catch(fail); };
         document.getElementById('pv').onclick = function () { sync(); preview(alone(clean())); };
       }
       function save() { return api('PUT', '/questionnaires/' + topic + '/draft', { content: clean() }); }

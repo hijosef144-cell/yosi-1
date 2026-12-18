@@ -4,7 +4,7 @@
 // Who may enter is decided, exactly as before, by authorizeAdmin (auth.js) against KASPCHEM_ADMIN_EMAILS. The session is a signed cookie; no password and no Google token is kept anywhere.
 // Fail closed: without all of KASPCHEM_GOOGLE_CLIENT_ID, KASPCHEM_GOOGLE_CLIENT_SECRET, KASPCHEM_SESSION_SECRET (32+ characters) and KASPCHEM_ADMIN_ORIGIN, no Google sign-in starts, ends or is accepted.
 const crypto = require('crypto');
-const { authorizeAdmin } = require('./auth');
+const staff = require('./staff');
 const { json, fail, header, sameOrigin, logError } = require('./http');
 const db = require('./db');
 
@@ -15,6 +15,7 @@ const ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
 const SESSION_COOKIE = '__Host-kc_admin';
 const FLOW_COOKIE = '__Host-kc_oauth';
 const SESSION_SECONDS = 12 * 60 * 60;
+const STATION_SECONDS = 8 * 60 * 60;
 const FLOW_SECONDS = 10 * 60;
 const SKEW_SECONDS = 120;
 const ADMIN_PAGE = '/admin/kaspchem/';
@@ -139,12 +140,13 @@ async function finish(c, request, url, fetchImpl) {
   if (!googleOwnsAddress(claims)) return backToAdmin(c, 'address', [used]);
   let me;
   // No alert e-mail here on purpose: anyone with a Google account can reach this point, and must not be able to make the system send mail.
-  try { me = authorizeAdmin({ email: claims.email, roles: googleRoles(claims.email) }); }
+  try { me = await staff.resolve({ email: claims.email, roles: googleRoles(claims.email) }); }
   catch (e) { logError('google-signin', new Error('refused_account')); return backToAdmin(c, 'forbidden', [used]); }
   try { await db.query('INSERT INTO audit_log (actor, action, entity, entity_id, detail) VALUES ($1,$2,$3,$4,$5::jsonb)', [me.email, 'admin.google_signin', 'session', '', '{}']); }
   catch (e) { logError('google-signin-journal', e); }   // the journal line is how the owners see that both got in; a failure to write it does not lock anyone out
-  const session = seal(c.secret, 'session', { email: me.email, exp: nowSeconds() + SESSION_SECONDS });
-  return backToAdmin(c, 'ok', [used, cookie(SESSION_COOKIE, session, SESSION_SECONDS, 'Strict')]);
+  const seconds = me.role === 'station' ? STATION_SECONDS : SESSION_SECONDS;   // a station worker's day is shorter (the role itself is asked again on every request)
+  const session = seal(c.secret, 'session', { email: me.email, exp: nowSeconds() + seconds });
+  return backToAdmin(c, 'ok', [used, cookie(SESSION_COOKIE, session, seconds, 'Strict')]);
 }
 
 // Everything under /api/kaspchem/auth/. `deps.fetch` is replaced only by tests.
@@ -165,4 +167,4 @@ async function handle(request, deps) {
   } catch (e) { logError('auth', e); return reply(fail(500, 'server_error')); }
 }
 
-module.exports = { handle, readSession, config, SESSION_COOKIE, FLOW_COOKIE, SESSION_SECONDS };
+module.exports = { handle, readSession, config, SESSION_COOKIE, FLOW_COOKIE, SESSION_SECONDS, STATION_SECONDS, _sealForTests: (email, seconds) => { const c = config(); return c ? seal(c.secret, 'session', { email, exp: nowSeconds() + (seconds || SESSION_SECONDS) }) : null; } };

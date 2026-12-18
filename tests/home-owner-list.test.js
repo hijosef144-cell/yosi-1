@@ -97,10 +97,8 @@ test('1.1: the foot of the page: who, what is free, who gives a service, how to 
 });
 
 // three wide rows (two each) and a short line of two. The names are the owner's of 11.12; banking and studies were taken off the page on that day (no such service).
-const LINKS = [
-  ['tax-refunds', 'מסים והחזרים'], ['national-insurance', 'ביטוח לאומי'], ['housing', 'סיוע בשכר דירה'], ['mortgage', 'מחזור משכנתא/משכנתא חדשה'], ['insurance-pension', 'ביטוחים ופנסיה'],
-  ['savings-investment', 'חיסכון והשקעה'], ['lost-funds', 'כספים אבודים'], ['payslip-rights', 'תלוש וזכויות עובדים'], ['household', 'הוצאות הבית'],
-];
+// SEO L3 (owner approved 16.12.2026): the page of the areas shows the eight areas, each card leading to the area's own page (kaspchem/content/area-pages.json)
+const AREAS = JSON.parse(fs.readFileSync(path.join(ROOT, 'kaspchem/content/area-pages.json'), 'utf8')).areas.map((a) => [a.slug, a.name]);
 // the two self-help windows of 4.12-5.12 stay as two lines under the questionnaires, with the owner's titles and buttons
 const STRIPS = [
   ['bureaucracy', 'מס הכנסה? ביטוח לאומי? נמאס לך להסתבך עם הבירוקרטיה הזאת?', 'בוא נבדוק איך לסדר את זה'],
@@ -109,13 +107,14 @@ const STRIPS = [
 const part = (name) => areas.slice(areas.indexOf('<!--' + name + ':start-->'), areas.indexOf('<!--' + name + ':end-->'));
 const topicList = () => areas.slice(areas.indexOf('<h1 id="pick">'), areas.indexOf('<!--tile-extras:start-->'));
 
-test('what one can start with: three rows and a short line, one link to each questionnaire, and the two self-help lines', () => {
+test('what one can start with: the eight areas, one card each leading to the area page (SEO L3), and the two self-help lines', () => {
   const list = topicList();
   assert.ok(list.includes('<h1 id="pick">בחר את התחום שאתה רוצה להתחיל</h1>'));
   assert.ok(!home.includes('מה הכי מטריד אותך'));
-  assert.deepEqual([...list.matchAll(/<a class="tile" data-tile="([a-z-]+)"(?: data-area="[a-z]+")? href="\/kaspchem\/check\/\1">(.*?)<\/a>/g)].map((m) => m.slice(1, 3)), LINKS);
-  assert.equal((list.match(/<a /g) || []).length, 9, 'one link per questionnaire');
-  assert.equal((list.match(/<h3>/g) || []).length, 3, 'three rows');
+  assert.deepEqual([...list.matchAll(/<li><h3>(.*?)<\/h3><p>[^<]+<\/p><span class="hm-do"><a class="tile" href="\/kaspchem\/topics\/([a-z-]+)">לפרטים ולבדיקה<span class="sr"> בתחום \1<\/span><\/a><\/span><\/li>/g)].map((m) => [m[2], m[1]]), AREAS);
+  assert.equal((list.match(/<a /g) || []).length, 8, 'one link per area');
+  assert.ok(!/<!--/.test(list), 'no hidden paths kept as comments in the list');
+  for (const [slug] of AREAS) assert.ok(fs.existsSync(path.join(ROOT, 'kaspchem/topics/' + slug + '.html')), slug + ': the area page exists');
   assert.doesNotMatch(text(list), /עמלות|סלולר/, 'the list does not promise what the check no longer asks');
   const strips = [...part('tile-extras').matchAll(/<li class="strip" data-strip="([a-z]+)"><h3[^>]*>(.*?)<\/h3>(?:<p class="strip-note"[^>]*>.*?<\/p>)?<a class="strip-go"[^>]*><span>(.*?)<\/span>/g)].map((m) => m.slice(1, 4));
   assert.deepEqual(strips, STRIPS);
@@ -131,13 +130,18 @@ test('a link or a self-help line leads only to a questionnaire that exists or to
   for (const href of hrefs) {
     const check = /^\/kaspchem\/check\/([a-z-]+)$/.exec(href);
     if (href === '/kaspchem/family') continue;   // the full check
+    const area = /^\/kaspchem\/topics\/([a-z-]+)$/.exec(href);
+    if (area) { assert.ok(AREAS.some((a) => a[0] === area[1]), href); continue; }   // an area page (SEO L3)
     if (check) assert.ok(ready(all.find((t) => t.id === check[1])), href);
     else { assert.match(href, /^https:\/\/www\.gov\.il\//, href); assert.ok(approved.includes('"' + href + '"'), 'not a page of the approved content: ' + href); }
   }
-  assert.deepEqual([...topicList().matchAll(/href="\/kaspchem\/check\/([a-z-]+)"/g)].map((m) => m[1]), LINKS.map((c) => c[0]), 'where each link leads, with or without JavaScript');
+  assert.deepEqual([...topicList().matchAll(/href="\/kaspchem\/topics\/([a-z-]+)"/g)].map((m) => m[1]), AREAS.map((c) => c[0]), 'where each card leads, with or without JavaScript');
   assert.deepEqual([...part('tile-extras').matchAll(/<a class="strip-go" href="([^"]+)"/g)].map((m) => m[1]), ['/kaspchem/check/national-insurance', '/kaspchem/family'], 'where each strip leads without JavaScript');
   for (const m of baked.matchAll(/<a class="ch-item out"[^>]*>/g)) { assert.match(m[0], /target="_blank"/); assert.match(m[0], /rel="noopener noreferrer"/); }
-  assert.doesNotMatch(baked, /אסקל|ורטהיימר|פרויליך|₪\s*\d|\d+\s*(₪|ש"ח|%)|מובטח|זכאי|נחסוך|תחסוך/, 'no provider, price, entitlement or saving is claimed');
+  assert.doesNotMatch(baked, /₪\s*\d|\d+\s*(₪|ש"ח|%)|מובטח|זכאי|נחסוך|תחסוך/, 'no price, entitlement or saving is claimed');
+  // no provider's name either: the names are read from the private content when it is here, never written in this public repository
+  const priv = [process.env.FAMILY_DIR, path.join(ROOT, 'docs', 'research', 'handoff-v10'), path.join(ROOT, '..', 'yosi-1', 'docs', 'research', 'handoff-v10')].filter(Boolean).map((x) => path.join(x, 'family-content.json')).find((f) => fs.existsSync(f));
+  for (const w of priv ? Object.values(JSON.parse(fs.readFileSync(priv, 'utf8')).providerLabels || {}).map((n) => String(n).split(' ')[0]).filter((x) => x.length > 2 && x !== 'משרד') : []) assert.ok(!baked.includes(w), 'no provider is named');
   // owner, 5.12: what is not here is listed apart, where the choice is made, and nothing in that list can be pressed
   const off = (id) => { const d = baked.slice(baked.indexOf('id="choose-' + id + '"'), baked.indexOf('</dialog>', baked.indexOf('id="choose-' + id + '"'))); const box = /<div class="ch-off">(.*?)<\/div>/.exec(d)[1]; assert.ok(!/<a |<button/.test(box)); return text(box.replace(/<\/(h3|li)>/g, ' ')); };
   assert.equal(off('bureaucracy'), 'עדיין אין כאן בעל מקצוע שיטפל בזה במקומך, כולל תיאום מס. שירות כזה עדיין לא פעיל דרך כספכם. קישור או שאלון לקוד אישי ולפתיחת אזור אישי בביטוח לאומי.');
@@ -149,7 +153,9 @@ test('every question area of the system still exists; the two the owner took off
   const topics = JSON.parse(read('kaspchem/content/topics.json')).topics;
   assert.equal(topics.filter((t) => t.kind !== 'router' && t.kind !== 'deep').length, 11);
   const off = ['banking-loans', 'education-work'];
-  for (const t of topics.filter((x) => x.kind !== 'router' && x.kind !== 'deep')) assert.equal(topicList().includes('href="/kaspchem/check/' + t.id + '"'), !off.includes(t.id), t.id);
+  // SEO L3 (owner 16.12): the cards lead to the eight area pages, not to the older questionnaires, which stay in place
+  for (const t of topics.filter((x) => x.kind !== 'router' && x.kind !== 'deep')) assert.ok(!topicList().includes('href="/kaspchem/check/' + t.id + '"'), t.id);
+  assert.ok(off.every((id) => topics.some((t) => t.id === id)), 'the two questionnaires the owner took off still exist');
 });
 
 test('the glass of the entrance: loaded from this site on the home page only, sends nothing, still for those who asked, and the words are not read twice', () => {
@@ -163,7 +169,7 @@ test('the glass of the entrance: loaded from this site on the home page only, se
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|https?:\/\/(?!www\.w3\.org)/.test(motion), 'the motion of the page sends and stores nothing');
   assert.ok(js.includes("matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('a11y-still')) return;"), 'no motion for those who asked for less');
   assert.equal((home.match(/<div class="lens-words [a-z-]+" aria-hidden="true">/g) || []).length, 2, 'the drawn words are decoration');
-  assert.ok(home.includes('<p class="sr">למשל: מענק לידה, החזר מס, סיוע בשכר דירה, בירוקרטיה, חיסכון לכל ילד, מחזור משכנתא.</p>'));
+  assert.ok(home.includes('<p class="sr">למשל: מענק לידה, החזר מס, משיכת חסכונות, בירוקרטיה, חיסכון לכל ילד, מחזור משכנתא.</p>'));   // owner, 15.12 (ה9): rent aid is a hidden area, so the home page no longer names it
   assert.ok(!home.includes('coin-lead.js') && !fs.existsSync(path.join(ROOT, 'kaspchem/assets/coin-lead.js')));
 });
 

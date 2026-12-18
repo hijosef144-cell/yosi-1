@@ -97,7 +97,7 @@ test('an allowed Google account gets a protected 12 hour session that opens the 
   assert.match(a.cookies[auth.SESSION_COOKIE], /; Path=\/; Max-Age=43200; HttpOnly; Secure; SameSite=Strict$/);
   assert.match(a.cookies[auth.FLOW_COOKIE], /=; Path=\/; Max-Age=0;/, 'the attempt cookie is used once');
   const res = await me(sessionCookie(a));
-  assert.equal(res.status, 200); assert.deepEqual(await res.json(), { ok: true, email: 'first.admin@gmail.com' });
+  assert.equal(res.status, 200); assert.deepEqual(await res.json(), { ok: true, email: 'first.admin@gmail.com', role: 'owner' });
   const rows = journal.filter(([t]) => /INSERT INTO audit_log/.test(t));
   assert.equal(rows.length, 1); assert.deepEqual(rows[0][1].slice(0, 2), ['first.admin@gmail.com', 'admin.google_signin']); assert.equal(mail.length, 0);
   // the second administrator, a Google Workspace address, upper case: all fine
@@ -118,7 +118,7 @@ test('nothing of Google\'s way back reaches the address bar: every answer of the
 test('a third Google account is refused: no session, no journal line, and no mail anyone could trigger', async () => {
   const a = await attempt({ email: 'stranger@gmail.com' });
   assert.equal(a.location, ORIGIN + '/admin/kaspchem/?login=forbidden'); assert.equal(a.cookies[auth.SESSION_COOKIE], undefined);
-  assert.equal(journal.length, 0); assert.equal(mail.length, 0);
+  assert.equal(journal.filter(([t]) => !/FROM staff_members WHERE lower\(email\) = \$1 AND revoked_at IS NULL/.test(t)).length, 0); assert.equal(mail.length, 0);   // the role lookup by address (staff roles, 17.12) is the one read; nothing is written
   setEnv({ KASPCHEM_ADMIN_EMAILS: null }); assert.equal((await attempt()).location, ORIGIN + '/admin/kaspchem/?login=forbidden', 'an empty list lets nobody in');
 });
 

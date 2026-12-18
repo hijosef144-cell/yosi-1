@@ -9,8 +9,8 @@ const M = require('../scripts/kaspchem-migrate.js'), G = require('../scripts/kas
 const { startFamilyDemo, privateDir } = require('./family-demo-server');
 const mailer = require('../netlify/functions/_kaspchem/provider-mailer');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const ALL = M.loadMigrations(), BEFORE = ALL.migrations.filter((m) => m.id < '004'), M4 = ALL.migrations.find((m) => m.id === '004-family-cases');
-const GRANTS = read('db/grants/family-app-grants.sql'), BACK = read('db/grants/family-app-grants.rollback.sql'), M1 = read('db/grants/m1-app-grants.sql');
+const ALL = M.loadMigrations(), BEFORE = ALL.migrations.filter((m) => m.id < '004'), UPTO4 = ALL.migrations.filter((m) => m.id < '005'), M4 = ALL.migrations.find((m) => m.id === '004-family-cases');
+const HOLDS = read('db/grants/family-holds-grants.sql') + read('db/grants/family-drafts-grants.sql') + read('db/grants/family-methods-grants.sql'), GRANTS = read('db/grants/family-app-grants.sql'), BACK = read('db/grants/family-app-grants.rollback.sql'), M1 = read('db/grants/m1-app-grants.sql');
 
 test('the files: 004 is accepted by the runner, its rollback names every table it creates, and the grants are narrow with an exact opposite', () => {
   assert.deepEqual(ALL.problems, []); assert.equal(M4.tables.length, 11);
@@ -27,12 +27,12 @@ test('the runner: 004 on a database that is in use, twice, and back', async () =
     assert.equal((await M.apply(q, { migrations: BEFORE, expectEnv: 'test', allowEmpty: true })).refused, false);
     await pg.exec("INSERT INTO professionals (name) VALUES ('א'); INSERT INTO services (name, topic) VALUES ('ב', 'tax'); INSERT INTO pricing (service_id, label, price, commission) VALUES (1, 'ג', 100, 10); INSERT INTO applicants (name, phone) VALUES ('ד', '0500000000'); INSERT INTO treatment_requests (applicant_id, topic, answers, outcome, consent_contact) VALUES (1, 'tax', '{}', 'found', true)");
     const state = async () => JSON.stringify([await q('SELECT * FROM pricing'), await q('SELECT * FROM applicants'), await q('SELECT * FROM treatment_requests'), await q('SELECT key, value FROM settings ORDER BY key')]), was = await state();
-    const r = await M.apply(q, { migrations: ALL.migrations, expectEnv: 'test' }); assert.equal(r.refused, false, JSON.stringify(r.problems)); assert.deepEqual(r.applied, ['004-family-cases']); assert.equal(await state(), was);
-    assert.deepEqual((await M.apply(q, { migrations: ALL.migrations, expectEnv: 'test' })).applied, []);
+    const r = await M.apply(q, { migrations: UPTO4, expectEnv: 'test' }); assert.equal(r.refused, false, JSON.stringify(r.problems)); assert.deepEqual(r.applied, ['004-family-cases']); assert.equal(await state(), was);
+    assert.deepEqual((await M.apply(q, { migrations: UPTO4, expectEnv: 'test' })).applied, []);
     await pg.exec("UPDATE treatment_requests SET status = 'contacted' WHERE id = 1"); await pg.exec("UPDATE treatment_requests SET status = 'new' WHERE id = 1");   // an older request is not touched by the new triggers
     await pg.exec('BEGIN;' + read('db/rollback/004-family-cases.rollback.sql') + 'COMMIT;'); assert.equal((await q("SELECT count(*)::int n FROM pg_tables WHERE tablename = ANY($1)", [M4.tables]))[0].n, 0);
     assert.deepEqual((await q('SELECT count(*)::int n FROM pg_trigger WHERE tgname IN (\'kc_request_of_item\', \'kc_item_to_request\')'))[0].n, 0);
-    assert.deepEqual((await M.apply(q, { migrations: ALL.migrations, expectEnv: 'test' })).applied, ['004-family-cases']);
+    assert.deepEqual((await M.apply(q, { migrations: UPTO4, expectEnv: 'test' })).applied, ['004-family-cases']);
   } finally { await pg.close(); }
 });
 test('the whole route as kaspchem_app, with exactly these permissions', { skip: privateDir() ? false : 'the private wording is not in this checkout' }, async () => {
@@ -42,14 +42,14 @@ test('the whole route as kaspchem_app, with exactly these permissions', { skip: 
   const A = { 'x-test-user': 'yosi@example.test|admin' }, sink = (to, w) => mailer.sinkMessages().filter((m) => m.intended_to === to && w.test(m.subject)).pop();
   const enter = async (role, email) => { const t = (await call('POST', '/code', { role, email })).j.ticket; return { cookie: (await call('POST', '/enter', { role, email, ticket: t, code: /\d{6}/.exec(sink(email, /קוד/).text)[0] })).cookie }; };
   try {
-    await d.pg.exec('CREATE ROLE kaspchem_app NOLOGIN'); await d.pg.exec(Object.entries(G.BASE_TODAY).map(([t, p]) => `GRANT ${p} ON ${t} TO kaspchem_app;`).join('') + `GRANT USAGE ON SEQUENCE ${G.BASE_SEQUENCES.join(', ')} TO kaspchem_app;` + M1 + GRANTS);
+    await d.pg.exec('CREATE ROLE kaspchem_app NOLOGIN'); await d.pg.exec(Object.entries(G.BASE_TODAY).map(([t, p]) => `GRANT ${p} ON ${t} TO kaspchem_app;`).join('') + `GRANT USAGE ON SEQUENCE ${G.BASE_SEQUENCES.join(', ')} TO kaspchem_app;` + M1 + GRANTS + HOLDS);
     await d.pg.exec('SET ROLE kaspchem_app');
     const c = (await call('GET', '/content')).j.content, f = d.demo.families.find((x) => x.id === 'owner').answers, keys = ['refi', '23', '10', '1'], C = require('../netlify/functions/_kaspchem/referral').MULTI_CONSENT_VERSION;
-    const s = (await call('POST', '/submit', { submission: crypto.randomUUID(), entry: 'family', name: 'משפחת דוגמה', phone: '0520009999', email: 'role@example.test', consent: true, consentVersion: C + '+identity-draft-2', intake: { credit: 'no' }, answers: f, chosen: keys, identity: [{ person: 'husband', id: '000000018', issued: '2020-05-04' }], seen: Object.fromEntries(c.offers.map((o) => [o.key, o.seen])) })).j;
+    const s = (await call('POST', '/submit', { submission: crypto.randomUUID(), entry: 'family', name: 'משפחת דוגמה', phone: '0520009999', email: 'role@example.test', consent: true, consentVersion: C + '+identity-3', intake: { credit: 'no' }, answers: f, chosen: keys, identity: [{ person: 'husband', id: '000000018', issued: '2020-05-04', born: '1985-03-02' }], seen: Object.fromEntries(c.offers.map((o) => [o.key, o.seen])) })).j;
     assert.equal(s.items.length, 4);
-    const fam = await enter('family', 'role@example.test'); await call('POST', '/my/link', { case: s.case, last4: '9999' }, fam); const home = (await call('GET', '/my', null, fam)).j; assert.equal(home.items.length, 4); assert.ok(home.items.every((i) => i.price));
+    const fam = await enter('family', 'role@example.test'); const home = (await call('GET', '/my', null, fam)).j; assert.equal(home.items.length, 4); assert.ok(home.items.every((i) => i.price));
     await call('POST', '/my/help', { item: home.items[0].id, text: 'אפשר עזרה?' }, fam);
-    const ag = await enter('provider', 'provider5@example.test'), it = (await call('GET', '/provider', null, ag)).j.items[0]; await call('GET', '/provider/items/' + it.id, null, ag); await call('POST', '/provider/items/' + it.id + '/identity', {}, ag);
+    const ag = await enter('provider', 'provider5@example.test'), it = (await call('GET', '/provider', null, ag)).j.items[0]; await call('GET', '/provider/items/' + it.id, null, ag);
     await call('POST', '/provider/items/' + it.id + '/authorization', { person: 'husband', state: 'link_sent' }, ag); await call('POST', '/provider/items/' + it.id + '/status', { status: 'contacted' }, ag);
     for (const p of ['/admin/cases', '/admin/cases/' + s.case, '/admin/offers', '/admin/prices', '/admin/providers']) await call('GET', p, null, A);
     const p = (await call('GET', '/admin/prices', null, A)).j.prices.find((x) => x.key === 's10-p2'); await call('PUT', '/admin/prices/s10-p2', Object.assign({}, p.price, { shown: true }), A); await call('PUT', '/admin/offers/10', { route_state: 'open' }, A);

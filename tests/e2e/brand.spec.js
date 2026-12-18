@@ -72,7 +72,7 @@ test.describe('the brand on the public pages', () => {
     expect(await page.evaluate(() => window.__cls), 'shifts: ' + JSON.stringify(await page.evaluate(() => window.__big))).toBeLessThan(0.02);
     await noHScroll(page);
     expect(errors, 'console errors').toEqual([]); expect(failed, 'failed requests').toEqual([]);
-    expect(await page.title()).toBe('כספכם – בדיקת זכויות, החזרים וחיסכון למשפחה');        // search wording of the approved 1.1 plan (item 6)
+    expect(await page.title()).toBe('כספכם | אל תוותרו על שלכם');        // owner, 15.12 (SEO, option ב): the name and the official slogan
     // the brand files' weight on the wire: header logo plus (when seen) the footer logo
     const sizes = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /\/assets\/(brand\/|logo-header)/.test(e.name)).map((e) => [e.name.split('/').pop(), e.transferSize || e.encodedBodySize]));
     expect(sizes.length).toBeGreaterThanOrEqual(1);

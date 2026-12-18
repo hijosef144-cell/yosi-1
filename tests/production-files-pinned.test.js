@@ -29,12 +29,15 @@ const read = (f) => norm(fs.readFileSync(path.join(ROOT, f)));
 // 6.12 (owner, basic SEO, branch seo-basics): netlify.toml gains only additions: eight rules that match only the kaspchem.com host (privacy, terms, accessibility, the internal instruction file, favicon.ico) and a noindex header for /admin/*. No existing rule, header, gate, API or admin path changed. Pin updated in the same commit; tests/seo-basics.test.js proves it.
 // 4.12 (owner, issue 22, alternative A, isolated branch): admin-entry.js also accepts our own Google session (google-auth.js, a signed cookie) before asking Netlify Identity, and does not ask Identity at all once KASPCHEM_ADMIN_AUTH=google is set. authorizeAdmin and the allow-list (auth.js) are unchanged and decide for both doors. Pin updated in the same commit; tests/admin-google-signin.test.js proves the behaviour.
 // 7.12 (owner, 1.1 item 15): Google is the only way into the administration. kaspchem-admin.mjs passes no other identity to admin-entry.js, which reads only our signed session; auth.js and its allow-list are unchanged.
+// 17.12 (owner, staff roles): admin-entry.js resolves the role on every request (staff.js: a main administrator from KASPCHEM_ADMIN_EMAILS as before, or an active office/station worker of
+// migration 008) and refuses a route the role is not allowed (permissions.js, closed by default) before routing; admin-router.js's /me also returns the role. auth.js is unchanged.
 // 7.12 (owner, 1.1 item 16): kaspchem-lead.js accepts a list of chosen services (items) and hands them to multi-service.js, which is closed unless public.multi_service_enabled; a request with one service or none runs as before. tests/multi-service.test.js proves it.
 // 11.12 (owner: the logo under every message the site sends): ops-alert.js adds an HTML part with the same words and the logo; who gets an alert, when, and its text are unchanged (tests/mail-logo.test.js).
+// 15.12 (owner, test data): impact.js leaves requests marked as test data out of the counter (its two reads, through test-marks.js); the admin overview figures do the same. Pins updated in the same commit; tests/family.test.js proves the behavior.
 const IDENTICAL = {
   'kaspchem/assets/engine.js': '9b5f172b8c945717', 'netlify.toml': '8558d9a4c60aa974',
-  'netlify/functions/_kaspchem/admin-entry.js': '87ce56ef4c139a49', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '9ee1ef3b28cdc040',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
-  'netlify/functions/_kaspchem/impact.js': '6e72a820f7440b68', 'netlify/functions/_kaspchem/ops-alert.js': '2ccd25a91174e997', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
+  'netlify/functions/_kaspchem/admin-entry.js': 'b7964984c72ccb2f', 'netlify/functions/_kaspchem/auth.js': 'ac744f1d0dc81193', 'netlify/functions/_kaspchem/content.js': '9ee1ef3b28cdc040',   // http.js is not here: it has its own test below (exactly one function changed, on purpose)
+  'netlify/functions/_kaspchem/impact.js': '1f3694f39385ac41', 'netlify/functions/_kaspchem/ops-alert.js': '2ccd25a91174e997', 'netlify/functions/_kaspchem/validate.js': '3262d3021cce1315',
   'netlify/functions/kaspchem-admin.mjs': 'b24dfa402760754a', 'netlify/functions/kaspchem-config.js': 'c11bede96d1bc769', 'netlify/functions/kaspchem-impact.js': 'bdb8cf9a179b116b', 'netlify/functions/kaspchem-lead.js': 'ec57af0dfc820844', 'netlify/functions/send-results.js': 'a28bff58bfae355a',
 };
 
@@ -99,10 +102,12 @@ test('admin-router.js differs from the live version in exactly these places: the
     if (name === 'settings') return "  const rows = await db.query('SELECT key, value, updated_by, updated_at FROM settings ORDER BY key');\n";
     return '';
   });
-  assert.equal(five.length, 4, 'the four item 5 blocks are there'); assert.equal(sha(five.join('')), '1219c1766535c753', 'the item 5 blocks are pinned');
+  assert.equal(five.length, 4, 'the four item 5 blocks are there'); assert.equal(sha(five.join('')), 'cd31616caca145a2', 'the item 5 blocks are pinned');   // 15.12: the stats block leaves test requests out (test-marks.js)
   // the family route: the one line that turns the database's own refusal (a request that is managed in its case) into a plain 409 instead of a server error
   const caseLine = src.split('\n').filter((l) => l.endsWith('// family route')); assert.equal(caseLine.length, 1); assert.match(caseLine[0], /^    if \(e && \/managed_in_case\/\.test\(String\(e\.message\)\)\) return fail\(409, 'managed_in_case', '[^']+'\); \/\/ family route$/);
   src = src.split('\n').filter((l) => !l.endsWith('// family route')).join('\n');
+  // 15.12 (owner, test data): the one require of test-marks.js; the figures that leave test requests out are inside the item 5 stats block (pinned there). tests/family.test.js proves the behavior.
+  const marksLine = src.split('\n').filter((l) => l.startsWith("const testMarks = require('./test-marks');")); assert.equal(marksLine.length, 1); src = src.split('\n').filter((l) => !marksLine.includes(l)).join('\n');
   const wired = src.split('\n').filter((l) => /^const overview = require\('\.\/admin-overview-routes'\);|^overview\.register\(on\);$/.test(l));
   assert.equal(wired.length, 2, 'the read-only routes are registered once');
   src = src.split('\n').filter((l) => !wired.includes(l)).join('\n').replace('r.created_at, r.updated_at, r.consent_marketing', 'r.created_at, r.consent_marketing');
@@ -115,7 +120,7 @@ test('admin-router.js differs from the live version in exactly these places: the
   lines = lines.filter((l) => !/catalog/.test(l) && !/serviceGuard\s*=\s*require/.test(l));
   // 2.12 (owner, launch brief): the request routes know the two final statuses that carry a written reason (request-closure.js: stored as 'closed' plus a closing note, no database change), an ordinary note cannot imitate a closing note,
   // and the new operations routes (income report, hand-off) are registered from admin-ops-routes.js; the applicant export also states the status the staff see (shown_status), and the requests list says the assigned service and provider and whether the request was handed over, and the providers list carries the per-service agreement states of the provider list (agreements). Pinned together with those edits; tests/ops-pilot.test.js proves the behavior.
-  assert.equal(sha(lines.join('\n')), '34128f7de2e1959b', 'everything else in the existing admin router is as it went live, plus the 2.12 closure and operations edits, the 3.12 referral hook and the 3.12 shared-phone marking and export warning');
+  assert.equal(sha(lines.join('\n')), 'e0a15493ca3b3bbe', 'everything else in the existing admin router is as it went live, plus the 2.12 closure and operations edits, the 3.12 referral hook and the 3.12 shared-phone marking and export warning');
   const CLOSED = /(?:AND|WHERE) ' \+ catalog\.OLD_WRITE_CLOSED/;   // the window of opening the switch: the condition inside the statement (catalog-guards.js says why)
   for (const [name, h] of [['POST /services', hServicesPost], ['PATCH /services', hServicesPatch], ['POST /professionals', hProPost], ['PATCH /professionals', hProPatch]]) {
     assert.match(h, CLOSED, name + ' carries the switch condition inside its own statement'); assert.equal((h.match(/db\.query\(/g) || []).length, 1, name + ': one statement through the same layer as before; the journal row goes through the existing audit()'); assert.match(h, /catalog\.refuseOldWrite\(\)/, name + ' answers managed_in_catalog when the catalog was opened on its way');

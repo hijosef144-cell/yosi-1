@@ -725,8 +725,7 @@ test.describe('dashboard readiness gate', () => {
       await expect(panel.locator('#dp-notready')).toHaveCount(0);
       await expect(panel.locator('.dp-check > li.ok')).toHaveCount(3);
       await expect(panel.locator('#dpe')).toBeEnabled();
-      page.once('dialog', (d) => d.accept());
-      await panel.locator('#dpe').check();
+      await panel.locator('#dpe').click(); await page.locator('#dpe-ok [data-yes]').click();   // asked beside the switch (no browser dialog)
       await expect(panel.locator('#dp-state')).toHaveText('דלוק (מוצגת לציבור)');
       const cfgj = await (await fetch(base + '/api/kaspchem/config')).json();
       expect(cfgj.topics.some((t) => t.kind === 'deep')).toBe(true); expect(cfgj.settings.deep_enabled).toBe(true);
