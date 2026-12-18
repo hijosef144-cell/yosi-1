@@ -90,6 +90,8 @@ test('direct: the switch right after makeCall; a later try only sets and reads, 
   voice.setSink(false); await sw(true);
   Object.assign(process.env, { VOICE_TRANSPORT: 'direct', TECHNOLINE_VOICE_KEY: 'k', VOICE_OTP_ENABLED: '1', CONTEXT: 'production' });
   try {
+    // real calls: the page must not say that the call is only a demonstration (18.12)
+    const ways = (await api('GET', '/ways')).j; assert.equal(ways.voice, true); assert.equal(ways.demo, undefined, 'a real call is never called a demonstration');
     let seen = fake({ makeCall: { status: 'OK', campaignId: 190601 }, campaignPlaybackSet: OFF, campaignPlaybackGet: OFF });
     const r = await voice.dial('0521234001', '123456', { purpose: 'signin' }); assert.equal(r.playback, 'off'); assert.deepEqual(seen.map((s) => s.action), ['makeCall', 'campaignPlaybackSet', 'campaignPlaybackGet']);
     assert.equal((await sql("SELECT state FROM voice_playback WHERE campaign_id = '190601'"))[0].state, 'off');
