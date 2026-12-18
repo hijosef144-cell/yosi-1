@@ -2,6 +2,7 @@
 // The second way into the family's personal area: a voice call that reads the one-time code aloud (the owner, 14.12.2026; b5 and b6, 16.12; budget 0 and a flexible adapter, 17.12).
 // dial() keeps one shape; HOW it calls is configuration: VOICE_TRANSPORT = 'direct' (Technoline makeCall, voice-technoline.js) or 'relay' (voice-relay.js). Unset: no call at all.
 // It calls ONLY when every one of these holds: a transport is configured, the Netlify context is production, VOICE_OTP_ENABLED is '1', the owner's switch private.family_voice_enabled is on,
+// the number is on private.voice_only_numbers unless private.voice_open_to_all is true (the test window, 18.12),
 // and the atomic caps allow it (per number per hour and per day, and per day for everyone). Nothing is retried; nothing of the number, the code or the answer is logged.
 // Local servers and tests use a box instead (setSink), exactly as before.
 const crypto = require('crypto');
@@ -70,6 +71,13 @@ async function dial(phone, code, o) {
   const blocked = (await offers.settings(['private.voice_blocklist']))['private.voice_blocklist'];   // S8: numbers that asked not to be called, or were reported
   const k = numberKey(to);
   if (Array.isArray(blocked) && blocked.includes(k)) throw fail('voice_blocked');
+  // test window (the owner, 18.12): closed by default. Until a main administrator opens calls to everyone (private.voice_open_to_all = true, launch day),
+  // a call goes only to a number on private.voice_only_numbers. Checked before any cap is taken and before anything leaves; refused like a blocked number.
+  const scope = await offers.settings(['private.voice_open_to_all', 'private.voice_only_numbers']);
+  if (scope['private.voice_open_to_all'] !== true) {
+    const only = Array.isArray(scope['private.voice_only_numbers']) ? scope['private.voice_only_numbers'].map(destination).filter(Boolean) : [];
+    if (!only.includes(to)) { logError('family-voice', { code: 'voice_test_only' }); throw fail('voice_test_only'); }
+  }
   const now = new Date().toISOString(), day = now.slice(0, 10), hour = now.slice(0, 13), c = CAPS(), signup = opts.purpose === 'signup';
   // every cap is taken before anything leaves; if the database cannot be reached, no call is placed (the error goes up)
   const capped = async () => { await record(k, opts.purpose || 'signin', 'capped'); return fail('voice_cap'); };
