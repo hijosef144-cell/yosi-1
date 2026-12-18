@@ -43,7 +43,8 @@ test('the switch: Set then Get on the campaign API, JSON, an integer id; true on
 });
 
 let d, base, ip = 0;
-before(async () => { if (skip) return; d = await startFamilyDemo(0, { notesDir: require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'fam-p1-')) }); base = 'http://localhost:' + d.server.address().port; });
+// private.voice_open_to_all: these tests describe launch day; the test window (closed by default, 18.12) has its own test
+before(async () => { if (skip) return; d = await startFamilyDemo(0, { notesDir: require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'fam-p1-')) }); await d.pg.query("INSERT INTO settings (key, value, updated_by) VALUES ('private.voice_open_to_all', 'true', 'test') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value");; base = 'http://localhost:' + d.server.address().port; });
 after(async () => { if (d) await d.close(); voice.setSink(true); });
 async function api(method, path, body) {
   const r = await realFetch(base + '/api/kaspchem/family' + path, { method, headers: { 'content-type': 'application/json', 'x-kaspchem': '1', 'x-forwarded-for': '10.7.0.' + (++ip % 250) }, body: body ? JSON.stringify(body) : undefined });

@@ -45,7 +45,8 @@ test('relay (kept for configuration only): HMAC over time.nonce.body; https only
 });
 
 let d;
-before(async () => { if (skip) return; d = await startFamilyDemo(0, { notesDir: require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'fam-voice-')) }); });
+// private.voice_open_to_all: these tests describe launch day; the test window (closed by default, 18.12) has its own test
+before(async () => { if (skip) return; d = await startFamilyDemo(0, { notesDir: require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'fam-voice-')) }); await d.pg.query("INSERT INTO settings (key, value, updated_by) VALUES ('private.voice_open_to_all', 'true', 'test') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"); });
 after(async () => { if (d) await d.close(); voice.setSink(true); });
 
 test('dial without the box: no call unless a transport, production, VOICE_OTP_ENABLED and the switch all hold; then the caps per number per hour stop the fourth call', { skip }, async () => {
@@ -64,6 +65,26 @@ test('dial without the box: no call unless a transport, production, VOICE_OTP_EN
     assert.equal(seen.length, 3, 'the fourth never left');
     await assert.rejects(voice.dial('1800123456', '123456'), { code: 'voice_bad_request' }); await assert.rejects(voice.dial(voice.OWN_NUMBER, '123456'), { code: 'voice_bad_request' });
   } finally { await sw(false); restore(); voice.setSink(true); }
+});
+
+test('the test window (the owner, 18.12): closed by default; only a listed number is called, in any written form; only the value true opens calls to everyone; a refused number takes no cap and leaves nothing', { skip }, async () => {
+  voice.setSink(false);
+  const set = (k, v) => d.pg.query("INSERT INTO settings (key, value, updated_by) VALUES ($1, $2::jsonb, 'test') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [k, JSON.stringify(v)]);
+  const del = (k) => d.pg.query('DELETE FROM settings WHERE key = $1', [k]);
+  const counters = async () => (await d.pg.query('SELECT coalesce(sum(n), 0)::int AS n FROM voice_counters')).rows[0].n;
+  try {
+    const seen = fake({ body: JSON.stringify({ status: 'OK', callId: 'x' }) }), calls = () => seen.filter((x) => x.url === T.URL_MAKE_CALL).length;
+    Object.assign(process.env, { VOICE_TRANSPORT: 'direct', TECHNOLINE_VOICE_KEY: 'k', VOICE_OTP_ENABLED: '1', CONTEXT: 'production' }); await set('private.family_voice_enabled', true);
+    await del('private.voice_open_to_all'); await del('private.voice_only_numbers'); const before = await counters();
+    await assert.rejects(voice.dial('0581234567', '123456'), { code: 'voice_test_only' }, 'no list and not open: nobody is called');
+    await set('private.voice_only_numbers', ['050-123-4567']);
+    await assert.rejects(voice.dial('0581234567', '123456'), { code: 'voice_test_only' }, 'a number that is not on the list');
+    assert.equal(await counters(), before, 'a refused number takes no cap'); assert.equal(calls(), 0, 'and nothing left');
+    assert.equal((await voice.dial('+972501234567', '123456')).queued, true, 'the listed number, written another way');
+    await set('private.voice_open_to_all', 'yes'); await assert.rejects(voice.dial('0581234567', '123456'), { code: 'voice_test_only' }, 'only the value true opens');
+    await set('private.voice_open_to_all', true); assert.equal((await voice.dial('0581234567', '123456')).queued, true, 'launch day: open to everyone');
+    assert.equal(calls(), 2, 'exactly the two allowed calls left');
+  } finally { await set('private.family_voice_enabled', false); await set('private.voice_open_to_all', true); await del('private.voice_only_numbers'); restore(); voice.setSink(true); }
 });
 
 test('where a call may go (S1): Israeli mobiles; landlines only after their own test (VOICE_ALLOW_LANDLINE); never premium, short, abroad or our own number', () => {
